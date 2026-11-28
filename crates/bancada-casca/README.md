@@ -105,6 +105,7 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
 | Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba}`. |
+| Notificações | `notificar(ctx, Notificacao::nova(assunto, Tom, texto).botao(id, rótulo).acao(id_acao).link_externo(rótulo, url).link_rota(rótulo, rota))` → id `u64`; `AppCasca::ao_responder_notificacao(ctx, Resposta)`; `ids::{NOTIFICACOES_JANELA, NOTIFICACOES_MONITOR, NOTIFICACOES_EXPIRACAO}`, `ids::expiracao(s)` | veja a seção Notificações abaixo. |
 | Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia e modo Foco. O app grava (no SBF, pelas preferências do `bancada-armazem`). |
 | Paleta | `Destino` (via `AppCasca::destinos`) | busca sem caixa nem acento: prefixo > início de palavra > trecho > subsequência. Itens indisponíveis e Ações desabilitadas aparecem com o motivo e não executam. |
 | Dock | `PainelDock::novo(id, título, pilha)` (`icone`, `escondido`), `desenhar_painel` | painéis da mesma `pilha` viram abas; pilhas ficam uma embaixo da outra. O X da aba esconde o painel (volta pela caixa dele, `ids::painel(id)`). |
@@ -113,6 +114,60 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | i18n | `Textos::pt_br()`, `.acrescentar(ftl)`, `.t(id)`, `.t_com(id, args)` | textos da casca em `i18n/pt-BR/casca.ftl` (ids `casca-*`). O app acrescenta os dele e passa em `ConfigCasca::textos`. |
 | Ícones | `FamiliaDeIcones::com_fonte(bytes).glifos([("delete", "\u{e872}")])` | a casca não embute fonte; sem glifo, o botão mostra só o rótulo. Ícones que a casca usa (com reserva nas fontes do egui se o app não mapear): `voltar`, `avancar`, `paleta`, `atalhos`, `recolher`, `expandir`, `ribbon-classico`, `ribbon-simples`, `densidade`, `fechar`, `tela-cheia`, `foco`. A fonte entra por `add_font` (não apaga as do app); `pronta(ctx)` diz se já vale neste quadro. |
 | Fonte da interface | `ConfigCasca::fonte_interface` | bytes da Manrope (SBF), à frente da proporcional padrão. |
+
+## Notificações
+
+Mensagens curtas fora da página, com o ícone e o nome do app e um Tom. O app emite de qualquer
+lugar do desenho, só com o `egui::Context`, e recebe a Resposta no trait:
+
+```rust
+use bancada_casca::{Notificacao, Resposta, TipoResposta, Tom, egui, notificar};
+
+// Em qualquer lugar com o `ctx` (ao executar uma Ação, ao fim de uma varredura...):
+let id = notificar(
+    ctx,
+    Notificacao::nova("Biblioteca", Tom::Aviso, "Faltam 3 doações sem categoria")
+        .botao("olhar", "Olhar")
+        .acao("triagem.abrir") // o mesmo Botão também executa uma Ação da lista única
+        .link_rota("Abrir projeto", "projeto:biblioteca")
+        .link_externo("Ajuda", "https://example.org/ajuda"),
+);
+
+// No `impl AppCasca` (o padrão não faz nada):
+fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, r: Resposta) {
+    match r.tipo {
+        TipoResposta::Botao(botao) => { /* r.notificacao == id; botao == "olhar" */ }
+        TipoResposta::Dispensada | TipoResposta::Expirou => {}
+    }
+}
+```
+
+- **Pilha por Assunto**: a mais nova na frente; até 7 anteriores aparecem como tirinhas. As
+  Pilhas sobem em coluna do canto inferior direito, a mais recente embaixo; acima de 4 Pilhas
+  as mais antigas viram "+N assuntos" (clicar expande).
+- **Expiração**: Neutro, Info e Sucesso somem em 6 s (4, 6, 10 ou 20 s pela Ação
+  `ids::NOTIFICACOES_EXPIRACAO`); Aviso e Perigo ficam até Dispensar. Botões não mudam isso e,
+  ao expirar, o app recebe `Expirou`. Mouse em cima da Pilha pausa a Expiração dela.
+- **Leque**: clicar na Pilha abre todas as folhas, uma abaixo da outra, com ✕ em cada uma e
+  "Dispensar tudo". Fecha com Esc ou clicando fora.
+- **Repetição**: mesmo Assunto, Tom e texto soma `×N` na folha existente, que volta à frente e
+  reinicia a Expiração (a Resposta traz o id da emissão mais recente).
+- **Âncora**: `Janela` (canto da janela, por cima de tudo) ou `Monitor` (janela própria sem
+  moldura, sempre por cima, `app_id` `<id_app>.notificacoes`). As Ações
+  `ids::NOTIFICACOES_JANELA` e `ids::NOTIFICACOES_MONITOR` alternam; o app as põe onde quiser.
+  A Âncora e o tempo ficam em `Preferencias` (`ancora_notificacoes`,
+  `expiracao_notificacoes_s`; arquivos antigos carregam com os padrões).
+- **Monitor no Wayland**: o app não posiciona janelas; o KWin posiciona por regra. Na primeira
+  vez que o Monitor é escolhido e a regra não existe, a casca mostra uma Notificação com o
+  Botão "Instalar regra do KWin" (grava em `~/.config/kwinrulesrc` e manda o KWin recarregar).
+  Nada é instalado sem esse clique. `regra_kwin(id_app, monitor, janela)` devolve só o texto
+  da regra. A janela do Monitor tem tamanho fixo (`notificacoes::TAMANHO_MONITOR`) e a parte
+  sem Notificações é transparente, mas ainda recebe cliques.
+- **Cor do Tom**: um lugar só, `notificacoes::cor_do_tom(visuals, tom)`, derivado de
+  `Visuals` (Perigo = `error_fg_color`, Aviso = `warn_fg_color`, Info = `hyperlink_color`).
+- **Testes**: o modelo (`notificacoes::Notificacoes`) é puro, com relógio injetado
+  (`avancar(agora, ...)`); nos testes de janela o tempo anda por `RawInput.time` e
+  `Casca::usar_kwin` troca o KWin por um falso, para nada tocar o sistema.
 
 ## Renderizador e plataformas
 
