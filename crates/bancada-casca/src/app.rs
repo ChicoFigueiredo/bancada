@@ -213,6 +213,13 @@ pub trait AppCasca {
         let _ = preferencias;
     }
 
+    /// A rota gravada na sessão anterior ainda existe? Só é perguntado com
+    /// `ConfigCasca::restaurar_rota` ligado; `false` abre a `rota_inicial`.
+    fn pode_restaurar_rota(&self, rota: &Rota) -> bool {
+        let _ = rota;
+        true
+    }
+
     /// Um segmento clicável da barra de status foi clicado.
     fn ao_clicar_status(&mut self, ctx: &egui::Context, id: &str) {
         let _ = (ctx, id);

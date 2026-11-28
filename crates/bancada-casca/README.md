@@ -105,14 +105,71 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
 | Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba}`. |
-| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia e modo Foco. O app grava (no SBF, pelas preferências do `bancada-armazem`). |
+| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia, modo Foco e, opt-in, `ultima_rota` e `janela`. O app grava onde quiser, ou liga o arquivo da casca (seção abaixo). `Preferencias::default()` serve para `..Default::default()`. |
 | Paleta | `Destino` (via `AppCasca::destinos`) | busca sem caixa nem acento: prefixo > início de palavra > trecho > subsequência. Itens indisponíveis e Ações desabilitadas aparecem com o motivo e não executam. |
 | Dock | `PainelDock::novo(id, título, pilha)` (`icone`, `escondido`), `desenhar_painel` | painéis da mesma `pilha` viram abas; pilhas ficam uma embaixo da outra. O X da aba esconde o painel (volta pela caixa dele, `ids::painel(id)`). |
 | Status | `SegmentoStatus::novo(id, texto)` (`icone`, `tom(Tom::Aviso)`, `dica`, `clicavel`, `a_direita`) | clique chega em `ao_clicar_status`. |
-| Temas | `ConfigCasca{tokens_json, temas_json, tema_inicial, densidade, escala}`, `TemaAtivo::do_contexto(ctx)`, `Paleta`, `TemaAtivo::cor("hero-bg")` | formato do `tokens.json`/`temas.json` do SBF e do Chess. `Paleta` tem os papéis semânticos em português (`superficie_0..4`, `tinta`, `tinta_suave` = `--text-3`, `sucesso`, `aviso`, `perigo`, `ouro`…). |
+| Temas | `ConfigCasca{tokens_json, temas_json, tema_inicial, densidade, escala}`, `TemaAtivo::do_contexto(ctx)`, `Paleta`, `TemaAtivo::cor("hero-bg")` | formato do `tokens.json`/`temas.json` do SBF e do Chess. `Paleta` tem os papéis semânticos em português (`superficie_0..4`, `tinta`, `tinta_suave` = `--text-3`, `sucesso`, `aviso`, `perigo`, `ouro`…). | Cor por Tom: `TemaAtivo::cor_do_tom(ctx, Tom)` (seção abaixo). |
 | i18n | `Textos::pt_br()`, `.acrescentar(ftl)`, `.t(id)`, `.t_com(id, args)` | textos da casca em `i18n/pt-BR/casca.ftl` (ids `casca-*`). O app acrescenta os dele e passa em `ConfigCasca::textos`. |
 | Ícones | `FamiliaDeIcones::com_fonte(bytes).glifos([("delete", "\u{e872}")])` | a casca não embute fonte; sem glifo, o botão mostra só o rótulo. Ícones que a casca usa (com reserva nas fontes do egui se o app não mapear): `voltar`, `avancar`, `paleta`, `atalhos`, `recolher`, `expandir`, `ribbon-classico`, `ribbon-simples`, `densidade`, `fechar`, `tela-cheia`, `foco`. A fonte entra por `add_font` (não apaga as do app); `pronta(ctx)` diz se já vale neste quadro. |
 | Fonte da interface | `ConfigCasca::fonte_interface` | bytes da Manrope (SBF), à frente da proporcional padrão. |
+
+## Paleta por Tom
+
+`TemaAtivo::cor_do_tom(ctx, Tom) -> CoresDoTom { texto, fundo, borda }` é o ponto único para
+pedir cor de Neutro, Info, Sucesso, Aviso e Perigo (barra de status, faixas, selos,
+Notificações). Em vez de repetir verde, âmbar e vermelho fixos, o app pergunta ao Tema:
+
+| Tom | texto | fundo | borda |
+|---|---|---|---|
+| Info, Sucesso, Aviso, Perigo | `info`, `success`, `warning`, `danger` | `*-subtle` | `*-border` |
+| Neutro | `neutral`, senão `ink-muted` | `neutral-subtle`, senão `surface-3` | `neutral-border`, senão `border` |
+
+Todos os tokens de Tom são **opcionais**: o que falta é derivado (fundo e borda misturam a cor
+do Tom com a superfície) e o texto sempre sai com 4,5:1 sobre o fundo (clareado ou escurecido se
+o token não chegar lá). Sem Tema no `Context` (widget fora da casca), a derivação parte dos
+`Visuals` do egui (`tema::tons::cores_do_tom_dos_visuals`). `TemaAtivo::cores_do_tom(&self, Tom)`
+faz o mesmo sem `Context`. Os JSONs de exemplo trazem `success-border` e `danger-border`; Temas
+sem eles continuam valendo.
+
+```rust
+let c = TemaAtivo::cor_do_tom(ui.ctx(), Tom::Aviso);
+ui.label(egui::RichText::new("Vence amanhã").color(c.texto));
+faixa_de_tom(ui, Tom::Perigo, "Falhou ao salvar");   // faixa de largura total
+selo_de_tom(ui, Tom::Sucesso, "Em dia");             // chip pequeno
+```
+
+Cor nunca é o único sinal: o texto ou o ícone diz o Tom.
+
+## Preferências pela casca (opt-in)
+
+Quem não liga nada segue como sempre: a casca chama `ao_mudar_preferencias` e o app grava.
+Para a casca gravar sozinha:
+
+```rust
+let config = ConfigCasca::nova("Meu App", TOKENS, TEMAS)
+    .arquivo_de_preferencias("/caminho/casca.json")   // ou, com id_app definido:
+    // .preferencias_no_caminho_padrao()              // ~/.config/<id_app>/casca.json
+    .restaurar_rota(true)                             // reabre a última rota do centro
+    .lembrar_janela(true);                            // tamanho, posição, maximizada
+```
+
+- O arquivo é lido em `Casca::nova` (ausente ou corrompido vale o padrão) e gravado de forma
+  atômica 0,6 s depois da última mudança e já ao fechar a janela. `casca.gravar_preferencias_agora()`
+  força; o erro da gravação volta como texto e nunca derruba a janela. `ao_mudar_preferencias`
+  continua sendo chamado a cada mudança, com ou sem arquivo.
+- `Preferencias` ganhou `ultima_rota` e `janela` (`#[serde(default)]`: JSON antigo carrega). Só são
+  preenchidos com `restaurar_rota` e `lembrar_janela` ligados, então quem não liga não vê
+  `ao_mudar_preferencias` a mais. A rota restaurada abre no primeiro quadro, com `ao_abrir_rota`;
+  `AppCasca::pode_restaurar_rota(&Rota)` deixa o app vetar uma rota que não existe mais.
+- A janela só entra nas preferências depois de 0,6 s sem mudar (arrastar a borda não vira uma
+  gravação por quadro). Tamanho e posição são lógicos, sem o zoom do egui; maximizada guarda o
+  último tamanho restaurado. `Casca::executar` usa isso ao abrir; quem monta o `eframe` por
+  conta própria chama `JanelaSalva::aplicar(viewport)`.
+- **Zoom**: a casca percebe o `zoom_factor` mudado por Ctrl+/Ctrl− (ou `ctx.set_zoom_factor`) e o
+  reflete em `escala` (e em `ao_mudar_preferencias`). Não há campo de zoom à parte: `escala` é o
+  zoom. Sem laço com `Pedido::Escala`. Vale para todos; `ConfigCasca::acompanhar_zoom(false)`
+  desliga.
 
 ## Renderizador e plataformas
 
