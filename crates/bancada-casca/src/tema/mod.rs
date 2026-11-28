@@ -3,12 +3,14 @@
 //! partir do `egui::Context` com [`TemaAtivo::do_contexto`].
 
 pub mod tokens;
+pub mod tons;
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, Style, TextStyle, vec2};
 use std::sync::Arc;
 pub use tokens::{
     Base, CatalogoDeTemas, DescricaoTema, ErroTokens, EstiloTexto, TemaResolvido, Tokens,
 };
+pub use tons::{CoresDoTom, faixa_de_tom, selo_de_tom};
 
 /// Densidade da interface.
 #[derive(
