@@ -18,6 +18,9 @@ use egui::{
 };
 use std::collections::HashMap;
 
+mod menu_lateral;
+pub use menu_lateral::LinhaDoMenu;
+
 /// Tamanho de um botão de Ação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TamanhoBotao {
@@ -271,7 +274,7 @@ pub(crate) fn desenhar_janela<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q:
     if casca.estado.ribbon.bastidores_abertos {
         bastidores(casca, ui);
     } else {
-        painel_de_navegacao(casca, ui);
+        menu_lateral::painel_de_navegacao(casca, ui);
         dock(casca, ui);
         centro(casca, ui);
     }
@@ -793,150 +796,6 @@ fn bastidores<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
         casca.estado.secao_bastidores = Some(id);
     } else if casca.estado.secao_bastidores.is_none() {
         casca.estado.secao_bastidores = atual;
-    }
-}
-
-fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
-    let tema = std::sync::Arc::clone(&casca.estado.tema);
-    let (p, m) = (tema.paleta, tema.medidas);
-    let grupos = casca.app.navegacao();
-    let atual = casca.estado.historico.atual().clone();
-    let ativo = navegacao::item_ativo(&grupos, &atual).map(|i| i.rota.clone());
-    let icones = casca.estado.icones.clone();
-    egui::Panel::left("casca.navegacao")
-        .resizable(true)
-        .default_size(232.0)
-        .size_range(160.0..=420.0)
-        .frame(
-            Frame::new()
-                .fill(p.superficie_1)
-                .inner_margin(Margin::symmetric(6, 8))
-                .stroke(Stroke::new(1.0, p.borda)),
-        )
-        .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    for grupo in &grupos {
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(grupo.rotulo.to_uppercase())
-                                    .small()
-                                    .strong()
-                                    .color(p.tinta_suave),
-                            );
-                            if let Some(selo) = &grupo.selo {
-                                selo_pilula(ui, selo, &p);
-                            }
-                        });
-                        ui.add_space(2.0);
-                        for item in &grupo.itens {
-                            item_de_navegacao(
-                                ui,
-                                item,
-                                ativo.as_ref() == Some(&item.rota),
-                                &icones,
-                                &p,
-                                &m,
-                            );
-                        }
-                    }
-                });
-        });
-}
-
-fn item_de_navegacao(
-    ui: &mut Ui,
-    item: &navegacao::ItemNavegacao,
-    ativo: bool,
-    icones: &FamiliaDeIcones,
-    p: &Paleta,
-    m: &Medidas,
-) {
-    let habilitado = item.indisponivel.is_none();
-    let altura = (m.altura_controle * 0.875).max(24.0);
-    let (rect, resp) =
-        ui.allocate_exact_size(vec2(ui.available_width(), altura), sentido(habilitado));
-    let canto = CornerRadius::same(m.raio_m as u8);
-    if ativo {
-        ui.painter().rect_filled(rect, canto, p.destaque_sutil);
-        ui.painter().rect_filled(
-            Rect::from_min_size(rect.min + vec2(0.0, 4.0), vec2(3.0, rect.height() - 8.0)),
-            CornerRadius::same(1),
-            p.destaque,
-        );
-    } else if habilitado && resp.hovered() {
-        ui.painter().rect_filled(rect, canto, p.superficie_3);
-    }
-    let cor = if !habilitado {
-        p.tinta_desabilitada
-    } else if ativo {
-        p.destaque_tinta
-    } else {
-        p.tinta
-    };
-    let mut x = rect.left() + 10.0 + 18.0 * f32::from(item.nivel);
-    if let Some(g) = icones.get(&item.icone) {
-        let gal = ui.painter().layout_no_wrap(
-            g.to_owned(),
-            FontId::new(m.icone_p, icones.familia()),
-            cor,
-        );
-        ui.painter()
-            .galley(pos2(x, rect.center().y - gal.size().y / 2.0), gal, cor);
-        x += m.icone_p + 8.0;
-    }
-    let fonte = FontId::proportional(13.5);
-    let rotulo = ui.painter().layout_no_wrap(item.rotulo.clone(), fonte, cor);
-    ui.painter().galley(
-        pos2(x, rect.center().y - rotulo.size().y / 2.0),
-        rotulo,
-        cor,
-    );
-    let direita = rect.right() - 8.0;
-    if let Some(ind) = &item.indisponivel {
-        let selo = ui.painter().layout_no_wrap(
-            ind.selo.clone(),
-            FontId::proportional(11.0),
-            p.tinta_suave,
-        );
-        let caixa = Rect::from_min_size(
-            pos2(
-                direita - selo.size().x - 10.0,
-                rect.center().y - selo.size().y / 2.0 - 2.0,
-            ),
-            selo.size() + vec2(10.0, 4.0),
-        );
-        ui.painter()
-            .rect_filled(caixa, CornerRadius::same(255), p.superficie_3);
-        ui.painter()
-            .galley(caixa.min + vec2(5.0, 2.0), selo, p.tinta_suave);
-    } else if let Some(n) = item.contagem {
-        ui.painter().text(
-            pos2(direita, rect.center().y),
-            Align2::RIGHT_CENTER,
-            n.to_string(),
-            FontId::proportional(12.0),
-            p.tinta_suave,
-        );
-    }
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Link, habilitado, &item.rotulo)
-    });
-    let resp = match &item.indisponivel {
-        Some(ind) => resp.on_hover_text(&ind.motivo),
-        None => resp,
-    };
-    if habilitado && resp.clicked() {
-        let ctrl = ui.input(|i| i.modifiers.command);
-        pedidos::pedir(
-            ui.ctx(),
-            pedidos::pedido_do_clique(item.rota.clone(), Local::Centro, ctrl),
-        );
-    } else if habilitado && resp.middle_clicked() {
-        pedidos::abrir_flutuante(ui.ctx(), item.rota.clone());
     }
 }
 
