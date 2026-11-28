@@ -97,15 +97,15 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Janela | `Casca::nova(app, ConfigCasca)`, `.executar()`, `.desenhar(ui)` | `desenhar` é o quadro inteiro (testes headless usam `Context::run_ui`). `casca.app` e `casca.estado` são públicos. |
 | Ações | `Acao` (builder: `icone`, `atalho`, `dica`, `keytip`, `alternancia(marcada)`, `desabilitada(motivo)`, `habilitada_se`, `fora_da_paleta`), `ListaDeAcoes` | lista única: ids únicos e atalho sem conflito (validados a cada quadro; erro vai para a barra de status, sem derrubar a janela). |
 | Ação com menu | `Acao::nova("filtro.estado", "Estado").menu(&["filtro.todos", "filtro.abertos"])` | executar a Ação abre o menu com as Ações dadas (da lista única); o app recebe só a escolhida. |
-| Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
+| Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO, MENU_PLANO, MENU_ACORDEAO, MENU_SUBMENUS}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
 | Atalhos | `Atalho::{tecla, ctrl, alt}`, `.com_shift()`, `Atalho::ler("Ctrl+Shift+K")` | modificadores comparados com exatidão. Com um campo de texto em foco, só disparam os com Ctrl ou Alt. |
 | Ribbon | `Aba::nova(id, rótulo, keytip).contextual(visível).grupo(Grupo::novo(id, rótulo, &[ids]))`, `ModoRibbon` | a primeira Ação do grupo é o botão grande no modo clássico. A aba Arquivo (KeyTip `A`) aparece quando `secoes_bastidores()` não é vazio. |
 | Bastidores | `SecaoBastidores`, `desenhar_bastidores`, `vista::opcoes_de_aparencia(ui, &textos)` | `opcoes_de_aparencia` desenha Tema (por família), Densidade e Escala. |
-| Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo("fatia 1")`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`). |
+| Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo`, `id`, `recolhivel()`, `recolhido_por_padrao()`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `filhos(vec![…])`, `ItemNavegacao::pasta(rótulo, ícone)`, `id`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`), inclusive nos filhos. Veja "Menu lateral em níveis" abaixo. |
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
 | Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba}`. |
-| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia e modo Foco. O app grava (no SBF, pelas preferências do `bancada-armazem`). |
+| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia, modo Foco, estilo do menu lateral e o que o usuário abriu ou recolheu nele (campos novos com `#[serde(default)]`: arquivo antigo carrega). O app grava (no SBF, pelas preferências do `bancada-armazem`). |
 | Paleta | `Destino` (via `AppCasca::destinos`) | busca sem caixa nem acento: prefixo > início de palavra > trecho > subsequência. Itens indisponíveis e Ações desabilitadas aparecem com o motivo e não executam. |
 | Dock | `PainelDock::novo(id, título, pilha)` (`icone`, `escondido`), `desenhar_painel` | painéis da mesma `pilha` viram abas; pilhas ficam uma embaixo da outra. O X da aba esconde o painel (volta pela caixa dele, `ids::painel(id)`). |
 | Status | `SegmentoStatus::novo(id, texto)` (`icone`, `tom(Tom::Aviso)`, `dica`, `clicavel`, `a_direita`) | clique chega em `ao_clicar_status`. |
@@ -113,6 +113,55 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | i18n | `Textos::pt_br()`, `.acrescentar(ftl)`, `.t(id)`, `.t_com(id, args)` | textos da casca em `i18n/pt-BR/casca.ftl` (ids `casca-*`). O app acrescenta os dele e passa em `ConfigCasca::textos`. |
 | Ícones | `FamiliaDeIcones::com_fonte(bytes).glifos([("delete", "\u{e872}")])` | a casca não embute fonte; sem glifo, o botão mostra só o rótulo. Ícones que a casca usa (com reserva nas fontes do egui se o app não mapear): `voltar`, `avancar`, `paleta`, `atalhos`, `recolher`, `expandir`, `ribbon-classico`, `ribbon-simples`, `densidade`, `fechar`, `tela-cheia`, `foco`. A fonte entra por `add_font` (não apaga as do app); `pronta(ctx)` diz se já vale neste quadro. |
 | Fonte da interface | `ConfigCasca::fonte_interface` | bytes da Manrope (SBF), à frente da proporcional padrão. |
+
+## Menu lateral em níveis
+
+Três estilos, escolhidos pelo app em `ConfigCasca::estilo_menu` (padrão `EstiloMenu::Plano`,
+igual ao de antes) e trocados pelo usuário nas Ações `ids::MENU_PLANO`, `ids::MENU_ACORDEAO` e
+`ids::MENU_SUBMENUS` (alternâncias; o app as põe na aba que quiser). A escolha do usuário vai
+em `Preferencias::estilo_menu` (`None` = nunca escolheu, vale o do app).
+
+- **Plano**: tudo à mostra, os filhos recuados sob o pai. Só recolhe o grupo que pediu
+  `.recolhivel()`; quem não usa nada disso não muda em nada.
+- **Acordeão**: todo grupo recolhe e todo item com filhos abre e fecha no lugar (seta à direita).
+- **Submenus**: tocar num item com filhos troca o painel pela lista deles, com "‹ pai" no topo
+  para voltar.
+
+```rust
+GrupoNavegacao::novo("Documentos", vec![
+    // Pasta: sem página própria, só abre e fecha.
+    ItemNavegacao::pasta("Arquivo", "pasta").filhos(vec![
+        // Com rota e filhos: abre a página e também abre/entra nos filhos.
+        ItemNavegacao::novo("docs:recebidos", "Recebidos", "caixa").contagem(7).filhos(vec![
+            ItemNavegacao::novo("docs:recebidos:fiscais", "Fiscais", "nota").contagem(2),
+        ]),
+    ]),
+])
+GrupoNavegacao::novo("Ajuda", itens).recolhido_por_padrao()
+```
+
+Regras:
+
+- **Profundidade**: até 3 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
+  disso não aparece e a barra de status avisa.
+- **Item com filhos e rota**: o toque abre a página; no Acordeão a seta alterna sem navegar e o
+  toque no corpo, estando fechado, também abre; nos Submenus o toque entra e abre a página. A
+  `pasta` só abre/fecha/entra, não tem rota, não fica "ativa" e não aparece na Paleta.
+- **`.subitem()`** continua valendo: no Plano recua como sempre; no Acordeão e nos Submenus
+  vira filho do item anterior.
+- **Recolhível é opt-in** (`.recolhivel()`) nos estilos Plano e Submenus; no Acordeão todos os
+  grupos recolhem. Recolhido, o cabeçalho mostra a soma dos contadores dos itens (filhos
+  inclusive) e fica destacado se a página aberta está dentro. Item de Acordeão fechado mostra o
+  próprio contador ou, sem ele, a soma dos filhos. Se o pai já traz o total, não ponha
+  contador nos filhos (a soma do grupo contaria duas vezes).
+- **Abrir uma rota** leva o menu até o item: os Submenus vão ao nível dele; o Acordeão abre os
+  itens pais, mas não reabre um grupo que o usuário recolheu (o destaque do cabeçalho avisa).
+- **Lembrar**: o estado aberto/fechado de grupos e itens vai em `Preferencias::menu_aberto`,
+  pela chave estável: `id` do grupo (senão o rótulo) e, nos itens, `id`, senão a rota (a
+  pasta usa o rótulo). Dê `.id(..)` se o rótulo for traduzido ou mudar.
+- A Paleta (Ctrl+K) oferece os itens filhos; a trilha continua sendo a do app (`AppCasca::trilha`).
+- Testes e ferramentas: `casca.estado.linhas_do_menu()` devolve o que o menu desenhou
+  (rótulo, chave e retângulo) e `navegacao::linhas` é o modelo puro por trás do desenho.
 
 ## Renderizador e plataformas
 

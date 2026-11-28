@@ -229,6 +229,11 @@ impl AppCasca for AppExemplo {
                     ],
                 ))
                 .grupo(Grupo::novo(
+                    "menu",
+                    "Menu lateral",
+                    &[ids::MENU_PLANO, ids::MENU_ACORDEAO, ids::MENU_SUBMENUS],
+                ))
+                .grupo(Grupo::novo(
                     "janela",
                     "Janela",
                     &[
@@ -277,6 +282,37 @@ impl AppCasca for AppExemplo {
                         .indisponivel("fatia 2", "Chega na fatia 2 (exemplo de área indisponível)"),
                 ],
             ),
+            // Três níveis: uma pasta (sem página própria) > itens > um item com filhos.
+            GrupoNavegacao::novo(
+                "Documentos",
+                vec![
+                    ItemNavegacao::pasta("Arquivo", "projeto").filhos(vec![
+                        ItemNavegacao::novo("docs:recebidos", "Recebidos", "contato")
+                            .contagem(7)
+                            .filhos(vec![
+                                ItemNavegacao::novo("docs:recebidos:fiscais", "Fiscais", "tarefa")
+                                    .contagem(2),
+                                ItemNavegacao::novo(
+                                    "docs:recebidos:contratos",
+                                    "Contratos",
+                                    "tarefa",
+                                ),
+                            ]),
+                        ItemNavegacao::novo("docs:enviados", "Enviados", "enviar").contagem(4),
+                    ]),
+                    ItemNavegacao::novo("docs:modelos", "Modelos", "relatorio"),
+                ],
+            ),
+            // Recolhível, começa recolhido: o cabeçalho mostra a soma dos contadores.
+            GrupoNavegacao::novo(
+                "Ajuda",
+                vec![
+                    ItemNavegacao::novo("ajuda:primeiros-passos", "Primeiros passos", "duvida")
+                        .contagem(3),
+                    ItemNavegacao::novo("ajuda:atalhos", "Atalhos", "atalhos").contagem(1),
+                ],
+            )
+            .recolhido_por_padrao(),
         ]
     }
 
@@ -429,6 +465,10 @@ impl AppCasca for AppExemplo {
                         ui.label("Tarefa não encontrada.");
                     }
                 },
+                "docs" | "ajuda" => {
+                    ui.heading(texto.as_str());
+                    ui.label("Página de exemplo do menu lateral.");
+                }
                 _ => {
                     ui.label(format!("Página desconhecida: {texto}"));
                 }
