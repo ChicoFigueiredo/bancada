@@ -10,7 +10,9 @@
 //! captura (PPM) depois de alguns quadros e fecha. `BANCADA_CENA` escolhe o que mostrar:
 //! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`,
 //! `acordeao` e `submenus` (estilos do menu lateral; o grupo Documentos tem três níveis e o
-//! Ajuda é recolhível).
+//! Ajuda é recolhível) e `notificacoes`.
+//! A Ação "Notificar" (aba Início) dispara Notificações de vários Tons e Assuntos; as Ações de
+//! Âncora e Expiração das Notificações ficam no mesmo grupo.
 
 #[path = "../tests/comum/app_exemplo.rs"]
 mod app_exemplo;
@@ -79,6 +81,10 @@ impl Demonstracao {
                         local: Local::Centro,
                     },
                 );
+            }
+            "notificacoes" => {
+                app_exemplo::disparar_notificacoes(ctx, 1);
+                app_exemplo::disparar_notificacoes(ctx, 2);
             }
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);

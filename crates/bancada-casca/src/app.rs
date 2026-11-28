@@ -2,6 +2,7 @@
 
 use crate::acoes::{Acao, IdAcao};
 use crate::navegacao::{Elo, GrupoNavegacao, Local, Rota};
+use crate::notificacoes::Resposta;
 use crate::paleta::Destino;
 use crate::ribbon::Aba;
 
@@ -223,5 +224,11 @@ pub trait AppCasca {
     /// Um segmento clicável da barra de status foi clicado.
     fn ao_clicar_status(&mut self, ctx: &egui::Context, id: &str) {
         let _ = (ctx, id);
+    }
+
+    /// Uma Notificação emitida com [`crate::notificar`] teve Resposta: um Botão clicado, foi
+    /// Dispensada ou Expirou. As Notificações da própria casca não chegam aqui.
+    fn ao_responder_notificacao(&mut self, ctx: &egui::Context, resposta: Resposta) {
+        let _ = (ctx, resposta);
     }
 }

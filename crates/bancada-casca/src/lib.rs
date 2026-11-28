@@ -11,6 +11,9 @@
 //! barra de status. Por cima: Paleta (Ctrl+K), Mapa de atalhos (Ctrl+/) e painéis flutuantes
 //! (Ctrl+clique num [`link_item`]), que podem ser destacados em janela do sistema.
 //!
+//! As Notificações empilháveis (Pilha por Assunto, Leque, Expiração por Tom) saem de
+//! [`notificar`] e voltam em [`AppCasca::ao_responder_notificacao`].
+//!
 //! Veja o `README.md` do crate para o exemplo mínimo e `examples/demonstracao.rs`.
 
 pub mod acoes;
@@ -20,6 +23,7 @@ pub mod casca;
 pub mod i18n;
 pub mod icones;
 pub mod navegacao;
+pub mod notificacoes;
 pub mod paleta;
 pub mod pedidos;
 pub mod persistencia;
@@ -35,6 +39,11 @@ pub use i18n::Textos;
 pub use icones::FamiliaDeIcones;
 pub use navegacao::{
     Elo, EstiloMenu, GrupoNavegacao, Historico, ItemNavegacao, Local, PROFUNDIDADE_MAXIMA, Rota,
+};
+pub use notificacoes::kwin::{Kwin, KwinDoSistema, instalar_regra_kwin, regra_kwin};
+pub use notificacoes::{
+    Ancora, BotaoNotificacao, DestinoBotao, Notificacao, Notificacoes, Resposta, TipoResposta,
+    notificar,
 };
 pub use paleta::Destino;
 pub use pedidos::{Pedido, abrir, abrir_flutuante, executar, link_item, mostrar_painel, pedir};

@@ -119,6 +119,7 @@ mod testes {
             include_str!("casca.rs"),
             include_str!("vista.rs"),
             include_str!("paleta.rs"),
+            include_str!("notificacoes/vista.rs"),
         ];
         let mut usados = 0;
         for fonte in fontes {

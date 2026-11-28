@@ -7,6 +7,7 @@ use crate::atalhos::Atalho;
 use crate::i18n::Textos;
 use crate::icones::FamiliaDeIcones;
 use crate::navegacao::{EstadoMenu, EstiloMenu, Flutuantes, Historico, Local, Rota};
+use crate::notificacoes::{Ancora, EXPIRACAO_PADRAO_S, EXPIRACOES_S, Notificacoes};
 use crate::paleta::EstadoPaleta;
 use crate::pedidos::{self, Pedido};
 use crate::persistencia::{self, JanelaSalva, Persistencia};
@@ -33,8 +34,21 @@ pub mod ids {
     pub const MENU_PLANO: &str = "casca.menu.plano";
     pub const MENU_ACORDEAO: &str = "casca.menu.acordeao";
     pub const MENU_SUBMENUS: &str = "casca.menu.submenus";
+    /// Âncora Janela das Notificações (alternância com a Monitor).
+    pub const NOTIFICACOES_JANELA: &str = "casca.notificacoes.janela";
+    /// Âncora Monitor das Notificações.
+    pub const NOTIFICACOES_MONITOR: &str = "casca.notificacoes.monitor";
+    /// Menu do tempo de Expiração das Notificações.
+    pub const NOTIFICACOES_EXPIRACAO: &str = "casca.notificacoes.expiracao";
+    /// Prefixo das opções do menu de Expiração: `casca.notificacoes.expiracao.<segundos>`.
+    pub const PREFIXO_EXPIRACAO: &str = "casca.notificacoes.expiracao.";
     /// Prefixo das alternâncias de painel do dock: `casca.painel.<id do painel>`.
     pub const PREFIXO_PAINEL: &str = "casca.painel.";
+
+    /// Id da opção do menu de Expiração com esta duração.
+    pub fn expiracao(segundos: u32) -> String {
+        format!("{PREFIXO_EXPIRACAO}{segundos}")
+    }
 
     /// Id da Ação que mostra ou esconde um painel do dock.
     pub fn painel(id: &str) -> String {
@@ -159,6 +173,12 @@ pub struct Preferencias {
     pub tela_cheia: bool,
     #[serde(default)]
     pub modo_foco: bool,
+    /// Onde as Notificações aparecem.
+    #[serde(default)]
+    pub ancora_notificacoes: Ancora,
+    /// Segundos até uma Notificação de Info ou Sucesso expirar.
+    #[serde(default = "expiracao_padrao")]
+    pub expiracao_notificacoes_s: f32,
     /// O arranjo do dock (abas arrastadas, divisões, aba ativa de cada pilha). Só vale se o
     /// conjunto de painéis bater com o do app; arquivo antigo ou ilegível vale `None`.
     #[serde(default, deserialize_with = "dock_tolerante")]
@@ -190,6 +210,8 @@ impl Default for Preferencias {
             paineis_visiveis: BTreeMap::new(),
             tela_cheia: false,
             modo_foco: false,
+            ancora_notificacoes: Ancora::default(),
+            expiracao_notificacoes_s: expiracao_padrao(),
             dock: None,
             ultima_rota: None,
             janela: None,
@@ -197,6 +219,10 @@ impl Default for Preferencias {
             menu_aberto: BTreeMap::new(),
         }
     }
+}
+
+fn expiracao_padrao() -> f32 {
+    EXPIRACAO_PADRAO_S
 }
 
 /// Uma árvore que não deserializa não pode derrubar as outras preferências.
@@ -299,6 +325,8 @@ pub struct Estado {
     pub menu: EstadoMenu,
     /// As linhas do menu lateral desenhadas no último quadro.
     pub(crate) linhas_do_menu: Vec<crate::vista::LinhaDoMenu>,
+    /// Pilhas, Leque e configuração das Notificações.
+    pub notificacoes: Notificacoes,
     /// Larguras medidas dos grupos do Ribbon (modo simples), do quadro anterior.
     pub(crate) larguras_grupos: HashMap<String, f32>,
     /// Onde cada KeyTip é desenhado neste quadro.
@@ -411,6 +439,7 @@ impl<A: AppCasca> Casca<A> {
                 estilo_menu_escolhido: None,
                 menu: EstadoMenu::default(),
                 linhas_do_menu: Vec::new(),
+                notificacoes: Notificacoes::default(),
                 larguras_grupos: HashMap::new(),
                 pontos_keytip: Vec::new(),
                 erros: Vec::new(),
@@ -556,7 +585,28 @@ impl<A: AppCasca> Casca<A> {
                 .icone("menu-submenus")
                 .dica(t.t("casca-menu-submenus-dica"))
                 .alternancia(e.estilo_menu() == EstiloMenu::Submenus),
+            Acao::nova(ids::NOTIFICACOES_JANELA, t.t("casca-notificacoes-janela"))
+                .dica(t.t("casca-notificacoes-janela-dica"))
+                .alternancia(e.notificacoes.ancora() == Ancora::Janela),
+            Acao::nova(ids::NOTIFICACOES_MONITOR, t.t("casca-notificacoes-monitor"))
+                .dica(t.t("casca-notificacoes-monitor-dica"))
+                .alternancia(e.notificacoes.ancora() == Ancora::Monitor),
         ];
+        let opcoes: Vec<String> = EXPIRACOES_S.iter().map(|s| ids::expiracao(*s)).collect();
+        let refs: Vec<&str> = opcoes.iter().map(String::as_str).collect();
+        acoes.push(
+            Acao::nova(
+                ids::NOTIFICACOES_EXPIRACAO,
+                t.t("casca-notificacoes-expiracao"),
+            )
+            .dica(t.t("casca-notificacoes-expiracao-dica"))
+            .menu(&refs),
+        );
+        for s in EXPIRACOES_S {
+            let rotulo = t.t_com("casca-notificacoes-segundos", &[("n", &s.to_string())]);
+            let atual = (e.notificacoes.expiracao_s() - s as f32).abs() < 0.01;
+            acoes.push(Acao::nova(ids::expiracao(s), rotulo).alternancia(atual));
+        }
         for p in self.app.paineis() {
             let visivel = self.painel_visivel(&p.id);
             acoes.push(
@@ -676,8 +726,14 @@ impl<A: AppCasca> Casca<A> {
                 };
                 pedidos::pedir(ctx, Pedido::Densidade(nova));
             }
+            ids::NOTIFICACOES_JANELA => e.notificacoes.definir_ancora(Ancora::Janela),
+            ids::NOTIFICACOES_MONITOR => e.notificacoes.definir_ancora(Ancora::Monitor),
             outro => {
-                if let Some(painel) = outro.strip_prefix(ids::PREFIXO_PAINEL) {
+                if let Some(segundos) = outro.strip_prefix(ids::PREFIXO_EXPIRACAO) {
+                    if let Ok(s) = segundos.parse::<f32>() {
+                        e.notificacoes.definir_expiracao(s);
+                    }
+                } else if let Some(painel) = outro.strip_prefix(ids::PREFIXO_PAINEL) {
                     let v = e.paineis_visiveis.entry(painel.to_owned()).or_insert(false);
                     *v = !*v;
                 }
@@ -703,6 +759,8 @@ impl<A: AppCasca> Casca<A> {
                 .collect(),
             tela_cheia: self.estado.tela_cheia,
             modo_foco: self.estado.modo_foco,
+            ancora_notificacoes: self.estado.notificacoes.ancora(),
+            expiracao_notificacoes_s: self.estado.notificacoes.expiracao_s(),
             dock: self.estado.dock.clone(),
             ultima_rota: self
                 .estado
@@ -735,6 +793,12 @@ impl<A: AppCasca> Casca<A> {
         self.estado.modo_foco = p.modo_foco;
         self.estado.estilo_menu_escolhido = p.estilo_menu;
         self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
+        self.estado
+            .notificacoes
+            .definir_ancora(p.ancora_notificacoes);
+        self.estado
+            .notificacoes
+            .definir_expiracao(p.expiracao_notificacoes_s);
         let paineis = self.app.paineis();
         let conhecidos: Vec<String> = paineis.iter().map(|x| x.id.clone()).collect();
         for (id, visivel) in &p.paineis_visiveis {
@@ -773,6 +837,11 @@ impl<A: AppCasca> Casca<A> {
             persistencia.janela =
                 persistencia::Assentamento::com(p.janela.filter(JanelaSalva::valida));
         }
+    }
+
+    /// Troca o KWin que a casca consulta (os testes usam um falso para não tocar o sistema).
+    pub fn usar_kwin(&mut self, kwin: Box<dyn crate::notificacoes::kwin::Kwin>) {
+        self.estado.notificacoes.kwin = kwin;
     }
 
     /// Mostra o painel do dock e o torna a aba ativa da pilha dele.
@@ -1081,6 +1150,7 @@ impl<A: AppCasca> Casca<A> {
         let guardada = (!icones_prontos)
             .then(|| std::mem::replace(&mut self.estado.icones, FamiliaDeIcones::sem_fonte()));
         crate::vista::desenhar_janela(self, ui, &quadro);
+        crate::notificacoes::vista::desenhar(self, &ctx);
         if let Some(icones) = guardada {
             self.estado.icones = icones;
             ctx.request_repaint();
@@ -1244,6 +1314,12 @@ pub(crate) fn letra_de(tecla: Key) -> Option<char> {
 impl<A: AppCasca> eframe::App for Casca<A> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.desenhar(ui);
+    }
+
+    /// Transparente: a janela do Monitor (Notificações) só mostra os cartões. As demais janelas
+    /// pintam o próprio fundo.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
     }
 }
 

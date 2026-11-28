@@ -7,8 +7,8 @@ use bancada_casca::egui::{self, RichText};
 use bancada_casca::vista::{AbaDePagina, abas_de_pagina};
 use bancada_casca::{
     Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, FamiliaDeIcones, Grupo, GrupoNavegacao,
-    ItemNavegacao, Local, PainelDock, Rota, SecaoBastidores, SegmentoStatus, Textos, Tom, ids,
-    link_item,
+    ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores, SegmentoStatus,
+    Textos, Tom, ids, link_item, notificar,
 };
 
 pub const TOKENS: &str = include_str!("../../dados-de-exemplo/tokens.json");
@@ -62,6 +62,10 @@ pub struct AppExemplo {
     /// Filtro escolhido no menu "Estado" (exemplo de Ação com menu).
     pub filtro: String,
     pub preferencias_gravadas: Vec<bancada_casca::Preferencias>,
+    /// Respostas às Notificações (os testes conferem).
+    pub respostas: Vec<Resposta>,
+    /// Quantas vezes a Ação de demonstração das Notificações rodou.
+    pub demo_notificacoes: u32,
 }
 
 impl AppExemplo {
@@ -184,6 +188,10 @@ impl AppCasca for AppExemplo {
             Acao::nova("filtro.todos", "Todos").alternancia(self.filtro == "todos"),
             Acao::nova("filtro.abertos", "Abertos").alternancia(self.filtro == "abertos"),
             Acao::nova("filtro.concluidos", "Concluídos").alternancia(self.filtro == "concluidos"),
+            Acao::nova("notif.demo", "Notificar")
+                .icone("aviso")
+                .keytip("Z")
+                .dica("Dispara Notificações de vários Tons e Assuntos"),
             Acao::nova("item.copiar", "Copiar id")
                 .icone("copiar")
                 .keytip("I")
@@ -200,7 +208,17 @@ impl AppCasca for AppExemplo {
                     &["geral.atualizar", "geral.desfazer", ids::PALETA],
                 ))
                 .grupo(Grupo::novo("itens", "Itens", &["item.novo"]))
-                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"])),
+                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]))
+                .grupo(Grupo::novo(
+                    "notificacoes",
+                    "Notificações",
+                    &[
+                        "notif.demo",
+                        ids::NOTIFICACOES_JANELA,
+                        ids::NOTIFICACOES_MONITOR,
+                        ids::NOTIFICACOES_EXPIRACAO,
+                    ],
+                )),
             Aba::nova("triagem", "Triagem", "T")
                 .grupo(Grupo::novo(
                     "triagem",
@@ -547,11 +565,19 @@ impl AppCasca for AppExemplo {
         }
     }
 
-    fn ao_executar(&mut self, _ctx: &egui::Context, id: &str) {
+    fn ao_executar(&mut self, ctx: &egui::Context, id: &str) {
         if let Some(f) = id.strip_prefix("filtro.") {
             self.filtro = f.to_owned();
         }
+        if id == "notif.demo" {
+            self.demo_notificacoes += 1;
+            disparar_notificacoes(ctx, self.demo_notificacoes);
+        }
         self.executadas.push(id.to_owned());
+    }
+
+    fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, resposta: Resposta) {
+        self.respostas.push(resposta);
     }
 
     fn ao_abrir_rota(&mut self, _ctx: &egui::Context, rota: &Rota, local: Local) {
@@ -565,4 +591,38 @@ impl AppCasca for AppExemplo {
     fn ao_clicar_status(&mut self, _ctx: &egui::Context, id: &str) {
         self.cliques_status.push(id.to_owned());
     }
+}
+
+/// A Ação de demonstração: Notificações de vários Tons e Assuntos. Chamar de novo repete as de
+/// texto igual (contador ×N) e empilha as novas.
+pub fn disparar_notificacoes(ctx: &egui::Context, vez: u32) {
+    notificar(
+        ctx,
+        Notificacao::nova("Biblioteca", Tom::Sucesso, "Catálogo atualizado."),
+    );
+    notificar(
+        ctx,
+        Notificacao::nova(
+            "Biblioteca",
+            Tom::Info,
+            format!("Verificação {vez} concluída."),
+        ),
+    );
+    notificar(
+        ctx,
+        Notificacao::nova("Agente", Tom::Aviso, "Faltam 3 doações sem categoria.")
+            .botao("olhar", "Olhar")
+            .link_rota("Abrir projeto", "projeto:biblioteca"),
+    );
+    notificar(
+        ctx,
+        Notificacao::nova("Agente", Tom::Neutro, "Aguardando a próxima varredura.")
+            .link_externo("Ajuda", "https://example.org/ajuda"),
+    );
+    notificar(
+        ctx,
+        Notificacao::nova("Varredura", Tom::Perigo, "Falha ao ler a pasta de doações.")
+            .botao("de-novo", "Tentar de novo")
+            .acao("geral.atualizar"),
+    );
 }
