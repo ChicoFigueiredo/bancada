@@ -168,7 +168,9 @@ pub(crate) struct Persistencia {
     pub janela: Assentamento<JanelaSalva>,
     /// O que está no arquivo (ou foi lido dele) agora.
     pub gravado: Option<Preferencias>,
-    /// Desde quando (s) há mudança por gravar.
+    /// O que se viu no quadro anterior, para recomeçar a espera a cada mudança.
+    pub visto: Option<Preferencias>,
+    /// Desde quando (s) a mudança por gravar está quieta.
     pub sujo_desde: Option<f64>,
     /// O último erro de gravação, para o app mostrar se quiser.
     pub erro: Option<String>,
@@ -184,6 +186,7 @@ impl Persistencia {
             rota_a_restaurar: None,
             janela: Assentamento::default(),
             gravado: None,
+            visto: None,
             sujo_desde: None,
             erro: None,
         }
@@ -204,6 +207,10 @@ impl Persistencia {
         if self.gravado.as_ref() == Some(agora) {
             self.sujo_desde = None;
             return false;
+        }
+        if self.visto.as_ref() != Some(agora) {
+            self.visto = Some(agora.clone());
+            self.sujo_desde = Some(hora);
         }
         let desde = *self.sujo_desde.get_or_insert(hora);
         if !forcar && hora - desde < ESPERA_DA_GRAVACAO {

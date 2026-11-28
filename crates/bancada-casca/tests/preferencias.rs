@@ -18,7 +18,7 @@ impl Pasta {
     fn nova(nome: &str) -> Self {
         let p = std::env::temp_dir().join(format!("bancada-casca-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
+        std::fs::create_dir_all(&p).expect("teste");
         Self(p)
     }
     fn arquivo(&self) -> PathBuf {
@@ -74,7 +74,8 @@ fn json_antigo_sem_os_campos_novos_carrega() {
 
 #[test]
 fn janela_salva_aceita_so_tamanho() {
-    let j: JanelaSalva = serde_json::from_str(r#"{"largura": 1000, "altura": 700}"#).unwrap();
+    let j: JanelaSalva =
+        serde_json::from_str(r#"{"largura": 1000, "altura": 700}"#).expect("teste");
     assert_eq!((j.x, j.y, j.maximizada), (None, None, false));
 }
 
@@ -82,8 +83,8 @@ fn janela_salva_aceita_so_tamanho() {
 fn arquivo_corrompido_ou_ausente_vale_nada() {
     let pasta = Pasta::nova("corrompido");
     assert!(ler_arquivo(&pasta.arquivo()).is_none());
-    std::fs::create_dir_all(pasta.arquivo().parent().unwrap()).unwrap();
-    std::fs::write(pasta.arquivo(), "{ isto não é json").unwrap();
+    std::fs::create_dir_all(pasta.arquivo().parent().expect("teste")).expect("teste");
+    std::fs::write(pasta.arquivo(), "{ isto não é json").expect("teste");
     assert!(ler_arquivo(&pasta.arquivo()).is_none());
     // A casca abre com o padrão e não derruba nada.
     let mut c = casca_com(AppExemplo::config().arquivo_de_preferencias(pasta.arquivo()));
@@ -141,7 +142,7 @@ fn varias_mudancas_seguidas_viram_uma_gravacao_so() {
     }
     assert!(ler_arquivo(&pasta.arquivo()).is_none_or(|p| p.tema == "salvia"));
     quadro(&mut c, &ctx, 4.0);
-    assert_eq!(ler_arquivo(&pasta.arquivo()).unwrap().tema, "azul");
+    assert_eq!(ler_arquivo(&pasta.arquivo()).expect("teste").tema, "azul");
 }
 
 #[test]
@@ -160,7 +161,10 @@ fn fechar_a_janela_grava_na_hora() {
         .events
         .push(egui::ViewportEvent::Close);
     quadro_com(&mut c, &ctx, raw);
-    assert_eq!(ler_arquivo(&pasta.arquivo()).unwrap().tema, "grafite");
+    assert_eq!(
+        ler_arquivo(&pasta.arquivo()).expect("teste").tema,
+        "grafite"
+    );
 }
 
 #[test]
@@ -180,7 +184,7 @@ fn gravar_agora_e_reabrir_restaura_tema_e_densidade() {
 fn erro_de_gravacao_nao_derruba_e_fica_disponivel() {
     let pasta = Pasta::nova("erro");
     // O "arquivo" é uma pasta: não dá para gravar por cima.
-    std::fs::create_dir_all(pasta.arquivo()).unwrap();
+    std::fs::create_dir_all(pasta.arquivo()).expect("teste");
     let mut c = casca_com(AppExemplo::config().arquivo_de_preferencias(pasta.arquivo()));
     assert!(c.gravar_preferencias_agora().is_some());
 }
@@ -228,11 +232,14 @@ fn sem_restaurar_rota_o_arquivo_nao_leva_a_rota() {
     abrir(&ctx, "projeto:alfa");
     quadro(&mut c, &ctx, 0.1);
     c.gravar_preferencias_agora();
-    assert_eq!(ler_arquivo(&pasta.arquivo()).unwrap().ultima_rota, None);
+    assert_eq!(
+        ler_arquivo(&pasta.arquivo()).expect("teste").ultima_rota,
+        None
+    );
     // Mesmo um arquivo com rota é ignorado se a restauração está desligada.
     let mut p = c.preferencias();
     p.ultima_rota = Some("contatos".into());
-    gravar_arquivo(&pasta.arquivo(), &p).unwrap();
+    gravar_arquivo(&pasta.arquivo(), &p).expect("teste");
     let mut c2 = casca_com(AppExemplo::config().arquivo_de_preferencias(pasta.arquivo()));
     quadro(&mut c2, &egui::Context::default(), 0.0);
     assert_eq!(c2.estado.historico.atual(), &Rota::nova("inicio"));
@@ -337,7 +344,10 @@ fn lembra_tamanho_e_posicao_depois_de_assentar_e_nao_a_cada_quadro() {
     assert_eq!((j.x, j.y), (Some(30.0), Some(30.0)));
     assert!(!j.maximizada);
     quadro_com(&mut c, &ctx, com_janela(4.0, 1009.0, 700.0, false));
-    assert_eq!(ler_arquivo(&pasta.arquivo()).unwrap().janela, Some(j));
+    assert_eq!(
+        ler_arquivo(&pasta.arquivo()).expect("teste").janela,
+        Some(j)
+    );
 }
 
 #[test]
@@ -348,7 +358,7 @@ fn maximizada_guarda_o_tamanho_restaurado() {
     quadro_com(&mut c, &ctx, com_janela(1.0, 1000.0, 700.0, false));
     quadro_com(&mut c, &ctx, com_janela(2.0, 1920.0, 1080.0, true));
     quadro_com(&mut c, &ctx, com_janela(3.0, 1920.0, 1080.0, true));
-    let j = c.preferencias().janela.unwrap();
+    let j = c.preferencias().janela.expect("teste");
     assert!(j.maximizada);
     assert_eq!((j.largura, j.altura), (1000.0, 700.0));
 }
@@ -356,22 +366,27 @@ fn maximizada_guarda_o_tamanho_restaurado() {
 #[test]
 fn janela_do_arquivo_alimenta_a_abertura() {
     let pasta = Pasta::nova("janela-volta");
-    let mut p = Preferencias::default();
-    p.janela = Some(JanelaSalva {
-        largura: 1111.0,
-        altura: 777.0,
-        x: Some(5.0),
-        y: Some(6.0),
-        maximizada: true,
-    });
-    gravar_arquivo(&pasta.arquivo(), &p).unwrap();
+    let p = Preferencias {
+        janela: Some(JanelaSalva {
+            largura: 1111.0,
+            altura: 777.0,
+            x: Some(5.0),
+            y: Some(6.0),
+            maximizada: true,
+        }),
+        ..Default::default()
+    };
+    gravar_arquivo(&pasta.arquivo(), &p).expect("teste");
     let c = casca_com(
         AppExemplo::config()
             .arquivo_de_preferencias(pasta.arquivo())
             .lembrar_janela(true),
     );
     assert_eq!(c.preferencias().janela, p.janela);
-    let vp = p.janela.unwrap().aplicar(egui::ViewportBuilder::default());
+    let vp = p
+        .janela
+        .expect("teste")
+        .aplicar(egui::ViewportBuilder::default());
     assert_eq!(vp.inner_size, Some(vec2(1111.0, 777.0)));
     assert_eq!(vp.position, Some(pos2(5.0, 6.0)));
     assert_eq!(vp.maximized, Some(true));
