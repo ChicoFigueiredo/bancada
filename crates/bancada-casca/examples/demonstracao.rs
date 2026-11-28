@@ -7,7 +7,9 @@
 //!
 //! Para conferência visual sem mexer na janela: `BANCADA_CAPTURA=/caminho/tela.ppm` grava uma
 //! captura (PPM) depois de alguns quadros e fecha. `BANCADA_CENA` escolhe o que mostrar:
-//! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`.
+//! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`, `notificacoes`.
+//! A Ação "Notificar" (aba Início) dispara Notificações de vários Tons e Assuntos; as Ações de
+//! Âncora e Expiração das Notificações ficam no mesmo grupo.
 
 #[path = "../tests/comum/app_exemplo.rs"]
 mod app_exemplo;
@@ -56,6 +58,10 @@ impl Demonstracao {
                 );
                 pedir(ctx, Pedido::AbrirFlutuante("contato:ana".into()));
                 self.casca.app.selecionado = Some("jardim".into());
+            }
+            "notificacoes" => {
+                app_exemplo::disparar_notificacoes(ctx, 1);
+                app_exemplo::disparar_notificacoes(ctx, 2);
             }
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);
