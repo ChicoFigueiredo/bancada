@@ -176,7 +176,7 @@ pub fn entradas(
         })
         .collect();
     let mut rotas = std::collections::HashSet::new();
-    for item in navegacao.iter().flat_map(|g| &g.itens) {
+    for item in crate::navegacao::itens_com_rota(navegacao) {
         if rotas.insert(item.rota.clone()) {
             saida.push(Entrada {
                 alvo: Alvo::Destino(item.rota.clone()),
