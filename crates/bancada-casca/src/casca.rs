@@ -6,7 +6,7 @@ use crate::app::AppCasca;
 use crate::atalhos::Atalho;
 use crate::i18n::Textos;
 use crate::icones::FamiliaDeIcones;
-use crate::navegacao::{Flutuantes, Historico, Local, Rota};
+use crate::navegacao::{EstadoMenu, EstiloMenu, Flutuantes, Historico, Local, Rota};
 use crate::paleta::EstadoPaleta;
 use crate::pedidos::{self, Pedido};
 use crate::persistencia::{self, JanelaSalva, Persistencia};
@@ -29,6 +29,10 @@ pub mod ids {
     pub const DENSIDADE_COMPACTA: &str = "casca.densidade.compacta";
     pub const TELA_CHEIA: &str = "casca.tela-cheia";
     pub const MODO_FOCO: &str = "casca.modo-foco";
+    /// Estilo do menu lateral (alternâncias, uma marcada por vez).
+    pub const MENU_PLANO: &str = "casca.menu.plano";
+    pub const MENU_ACORDEAO: &str = "casca.menu.acordeao";
+    pub const MENU_SUBMENUS: &str = "casca.menu.submenus";
     /// Prefixo das alternâncias de painel do dock: `casca.painel.<id do painel>`.
     pub const PREFIXO_PAINEL: &str = "casca.painel.";
 
@@ -76,6 +80,8 @@ pub struct ConfigCasca {
     /// Percebe o zoom mudado por Ctrl+/Ctrl− (e `ctx.set_zoom_factor`) e o reflete na Escala.
     /// Ligado por padrão; desligue se o app controla o zoom sozinho.
     pub acompanhar_zoom: bool,
+    /// O estilo do menu lateral enquanto o usuário não escolher outro (padrão: `Plano`).
+    pub estilo_menu: EstiloMenu,
 }
 
 impl ConfigCasca {
@@ -97,6 +103,7 @@ impl ConfigCasca {
             restaurar_rota: false,
             lembrar_janela: false,
             acompanhar_zoom: true,
+            estilo_menu: EstiloMenu::Plano,
         }
     }
 
@@ -163,6 +170,12 @@ pub struct Preferencias {
     /// O zoom é a própria `escala`.
     #[serde(default)]
     pub janela: Option<JanelaSalva>,
+    /// O estilo do menu lateral que o usuário escolheu. `None` = nunca escolheu: vale o do app.
+    #[serde(default)]
+    pub estilo_menu: Option<EstiloMenu>,
+    /// Grupos e itens do menu lateral que o usuário abriu (`true`) ou recolheu (`false`).
+    #[serde(default)]
+    pub menu_aberto: BTreeMap<String, bool>,
 }
 
 impl Default for Preferencias {
@@ -180,6 +193,8 @@ impl Default for Preferencias {
             dock: None,
             ultima_rota: None,
             janela: None,
+            estilo_menu: None,
+            menu_aberto: BTreeMap::new(),
         }
     }
 }
@@ -277,6 +292,13 @@ pub struct Estado {
     /// Tela cheia (F11).
     pub tela_cheia: bool,
     pub(crate) tela_cheia_aplicada: bool,
+    /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
+    pub(crate) estilo_menu_do_app: EstiloMenu,
+    pub(crate) estilo_menu_escolhido: Option<EstiloMenu>,
+    /// Aberto/fechado e nível do menu lateral.
+    pub menu: EstadoMenu,
+    /// As linhas do menu lateral desenhadas no último quadro.
+    pub(crate) linhas_do_menu: Vec<crate::vista::LinhaDoMenu>,
     /// Larguras medidas dos grupos do Ribbon (modo simples), do quadro anterior.
     pub(crate) larguras_grupos: HashMap<String, f32>,
     /// Onde cada KeyTip é desenhado neste quadro.
@@ -296,6 +318,17 @@ impl Estado {
             return Vec::new();
         }
         self.pontos_keytip.iter().map(|(l, _)| l.as_str()).collect()
+    }
+
+    /// O estilo do menu lateral em vigor.
+    pub fn estilo_menu(&self) -> EstiloMenu {
+        self.estilo_menu_escolhido
+            .unwrap_or(self.estilo_menu_do_app)
+    }
+
+    /// As linhas do menu lateral desenhadas no último quadro (rótulo, chave e retângulo).
+    pub fn linhas_do_menu(&self) -> &[crate::vista::LinhaDoMenu] {
+        &self.linhas_do_menu
     }
 
     /// Os ids das abas do app visíveis no último quadro (normais e contextuais).
@@ -374,6 +407,10 @@ impl<A: AppCasca> Casca<A> {
                 modo_foco: false,
                 tela_cheia: false,
                 tela_cheia_aplicada: false,
+                estilo_menu_do_app: config.estilo_menu,
+                estilo_menu_escolhido: None,
+                menu: EstadoMenu::default(),
+                linhas_do_menu: Vec::new(),
                 larguras_grupos: HashMap::new(),
                 pontos_keytip: Vec::new(),
                 erros: Vec::new(),
@@ -507,6 +544,18 @@ impl<A: AppCasca> Casca<A> {
                 .icone("densidade")
                 .dica(t.t("casca-densidade-compacta-dica"))
                 .alternancia(e.tema.densidade == Densidade::Compacta),
+            Acao::nova(ids::MENU_PLANO, t.t("casca-menu-plano"))
+                .icone("menu-plano")
+                .dica(t.t("casca-menu-plano-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Plano),
+            Acao::nova(ids::MENU_ACORDEAO, t.t("casca-menu-acordeao"))
+                .icone("menu-acordeao")
+                .dica(t.t("casca-menu-acordeao-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Acordeao),
+            Acao::nova(ids::MENU_SUBMENUS, t.t("casca-menu-submenus"))
+                .icone("menu-submenus")
+                .dica(t.t("casca-menu-submenus-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Submenus),
         ];
         for p in self.app.paineis() {
             let visivel = self.painel_visivel(&p.id);
@@ -556,6 +605,7 @@ impl<A: AppCasca> Casca<A> {
                 }
             }
         };
+        erros.extend(crate::navegacao::validar(&self.app.navegacao()));
         let abas = self.app.abas();
         if let Err(erro) = ribbon::validar_abas(&abas, &acoes) {
             erros.push(erro.to_string());
@@ -616,6 +666,9 @@ impl<A: AppCasca> Casca<A> {
             ids::MODO_FOCO => e.modo_foco = !e.modo_foco,
             ids::RIBBON_CLASSICO => e.ribbon.definir_modo(ModoRibbon::Classico),
             ids::RIBBON_SIMPLES => e.ribbon.definir_modo(ModoRibbon::Simples),
+            ids::MENU_PLANO => self.definir_estilo_menu(EstiloMenu::Plano),
+            ids::MENU_ACORDEAO => self.definir_estilo_menu(EstiloMenu::Acordeao),
+            ids::MENU_SUBMENUS => self.definir_estilo_menu(EstiloMenu::Submenus),
             ids::DENSIDADE_COMPACTA => {
                 let nova = match e.tema.densidade {
                     Densidade::Compacta => Densidade::Confortavel,
@@ -662,7 +715,15 @@ impl<A: AppCasca> Casca<A> {
                 .lembrar_janela
                 .then(|| self.estado.persistencia.janela.assentado().copied())
                 .flatten(),
+            estilo_menu: self.estado.estilo_menu_escolhido,
+            menu_aberto: self.estado.menu.abertos().clone(),
         }
+    }
+
+    /// Troca o estilo do menu lateral (a escolha do usuário vale por cima do padrão do app).
+    pub fn definir_estilo_menu(&mut self, estilo: EstiloMenu) {
+        self.estado.estilo_menu_escolhido = Some(estilo);
+        self.estado.menu.esquecer_sincronia();
     }
 
     /// Aplica preferências gravadas. Tema desconhecido cai no primeiro do catálogo; painel que
@@ -672,6 +733,8 @@ impl<A: AppCasca> Casca<A> {
         self.estado.ribbon.definir_modo(p.modo_ribbon);
         self.estado.tela_cheia = p.tela_cheia;
         self.estado.modo_foco = p.modo_foco;
+        self.estado.estilo_menu_escolhido = p.estilo_menu;
+        self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
         let paineis = self.app.paineis();
         let conhecidos: Vec<String> = paineis.iter().map(|x| x.id.clone()).collect();
         for (id, visivel) in &p.paineis_visiveis {

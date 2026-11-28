@@ -1,0 +1,466 @@
+//! O desenho do menu lateral nos três estilos (Plano, Acordeão, Submenus). Quem decide o que
+//! aparece é o modelo puro de [`crate::navegacao`] ([`navegacao::linhas`]); aqui só se pinta e
+//! se anotam os toques, aplicados no fim do quadro.
+
+use super::{selo_pilula, sentido};
+use crate::app::AppCasca;
+use crate::casca::Casca;
+use crate::icones::FamiliaDeIcones;
+use crate::navegacao::{self, Linha, Local, Rota, Seta};
+use crate::pedidos;
+use crate::tema::{Medidas, Paleta};
+use egui::{
+    Align2, CornerRadius, FontId, Frame, Margin, Painter, Rect, RichText, Shape, Stroke, Ui, pos2,
+    vec2,
+};
+
+/// Uma linha que o menu lateral desenhou no último quadro (para testes e acessibilidade).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinhaDoMenu {
+    /// A chave do grupo ou do item (`"<voltar>"` na linha de voltar do Submenus).
+    pub chave: String,
+    pub rotulo: String,
+    pub rect: Rect,
+}
+
+/// Chave da linha "‹ pai" do estilo Submenus.
+pub const CHAVE_VOLTAR: &str = "<voltar>";
+
+/// O que um toque pediu; aplicado depois do desenho.
+enum Toque {
+    Alternar { chave: String, padrao: bool },
+    Definir { chave: String, aberto: bool },
+    Entrar(String),
+    Voltar,
+}
+
+pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
+    let tema = std::sync::Arc::clone(&casca.estado.tema);
+    let (p, m) = (tema.paleta, tema.medidas);
+    let grupos = navegacao::normalizar(&casca.app.navegacao());
+    let estilo = casca.estado.estilo_menu();
+    let atual = casca.estado.historico.atual().clone();
+    let caminho = navegacao::caminho_ativo(&grupos, &atual);
+    casca
+        .estado
+        .menu
+        .sincronizar(estilo, &atual, caminho.as_ref());
+    casca.estado.menu.podar_pilha(&grupos);
+    let linhas = navegacao::linhas(&grupos, estilo, &casca.estado.menu, caminho.as_ref());
+    let icones = casca.estado.icones.clone();
+    let mut toques = Vec::new();
+    let mut desenhadas = Vec::new();
+    egui::Panel::left("casca.navegacao")
+        .resizable(true)
+        .default_size(232.0)
+        .size_range(160.0..=420.0)
+        .frame(
+            Frame::new()
+                .fill(p.superficie_1)
+                .inner_margin(Margin::symmetric(6, 8))
+                .stroke(Stroke::new(1.0, p.borda)),
+        )
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    for linha in &linhas {
+                        match linha {
+                            Linha::Grupo {
+                                chave,
+                                grupo,
+                                seta,
+                                soma,
+                                contem_ativo,
+                            } => {
+                                ui.add_space(6.0);
+                                let rect = if *seta == Seta::Nenhuma {
+                                    cabecalho_fixo(ui, grupo, &p)
+                                } else {
+                                    cabecalho_recolhivel(
+                                        ui,
+                                        grupo,
+                                        *seta,
+                                        *soma,
+                                        *contem_ativo,
+                                        &mut toques,
+                                        &p,
+                                        &m,
+                                    )
+                                };
+                                desenhadas.push(LinhaDoMenu {
+                                    chave: chave.clone(),
+                                    rotulo: grupo.rotulo.clone(),
+                                    rect,
+                                });
+                                ui.add_space(2.0);
+                            }
+                            Linha::Item {
+                                chave,
+                                item,
+                                profundidade,
+                                seta,
+                                ativo,
+                                contem_ativo,
+                                contagem,
+                            } => {
+                                let rect = item_de_navegacao(
+                                    ui,
+                                    &ItemDesenhado {
+                                        chave,
+                                        item,
+                                        profundidade: *profundidade,
+                                        seta: *seta,
+                                        ativo: *ativo,
+                                        contem_ativo: *contem_ativo,
+                                        contagem: *contagem,
+                                    },
+                                    &icones,
+                                    &mut toques,
+                                    &p,
+                                    &m,
+                                );
+                                desenhadas.push(LinhaDoMenu {
+                                    chave: chave.clone(),
+                                    rotulo: item.rotulo.clone(),
+                                    rect,
+                                });
+                            }
+                            Linha::Voltar { rotulo } => {
+                                let rect = linha_de_voltar(ui, rotulo, &mut toques, &p, &m);
+                                desenhadas.push(LinhaDoMenu {
+                                    chave: CHAVE_VOLTAR.to_owned(),
+                                    rotulo: format!("‹ {rotulo}"),
+                                    rect,
+                                });
+                                ui.add_space(4.0);
+                            }
+                        }
+                    }
+                });
+        });
+    casca.estado.linhas_do_menu = desenhadas;
+    for toque in toques {
+        match toque {
+            Toque::Alternar { chave, padrao } => casca.estado.menu.alternar(&chave, padrao),
+            Toque::Definir { chave, aberto } => casca.estado.menu.definir(&chave, aberto),
+            Toque::Entrar(chave) => casca.estado.menu.entrar(&chave),
+            Toque::Voltar => {
+                casca.estado.menu.voltar();
+            }
+        }
+    }
+}
+
+/// Cabeçalho de grupo que não recolhe: como sempre foi.
+fn cabecalho_fixo(ui: &mut Ui, grupo: &navegacao::GrupoNavegacao, p: &Paleta) -> Rect {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(grupo.rotulo.to_uppercase())
+                .small()
+                .strong()
+                .color(p.tinta_suave),
+        );
+        if let Some(selo) = &grupo.selo {
+            selo_pilula(ui, selo, p);
+        }
+    })
+    .response
+    .rect
+}
+
+/// Cabeçalho de grupo recolhível: setinha, nome, selo e, recolhido, a soma dos contadores.
+#[allow(clippy::too_many_arguments)]
+fn cabecalho_recolhivel(
+    ui: &mut Ui,
+    grupo: &navegacao::GrupoNavegacao,
+    seta: Seta,
+    soma: Option<u64>,
+    contem_ativo: bool,
+    toques: &mut Vec<Toque>,
+    p: &Paleta,
+    m: &Medidas,
+) -> Rect {
+    let altura = (m.altura_controle * 0.75).max(22.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), altura), egui::Sense::click());
+    let canto = CornerRadius::same(m.raio_m as u8);
+    if contem_ativo {
+        ui.painter().rect_filled(rect, canto, p.destaque_sutil);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(rect, canto, p.superficie_3);
+    }
+    let cor = if contem_ativo {
+        p.destaque_tinta
+    } else {
+        p.tinta_suave
+    };
+    desenhar_seta(
+        ui.painter(),
+        pos2(rect.left() + 12.0, rect.center().y),
+        seta,
+        cor,
+    );
+    let fonte = egui::TextStyle::Small.resolve(ui.style());
+    let nome = ui
+        .painter()
+        .layout_no_wrap(grupo.rotulo.to_uppercase(), fonte, cor);
+    let x_nome = rect.left() + 24.0;
+    let largura_nome = nome.size().x;
+    ui.painter().galley(
+        pos2(x_nome, rect.center().y - nome.size().y / 2.0),
+        nome,
+        cor,
+    );
+    if let Some(selo) = &grupo.selo {
+        pilula_em(
+            ui.painter(),
+            pos2(x_nome + largura_nome + 6.0, rect.center().y),
+            selo,
+            p,
+        );
+    }
+    if let Some(n) = soma {
+        ui.painter().text(
+            pos2(rect.right() - 8.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            n.to_string(),
+            FontId::proportional(12.0),
+            cor,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &grupo.rotulo));
+    if resp.clicked() {
+        toques.push(Toque::Alternar {
+            chave: grupo.chave().to_owned(),
+            padrao: !grupo.recolhido_por_padrao,
+        });
+    }
+    rect
+}
+
+/// Como [`selo_pilula`], mas pintado numa posição (borda esquerda, centro vertical).
+fn pilula_em(painter: &Painter, esquerda_centro: egui::Pos2, texto: &str, p: &Paleta) {
+    let g = painter.layout_no_wrap(texto.to_owned(), FontId::proportional(10.5), p.tinta_suave);
+    let caixa = Rect::from_min_size(
+        pos2(
+            esquerda_centro.x,
+            esquerda_centro.y - (g.size().y + 4.0) / 2.0,
+        ),
+        g.size() + vec2(10.0, 4.0),
+    );
+    painter.rect_filled(caixa, CornerRadius::same(255), p.superficie_3);
+    painter.galley(caixa.min + vec2(5.0, 2.0), g, p.tinta_suave);
+}
+
+/// A setinha: para baixo (aberto) ou para a direita (fechado e entrar), em traço, sem fonte.
+fn desenhar_seta(painter: &Painter, centro: egui::Pos2, seta: Seta, cor: egui::Color32) {
+    let traco = Stroke::new(1.5, cor);
+    let pontos = match seta {
+        Seta::Nenhuma => return,
+        Seta::Aberto => vec![
+            centro + vec2(-3.5, -1.5),
+            centro + vec2(0.0, 2.0),
+            centro + vec2(3.5, -1.5),
+        ],
+        Seta::Fechado | Seta::Entrar => vec![
+            centro + vec2(-1.5, -3.5),
+            centro + vec2(2.0, 0.0),
+            centro + vec2(-1.5, 3.5),
+        ],
+    };
+    painter.add(Shape::line(pontos, traco));
+}
+
+/// "‹ pai": volta um nível no estilo Submenus.
+fn linha_de_voltar(
+    ui: &mut Ui,
+    pai: &str,
+    toques: &mut Vec<Toque>,
+    p: &Paleta,
+    m: &Medidas,
+) -> Rect {
+    let altura = (m.altura_controle * 0.875).max(24.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), altura), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(m.raio_m as u8), p.superficie_3);
+    }
+    let texto = format!("‹  {pai}");
+    let g = ui
+        .painter()
+        .layout_no_wrap(texto.clone(), FontId::proportional(13.5), p.tinta);
+    ui.painter().galley(
+        pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0),
+        g,
+        p.tinta,
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &texto));
+    if resp.clicked() {
+        toques.push(Toque::Voltar);
+    }
+    rect
+}
+
+/// Os dados de um item a desenhar (a linha do modelo, desmontada).
+struct ItemDesenhado<'a> {
+    chave: &'a str,
+    item: &'a navegacao::ItemNavegacao,
+    profundidade: usize,
+    seta: Seta,
+    ativo: bool,
+    contem_ativo: bool,
+    contagem: Option<u64>,
+}
+
+fn item_de_navegacao(
+    ui: &mut Ui,
+    d: &ItemDesenhado,
+    icones: &FamiliaDeIcones,
+    toques: &mut Vec<Toque>,
+    p: &Paleta,
+    m: &Medidas,
+) -> Rect {
+    let item = d.item;
+    let (ativo, seta) = (d.ativo, d.seta);
+    let habilitado = item.indisponivel.is_none();
+    let altura = (m.altura_controle * 0.875).max(24.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), altura), sentido(habilitado));
+    let canto = CornerRadius::same(m.raio_m as u8);
+    if ativo {
+        ui.painter().rect_filled(rect, canto, p.destaque_sutil);
+        ui.painter().rect_filled(
+            Rect::from_min_size(rect.min + vec2(0.0, 4.0), vec2(3.0, rect.height() - 8.0)),
+            CornerRadius::same(1),
+            p.destaque,
+        );
+    } else if d.contem_ativo {
+        ui.painter().rect_filled(rect, canto, p.destaque_sutil);
+    } else if habilitado && resp.hovered() {
+        ui.painter().rect_filled(rect, canto, p.superficie_3);
+    }
+    let cor = if !habilitado {
+        p.tinta_desabilitada
+    } else if ativo || d.contem_ativo {
+        p.destaque_tinta
+    } else {
+        p.tinta
+    };
+    let mut x = rect.left() + 10.0 + 18.0 * d.profundidade as f32;
+    if let Some(g) = icones.get(&item.icone) {
+        let gal = ui.painter().layout_no_wrap(
+            g.to_owned(),
+            FontId::new(m.icone_p, icones.familia()),
+            cor,
+        );
+        ui.painter()
+            .galley(pos2(x, rect.center().y - gal.size().y / 2.0), gal, cor);
+        x += m.icone_p + 8.0;
+    }
+    let fonte = FontId::proportional(13.5);
+    let rotulo = ui.painter().layout_no_wrap(item.rotulo.clone(), fonte, cor);
+    ui.painter().galley(
+        pos2(x, rect.center().y - rotulo.size().y / 2.0),
+        rotulo,
+        cor,
+    );
+    let mut direita = rect.right() - 8.0;
+    // A zona da setinha, na ponta direita (só nos estilos com setas).
+    let zona_da_seta = (seta != Seta::Nenhuma).then(|| {
+        let zona = Rect::from_min_max(pos2(rect.right() - 26.0, rect.top()), rect.right_bottom());
+        desenhar_seta(ui.painter(), zona.center(), seta, cor);
+        direita -= 20.0;
+        zona
+    });
+    if let Some(ind) = &item.indisponivel {
+        let selo = ui.painter().layout_no_wrap(
+            ind.selo.clone(),
+            FontId::proportional(11.0),
+            p.tinta_suave,
+        );
+        let caixa = Rect::from_min_size(
+            pos2(
+                direita - selo.size().x - 10.0,
+                rect.center().y - selo.size().y / 2.0 - 2.0,
+            ),
+            selo.size() + vec2(10.0, 4.0),
+        );
+        ui.painter()
+            .rect_filled(caixa, CornerRadius::same(255), p.superficie_3);
+        ui.painter()
+            .galley(caixa.min + vec2(5.0, 2.0), selo, p.tinta_suave);
+    } else if let Some(n) = d.contagem {
+        ui.painter().text(
+            pos2(direita, rect.center().y),
+            Align2::RIGHT_CENTER,
+            n.to_string(),
+            FontId::proportional(12.0),
+            p.tinta_suave,
+        );
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Link, habilitado, &item.rotulo)
+    });
+    let resp = match &item.indisponivel {
+        Some(ind) => resp.on_hover_text(&ind.motivo),
+        None => resp,
+    };
+    if habilitado && resp.clicked() {
+        let na_seta = zona_da_seta
+            .zip(resp.interact_pointer_pos())
+            .is_some_and(|(z, pos)| z.contains(pos));
+        let ctrl = ui.input(|i| i.modifiers.command);
+        tocar_no_item(ui.ctx(), d, na_seta, ctrl, toques);
+    } else if habilitado && !item.pasta && resp.middle_clicked() {
+        pedidos::abrir_flutuante(ui.ctx(), item.rota.clone());
+    }
+    rect
+}
+
+/// O que um clique num item faz, por estilo:
+/// - sem filhos (ou Plano): abre a rota, como sempre;
+/// - Acordeão: a setinha e a pasta abrem/fecham; o item com rota abre a página e, fechado,
+///   também se abre;
+/// - Submenus: o item com filhos entra neles (e, tendo rota, abre a página também).
+fn tocar_no_item(
+    ctx: &egui::Context,
+    d: &ItemDesenhado,
+    na_seta: bool,
+    ctrl: bool,
+    toques: &mut Vec<Toque>,
+) {
+    let abrir = |ctx: &egui::Context, rota: &Rota| {
+        pedidos::pedir(
+            ctx,
+            pedidos::pedido_do_clique(rota.clone(), Local::Centro, ctrl),
+        );
+    };
+    match d.seta {
+        Seta::Nenhuma => abrir(ctx, &d.item.rota),
+        Seta::Aberto | Seta::Fechado => {
+            if na_seta || d.item.pasta {
+                toques.push(Toque::Alternar {
+                    chave: d.chave.to_owned(),
+                    padrao: false,
+                });
+            } else {
+                abrir(ctx, &d.item.rota);
+                if d.seta == Seta::Fechado {
+                    toques.push(Toque::Definir {
+                        chave: d.chave.to_owned(),
+                        aberto: true,
+                    });
+                }
+            }
+        }
+        Seta::Entrar => {
+            toques.push(Toque::Entrar(d.chave.to_owned()));
+            if !d.item.pasta {
+                abrir(ctx, &d.item.rota);
+            }
+        }
+    }
+}

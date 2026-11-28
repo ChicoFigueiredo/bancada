@@ -41,3 +41,36 @@ Escolha clicável dentro de uma Notificação (Sim, Não, Olhar...), com um id d
 
 **Resposta**:
 O que a casca devolve ao app sobre uma Notificação: qual Botão foi clicado, ou que ela foi Dispensada ou Expirou.
+
+### Navegação lateral
+
+**Menu lateral**:
+A lista de páginas do app à esquerda da Janela, em Grupos de itens. Mostra qual página está aberta e leva a outra com um clique.
+_Evitar_: painel de navegação, sidebar
+
+**Estilo do menu**:
+O jeito como o Menu lateral se apresenta: Plano, Acordeão ou Submenus. O app define o padrão; o usuário troca por uma Ação da casca e a escolha fica lembrada.
+
+**Plano**:
+Estilo do Menu lateral com tudo à mostra, um Grupo abaixo do outro, e os filhos de cada item sempre visíveis, recuados. É o estilo de antes e o padrão.
+
+**Acordeão**:
+Estilo do Menu lateral em que os Grupos e os Itens com filhos abrem e fecham no lugar, empurrando o que vem abaixo.
+_Evitar_: árvore
+
+**Submenus**:
+Estilo do Menu lateral em que tocar num Item com filhos troca o menu pela lista dos filhos, com um cabeçalho "‹ nome do pai" para voltar um nível.
+_Evitar_: drill-down, gaveta
+
+**Grupo**:
+Conjunto de itens do Menu lateral sob um nome ("Dinheiro", "Inventário"), às vezes com um selo.
+
+**Grupo recolhível**:
+Grupo que o usuário pode fechar pelo cabeçalho. Fechado, o cabeçalho mostra a soma dos contadores dos itens dentro (filhos inclusive) e fica destacado se a página aberta está dentro dele.
+
+**Item com filhos**:
+Item do Menu lateral que contém outros itens, até três níveis contando ele mesmo. Pode ter página própria ou ser só uma pasta que abre e fecha. Fechado, mostra o próprio contador ou, na falta dele, a soma dos filhos.
+_Evitar_: submenu (é o nome de um Estilo), subitem (é o item recuado do jeito antigo)
+
+**Página ativa do menu**:
+O item do Menu lateral que corresponde à página aberta: o de mesma rota, ou o da rota que é prefixo dela. Os itens que o contêm ficam destacados quando fechados.

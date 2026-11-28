@@ -33,7 +33,9 @@ pub use atalhos::Atalho;
 pub use casca::{Casca, ConfigCasca, Estado, Preferencias, ids};
 pub use i18n::Textos;
 pub use icones::FamiliaDeIcones;
-pub use navegacao::{Elo, GrupoNavegacao, Historico, ItemNavegacao, Local, Rota};
+pub use navegacao::{
+    Elo, EstiloMenu, GrupoNavegacao, Historico, ItemNavegacao, Local, PROFUNDIDADE_MAXIMA, Rota,
+};
 pub use paleta::Destino;
 pub use pedidos::{Pedido, abrir, abrir_flutuante, executar, link_item, mostrar_painel, pedir};
 pub use persistencia::JanelaSalva;
