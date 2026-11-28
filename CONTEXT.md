@@ -29,3 +29,15 @@ Saída automática de uma Notificação depois de um tempo configurável. Só No
 
 **Dispensar**:
 Tirar uma Notificação da Pilha por ação do usuário.
+
+**Leque**:
+A Pilha aberta por um clique, com todas as folhas legíveis uma abaixo da outra.
+
+**Repetição**:
+Notificação com mesmo Assunto, Tom e texto de uma que já está na Pilha; não vira folha nova, soma um contador (×N) na existente.
+
+**Botão da Notificação**:
+Escolha clicável dentro de uma Notificação (Sim, Não, Olhar...), com um id dado pelo app. Pode também levar a um link externo, a uma página do app ou disparar uma Ação.
+
+**Resposta**:
+O que a casca devolve ao app sobre uma Notificação: qual Botão foi clicado, ou que ela foi Dispensada ou Expirou.
