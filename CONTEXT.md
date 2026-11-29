@@ -4,6 +4,15 @@ Casca desktop compartilhada pelos apps (o DAG é o primeiro): Ribbon, Ações, n
 
 ## Linguagem
 
+### Ações
+
+**Chave**:
+Ação liga/desliga com o estado vindo do app, desenhada como um interruptor: Ligada (verde), Desligada (cinza), Mudando (anel girando, clique em voo), Atenção (âmbar, ativa mas parada sozinha) ou Erro (vermelho). O clique executa a Ação; o app decide o novo estado. Atenção e Erro trazem o motivo, mostrado na dica.
+_Evitar_: toggle, switch
+
+**Botão dividido**:
+Ação cujo clique principal executa a própria Ação e cuja seta abre um menu de outras Ações. Diferente da Ação com menu, em que o botão inteiro abre o menu. O KeyTip executa a principal.
+
 ### Notificações
 
 **Notificação**:

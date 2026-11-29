@@ -110,6 +110,11 @@ impl Demonstracao {
                     Notificacao::nova("Verificação", Tom::Info, "Concluída em 3 s."),
                 );
             }
+            "estados" => self.casca.app.italico = false,
+            "estados-escuro" => {
+                self.casca.definir_aparencia(Some("noite"), None, None);
+            }
+            "estados-menu" => pedir(ctx, Pedido::AbrirMenu("estado.salvar".into())),
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);
                 pedir(
