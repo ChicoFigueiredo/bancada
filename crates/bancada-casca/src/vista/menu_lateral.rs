@@ -113,7 +113,7 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                 contem_ativo,
                                 contagem,
                             } => {
-                                let rect = item_de_navegacao(
+                                let (rect, resposta) = item_de_navegacao(
                                     ui,
                                     &ItemDesenhado {
                                         chave,
@@ -134,6 +134,15 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                     rotulo: item.rotulo.clone(),
                                     rect,
                                 });
+                                // Menu de contexto (botão direito): só se o app o quer, para este
+                                // item. Pasta não tem rota própria e fica de fora.
+                                if let Some(rota) = item.rota_propria()
+                                    && casca.app.item_tem_menu_de_contexto(rota)
+                                {
+                                    resposta.context_menu(|ui| {
+                                        casca.app.menu_de_contexto_do_item(ui, rota);
+                                    });
+                                }
                                 // Topo do item: aberto no Acordeão, sempre no Plano; nos Submenus
                                 // ele fica no alto do painel, ao entrar no item.
                                 let aberto = match estilo {
@@ -368,7 +377,7 @@ fn item_de_navegacao(
     toques: &mut Vec<Toque>,
     p: &Paleta,
     m: &Medidas,
-) -> Rect {
+) -> (Rect, egui::Response) {
     let item = d.item;
     let (ativo, seta) = (d.ativo, d.seta);
     let habilitado = item.indisponivel.is_none();
@@ -463,7 +472,7 @@ fn item_de_navegacao(
     } else if habilitado && !item.pasta && resp.middle_clicked() {
         pedidos::abrir_flutuante(ui.ctx(), item.rota.clone());
     }
-    rect
+    (rect, resp)
 }
 
 /// O que um clique num item faz, por estilo:
