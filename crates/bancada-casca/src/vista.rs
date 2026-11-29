@@ -17,20 +17,33 @@ use egui::{
     RichText, Sense, Stroke, Ui, pos2, vec2,
 };
 use std::collections::HashMap;
+use std::sync::Arc;
 
 mod menu_lateral;
+mod ribbon_corpo;
 pub use menu_lateral::LinhaDoMenu;
 
 /// Tamanho de um botão de Ação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TamanhoBotao {
-    /// Ícone grande em cima, rótulo embaixo (primeira Ação do grupo no modo clássico).
+    /// Ícone grande em cima, rótulo embaixo em bloco fixo de 2 linhas.
     Grande,
     /// Ícone pequeno e rótulo ao lado.
-    Pequeno,
-    /// Só o ícone (Barra de Acesso Rápido).
+    Medio,
+    /// Só o ícone (Barra de Acesso Rápido e Ações Pequenas do Ribbon); o rótulo vai na dica.
     Icone,
 }
+
+impl TamanhoBotao {
+    /// Nome antigo de [`TamanhoBotao::Medio`].
+    #[allow(non_upper_case_globals)]
+    pub const Pequeno: TamanhoBotao = TamanhoBotao::Medio;
+}
+
+/// A seta que marca uma Ação com menu.
+// GLIFOS: trocar este glifo textual pelo desenho vetorial da seta (ponto único de troca; o
+// botão Grande a põe na 2ª linha do rótulo, o Médio ao fim dele).
+const SETA_DE_MENU: &str = "⏷";
 
 /// Glifos de reserva para os ícones da própria casca, das fontes padrão do egui: valem quando a
 /// família do app não tem o nome.
@@ -72,22 +85,52 @@ fn glifo<'a>(
     glifo_com_padrao(icones, nome).unwrap_or((reserva, egui::FontFamily::Proportional))
 }
 
-/// Um botão de Ação da lista única, com dica (motivo se desabilitada) e estado de alternância.
-/// Devolve a resposta; o clique numa Ação habilitada já fica enfileirado como pedido.
-pub fn botao_acao(
-    ui: &mut Ui,
+/// Largura mínima do botão Grande, em pontos.
+const GRANDE_LARGURA_MIN: f32 = 44.0;
+/// Até esta largura o rótulo do botão Grande fica numa linha só (a de cima).
+const GRANDE_CABE_EM_UMA: f32 = 60.0;
+
+/// O que um botão desenha, já medido: serve ao desenho e à medição sem desenhar.
+enum Preparo {
+    Grande {
+        icone: Option<Arc<egui::Galley>>,
+        linha1: Arc<egui::Galley>,
+        linha2: Option<Arc<egui::Galley>>,
+        /// Altura de uma linha do rótulo: o bloco de 2 linhas é fixo para alinhar vizinhos.
+        altura_linha: f32,
+        tam: egui::Vec2,
+    },
+    Medio {
+        icone: Option<Arc<egui::Galley>>,
+        rotulo: Arc<egui::Galley>,
+        tam: egui::Vec2,
+    },
+    Icone {
+        glifo: Arc<egui::Galley>,
+        tam: egui::Vec2,
+    },
+}
+
+impl Preparo {
+    fn tam(&self) -> egui::Vec2 {
+        match self {
+            Preparo::Grande { tam, .. }
+            | Preparo::Medio { tam, .. }
+            | Preparo::Icone { tam, .. } => *tam,
+        }
+    }
+}
+
+/// Mede e quebra o botão: o mesmo cálculo para desenhar e para medir sem desenhar.
+fn preparar(
+    ui: &Ui,
     acao: &Acao,
     tamanho: TamanhoBotao,
     icones: &FamiliaDeIcones,
-    paleta: &Paleta,
     medidas: &Medidas,
-) -> Response {
-    let habilitada = acao.esta_habilitada();
-    let cor_texto = if habilitada {
-        paleta.tinta
-    } else {
-        paleta.tinta_desabilitada
-    };
+    cor_texto: Color32,
+    com_seta: bool,
+) -> Preparo {
     let corpo = ui
         .style()
         .text_styles
@@ -103,65 +146,196 @@ pub fn botao_acao(
         None => (None, egui::FontFamily::Proportional),
     };
     let fonte_icone = |t: f32| FontId::new(t, familia.clone());
-    let painter = ui.painter().clone();
-    // Ação com menu: o rótulo leva a seta.
-    let rotulo_txt = if acao.menu.is_empty() {
-        acao.rotulo.clone()
-    } else {
-        format!("{} ⏷", acao.rotulo)
-    };
+    let painter = ui.painter();
     let alt_linha = (medidas.altura_controle * 0.75).max(22.0);
-    let (rect, resposta) = match tamanho {
+    match tamanho {
         TamanhoBotao::Grande => {
-            let rotulo = painter.layout(
-                rotulo_txt.clone(),
-                FontId::proportional(pequeno),
-                cor_texto,
-                76.0,
-            );
+            let fonte = FontId::proportional(pequeno);
+            let largura_de = |t: &str| {
+                painter
+                    .layout_no_wrap(t.to_owned(), fonte.clone(), cor_texto)
+                    .size()
+                    .x
+            };
+            let palavras: Vec<&str> = acao.rotulo.split_whitespace().collect();
+            let larguras: Vec<f32> = palavras.iter().map(|w| largura_de(w)).collect();
+            let espaco = largura_de("a a") - largura_de("aa");
+            let extra = if com_seta {
+                largura_de(SETA_DE_MENU) + espaco
+            } else {
+                0.0
+            };
+            let k = ribbon::ponto_de_quebra(&larguras, espaco, extra, GRANDE_CABE_EM_UMA);
+            let primeira = palavras[..k].join(" ");
+            let mut segunda = palavras[k..].join(" ");
+            if com_seta {
+                // A seta do menu vai na 2ª linha.
+                segunda = if segunda.is_empty() {
+                    SETA_DE_MENU.to_owned()
+                } else {
+                    format!("{segunda} {SETA_DE_MENU}")
+                };
+            }
+            let linha = |t: String| painter.layout_no_wrap(t, fonte.clone(), cor_texto);
+            let linha1 = linha(primeira);
+            let linha2 = (!segunda.is_empty()).then(|| linha(segunda));
+            let altura_linha = linha("Ag".to_owned()).size().y;
             let gi = icone.map(|g| {
                 painter.layout_no_wrap(g.to_owned(), fonte_icone(medidas.icone_g), cor_texto)
             });
-            let largura = rotulo
+            let largura = linha1
                 .size()
                 .x
+                .max(linha2.as_ref().map_or(0.0, |l| l.size().x))
                 .max(gi.as_ref().map_or(0.0, |g| g.size().x))
-                .max(44.0)
+                .max(GRANDE_LARGURA_MIN)
                 + 12.0;
-            let altura = (alt_linha * 3.0).max(64.0);
-            let (rect, resp) = ui.allocate_exact_size(vec2(largura, altura), sentido(habilitada));
-            pintar_fundo(ui, &resp, rect, acao, paleta, medidas);
-            let mut y = rect.top() + 6.0;
-            if let Some(g) = gi {
-                let pos = pos2(rect.center().x - g.size().x / 2.0, y);
-                y += g.size().y + 2.0;
-                painter.galley(pos, g, cor_texto);
-            } else {
-                y = rect.center().y - rotulo.size().y / 2.0;
+            let altura = altura_do_grande(medidas, altura_linha);
+            Preparo::Grande {
+                icone: gi,
+                linha1,
+                linha2,
+                altura_linha,
+                tam: vec2(largura, altura),
             }
-            painter.galley(
-                pos2(rect.center().x - rotulo.size().x / 2.0, y),
-                rotulo,
-                cor_texto,
-            );
-            (rect, resp)
         }
-        TamanhoBotao::Pequeno => {
-            let rotulo = painter.layout_no_wrap(
-                rotulo_txt.clone(),
-                FontId::proportional(corpo - 1.0),
-                cor_texto,
-            );
+        TamanhoBotao::Medio => {
+            let texto = if com_seta {
+                format!("{} {SETA_DE_MENU}", acao.rotulo)
+            } else {
+                acao.rotulo.clone()
+            };
+            let rotulo =
+                painter.layout_no_wrap(texto, FontId::proportional(corpo - 1.0), cor_texto);
             let gi = icone.map(|g| {
                 painter.layout_no_wrap(g.to_owned(), fonte_icone(medidas.icone_p), cor_texto)
             });
             let largura_icone = gi.as_ref().map_or(0.0, |g| g.size().x + 6.0);
             let largura = rotulo.size().x + largura_icone + 12.0;
-            let (rect, resp) =
-                ui.allocate_exact_size(vec2(largura, alt_linha), sentido(habilitada));
-            pintar_fundo(ui, &resp, rect, acao, paleta, medidas);
+            Preparo::Medio {
+                icone: gi,
+                rotulo,
+                tam: vec2(largura, alt_linha),
+            }
+        }
+        TamanhoBotao::Icone => {
+            let texto = icone
+                .map(str::to_owned)
+                .unwrap_or_else(|| acao.rotulo.chars().take(2).collect::<String>());
+            let fonte = if icone.is_some() {
+                fonte_icone(medidas.icone_p)
+            } else {
+                FontId::proportional(pequeno)
+            };
+            let glifo = painter.layout_no_wrap(texto, fonte, cor_texto);
+            let lado = alt_linha.max(glifo.size().x + 8.0);
+            Preparo::Icone {
+                glifo,
+                tam: vec2(lado, alt_linha),
+            }
+        }
+    }
+}
+
+/// A altura do botão Grande: respiro, célula do ícone, bloco fixo de 2 linhas de rótulo.
+fn altura_do_grande(medidas: &Medidas, altura_linha: f32) -> f32 {
+    let alt_linha = (medidas.altura_controle * 0.75).max(22.0);
+    (alt_linha * 3.0).max(2.0 + medidas.icone_g + 2.0 + 1.0 + 2.0 * altura_linha)
+}
+
+/// A altura das Ações de um grupo no corpo clássico (a de um botão Grande).
+pub(crate) fn altura_das_acoes(ui: &Ui, medidas: &Medidas) -> f32 {
+    let pequeno = ui
+        .style()
+        .text_styles
+        .get(&egui::TextStyle::Small)
+        .map_or(12.0, |f| f.size);
+    let h = ui
+        .painter()
+        .layout_no_wrap(
+            "Ag".to_owned(),
+            FontId::proportional(pequeno),
+            Color32::BLACK,
+        )
+        .size()
+        .y;
+    altura_do_grande(medidas, h)
+}
+
+/// O tamanho que o botão terá, sem desenhá-lo.
+pub(crate) fn medir_botao(
+    ui: &Ui,
+    acao: &Acao,
+    tamanho: TamanhoBotao,
+    icones: &FamiliaDeIcones,
+    paleta: &Paleta,
+    medidas: &Medidas,
+) -> egui::Vec2 {
+    preparar(
+        ui,
+        acao,
+        tamanho,
+        icones,
+        medidas,
+        paleta.tinta,
+        !acao.menu.is_empty(),
+    )
+    .tam()
+}
+
+/// Aloca, pinta o fundo e o conteúdo do botão. Não enfileira pedido nem tem dica.
+fn botao_base(
+    ui: &mut Ui,
+    acao: &Acao,
+    tamanho: TamanhoBotao,
+    icones: &FamiliaDeIcones,
+    paleta: &Paleta,
+    medidas: &Medidas,
+    com_seta: bool,
+) -> (Rect, Response) {
+    let habilitada = acao.esta_habilitada();
+    let cor_texto = if habilitada {
+        paleta.tinta
+    } else {
+        paleta.tinta_desabilitada
+    };
+    let preparo = preparar(ui, acao, tamanho, icones, medidas, cor_texto, com_seta);
+    let (rect, resp) = ui.allocate_exact_size(preparo.tam(), sentido(habilitada));
+    pintar_fundo(ui, &resp, rect, acao, paleta, medidas);
+    let painter = ui.painter().clone();
+    match preparo {
+        Preparo::Grande {
+            icone,
+            linha1,
+            linha2,
+            altura_linha,
+            ..
+        } => {
+            // Ícone e rótulo em alturas fixas: Grandes vizinhos ficam alinhados.
+            let topo = rect.top() + 2.0;
+            let celula = medidas.icone_g + 2.0;
+            if let Some(g) = icone {
+                let centro_y = topo + celula / 2.0;
+                painter.galley(
+                    pos2(
+                        rect.center().x - g.size().x / 2.0,
+                        centro_y - g.size().y / 2.0,
+                    ),
+                    g,
+                    cor_texto,
+                );
+            }
+            let y1 = topo + celula + 1.0;
+            let x1 = rect.center().x - linha1.size().x / 2.0;
+            painter.galley(pos2(x1, y1), linha1, cor_texto);
+            if let Some(l2) = linha2 {
+                let x2 = rect.center().x - l2.size().x / 2.0;
+                painter.galley(pos2(x2, y1 + altura_linha), l2, cor_texto);
+            }
+        }
+        Preparo::Medio { icone, rotulo, .. } => {
             let mut x = rect.left() + 6.0;
-            if let Some(g) = gi {
+            if let Some(g) = icone {
                 painter.galley(
                     pos2(x, rect.center().y - g.size().y / 2.0),
                     g.clone(),
@@ -174,25 +348,34 @@ pub fn botao_acao(
                 rotulo,
                 cor_texto,
             );
-            (rect, resp)
         }
-        TamanhoBotao::Icone => {
-            let texto = icone
-                .map(str::to_owned)
-                .unwrap_or_else(|| acao.rotulo.chars().take(2).collect::<String>());
-            let fonte = if icone.is_some() {
-                fonte_icone(medidas.icone_p)
-            } else {
-                FontId::proportional(pequeno)
-            };
-            let g = painter.layout_no_wrap(texto, fonte, cor_texto);
-            let lado = alt_linha.max(g.size().x + 8.0);
-            let (rect, resp) = ui.allocate_exact_size(vec2(lado, alt_linha), sentido(habilitada));
-            pintar_fundo(ui, &resp, rect, acao, paleta, medidas);
-            painter.galley(rect.center() - g.size() / 2.0, g, cor_texto);
-            (rect, resp)
+        Preparo::Icone { glifo, .. } => {
+            painter.galley(rect.center() - glifo.size() / 2.0, glifo, cor_texto);
         }
-    };
+    }
+    (rect, resp)
+}
+
+/// Um botão de Ação da lista única, com dica (motivo se desabilitada) e estado de alternância.
+/// Devolve a resposta; o clique numa Ação habilitada já fica enfileirado como pedido.
+pub fn botao_acao(
+    ui: &mut Ui,
+    acao: &Acao,
+    tamanho: TamanhoBotao,
+    icones: &FamiliaDeIcones,
+    paleta: &Paleta,
+    medidas: &Medidas,
+) -> Response {
+    let habilitada = acao.esta_habilitada();
+    let (rect, resposta) = botao_base(
+        ui,
+        acao,
+        tamanho,
+        icones,
+        paleta,
+        medidas,
+        !acao.menu.is_empty(),
+    );
     if !acao.menu.is_empty() {
         // Onde abrir o menu desta Ação (lido no fim do quadro por `menu_aberto`).
         ui.ctx()
@@ -201,7 +384,13 @@ pub fn botao_acao(
     resposta.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, habilitada, &acao.rotulo)
     });
-    let resposta = resposta.on_hover_text(acao.texto_da_dica());
+    // Sem rótulo à vista, a dica leva o nome da Ação junto da explicação.
+    let dica = if tamanho == TamanhoBotao::Icone && !acao.dica.is_empty() {
+        format!("{}: {}", acao.rotulo, acao.texto_da_dica())
+    } else {
+        acao.texto_da_dica()
+    };
+    let resposta = resposta.on_hover_text(dica);
     if habilitada && resposta.clicked() {
         pedidos::executar(ui.ctx(), acao.id.clone());
     }
@@ -325,7 +514,7 @@ fn menu_aberto<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Quadr
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for item in acao.menu.iter().filter_map(|i| q.acoes.get(i)) {
-                        if botao_acao(ui, item, TamanhoBotao::Pequeno, &icones, &p, &m).clicked() {
+                        if botao_acao(ui, item, TamanhoBotao::Medio, &icones, &p, &m).clicked() {
                             escolheu = true;
                         }
                     }
@@ -568,47 +757,8 @@ fn corpo_do_ribbon<A: AppCasca>(
         ModoRibbon::Recolhido => casca.estado.ribbon.modo_expandido == ModoRibbon::Simples,
     };
     if !simples {
-        let alt_acoes = (m.altura_controle * 0.75).max(22.0) * 3.0;
-        ui.horizontal_top(|ui| {
-            for (n, grupo) in aba.grupos.iter().enumerate() {
-                if n > 0 {
-                    ui.separator();
-                }
-                ui.vertical(|ui| {
-                    let linha = ui.horizontal_top(|ui| {
-                        ui.set_min_height(alt_acoes.max(64.0));
-                        if let Some(c) = &grupo.controle {
-                            ui.vertical(|ui| casca.app.desenhar_controle_ribbon(ui, c, false));
-                        }
-                        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                        let mut acoes = grupo.acoes.iter().filter_map(|id| q.acoes.get(id));
-                        if let Some(primeira) = acoes.next() {
-                            let r = botao_acao(ui, primeira, TamanhoBotao::Grande, &icones, p, m);
-                            anotar(primeira, &r, &mut pontos);
-                        }
-                        let resto: Vec<&Acao> = acoes.collect();
-                        for coluna in resto.chunks(3) {
-                            ui.vertical(|ui| {
-                                for acao in coluna {
-                                    let r =
-                                        botao_acao(ui, acao, TamanhoBotao::Pequeno, &icones, p, m);
-                                    anotar(acao, &r, &mut pontos);
-                                }
-                            });
-                        }
-                    });
-                    // Rótulo do grupo centrado sob as Ações (Office).
-                    let largura = linha.response.rect.width();
-                    ui.allocate_ui_with_layout(
-                        vec2(largura, 16.0),
-                        Layout::top_down(Align::Center),
-                        |ui| {
-                            ui.label(RichText::new(&grupo.rotulo).small().color(p.tinta_suave));
-                        },
-                    );
-                });
-            }
-        });
+        let recolhido = modo == ModoRibbon::Recolhido;
+        pontos = ribbon_corpo::corpo_classico(ui, aba, recolhido, q, casca, p, m);
         ui.add_space(2.0);
     } else {
         let disponivel = ui.available_width();
@@ -638,7 +788,7 @@ fn corpo_do_ribbon<A: AppCasca>(
                     }
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for acao in grupo.acoes.iter().filter_map(|id| q.acoes.get(id)) {
-                        let r = botao_acao(ui, acao, TamanhoBotao::Pequeno, &icones, p, m);
+                        let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                         anotar(acao, &r, &mut pontos);
                     }
                 });
@@ -652,7 +802,7 @@ fn corpo_do_ribbon<A: AppCasca>(
                         let grupo = &aba.grupos[i];
                         ui.label(RichText::new(&grupo.rotulo).small().color(p.tinta_suave));
                         for acao in grupo.acoes.iter().filter_map(|id| q.acoes.get(id)) {
-                            let r = botao_acao(ui, acao, TamanhoBotao::Pequeno, &icones, p, m);
+                            let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                             if r.clicked() {
                                 ui.close();
                             }
@@ -707,10 +857,14 @@ fn corpo_recolhido<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Q
     if nivel == NivelKeyTip::Acoes(aba.id.clone()) {
         casca.estado.pontos_keytip.extend(resp.inner);
     }
+    // O painel de um grupo recolhido é uma camada própria: clicar nele não é clicar fora.
+    let painel_do_grupo = ctx.data(|d| d.get_temp::<Rect>(Id::new("casca.painel-grupo")));
     let fora = resp.response.clicked_elsewhere()
-        && !ctx
-            .input(|i| i.pointer.interact_pos())
-            .is_some_and(|pos| abas.contains(pos));
+        && !ctx.input(|i| i.pointer.interact_pos()).is_some_and(|pos| {
+            abas.contains(pos)
+                || (casca.estado.ribbon.grupo_aberto.is_some()
+                    && painel_do_grupo.is_some_and(|r| r.contains(pos)))
+        });
     if fora || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         casca.estado.ribbon.corpo_aberto = false;
     }
