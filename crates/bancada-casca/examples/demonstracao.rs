@@ -21,7 +21,7 @@
 mod app_exemplo;
 
 use app_exemplo::AppExemplo;
-use bancada_casca::captura::{OpcoesDeCaptura, executar_com_captura};
+use bancada_casca::captura::{OpcoesDeCaptura, executar_com_captura, fixar_ponteiro};
 use bancada_casca::{Casca, EstiloMenu, Local, ModoRibbon, Pedido, egui, pedir};
 
 struct Demonstracao;
@@ -106,6 +106,31 @@ impl Demonstracao {
                     ctx,
                     Notificacao::nova("Verificação", Tom::Info, "Concluída em 3 s."),
                 );
+            }
+            "dica" | "dica-escuro" => {
+                // Ação comum com atalho e KeyTip: "Novo item" (Ctrl+N), na aba Início.
+                e.ribbon.aba_ativa = Some("inicio".into());
+                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+                if cena == "dica-escuro" {
+                    casca.definir_aparencia(Some("noite"), None, None);
+                }
+            }
+            "dica-desabilitada" => {
+                // "Enviar ao servidor" fica desabilitada, com o motivo na dica.
+                e.ribbon.aba_ativa = Some("triagem".into());
+                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+            }
+            "dica-erro" => {
+                // A Chave "Origem" em Erro.
+                e.ribbon.aba_ativa = Some("estados".into());
+                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+            }
+            "lancador" | "lancador-escuro" => {
+                e.ribbon.aba_ativa = Some("inicio".into());
+                if cena == "lancador-escuro" {
+                    casca.definir_aparencia(Some("noite"), None, None);
+                }
+                // Com BANCADA_X e BANCADA_Y o ponteiro repousa sobre o lançador.
             }
             "estados" => {
                 casca.app.italico = false;

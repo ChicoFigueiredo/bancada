@@ -17,6 +17,9 @@
 //!
 //! Variáveis de ambiente lidas por [`OpcoesDeCaptura::do_ambiente`]: `BANCADA_CAPTURA` (arquivo
 //! de saída), `BANCADA_CENA` (nome da cena), `BANCADA_LARGURA` e `BANCADA_ALTURA` (pontos).
+//! `BANCADA_X` e `BANCADA_Y` (pontos) fazem o ponteiro repousar nessa posição, o que abre dicas
+//! e destaques de passar o mouse; a captura espera então o atraso da dica. A cena também pode
+//! pedir o ponteiro com [`fixar_ponteiro`] (o ambiente, se existir, vale mais).
 //! Sem `BANCADA_CAPTURA` a cena aparece numa janela normal, sem gravar nada.
 //! `scripts/capturar.sh` sobe um Xvfb, roda o binário e grava o PNG.
 
@@ -38,6 +41,18 @@ pub struct OpcoesDeCaptura {
     pub altura: f32,
     /// Quadro em que a captura é pedida (dá tempo de ícones e animações assentarem).
     pub quadro: u32,
+    /// Onde o ponteiro repousa durante a captura (injeta `PointerMoved` e espera [`ESPERA_PONTEIRO`]).
+    /// `None`: sem ponteiro, a menos que a cena o peça com [`fixar_ponteiro`].
+    pub ponteiro: Option<egui::Pos2>,
+}
+
+/// Segundos de espera antes da captura quando há ponteiro (a dica só abre com ele parado).
+pub const ESPERA_PONTEIRO: f64 = 2.0;
+
+/// Para uso na `preparar_cena`: o ponteiro deve repousar em `pos` (coordenadas em pontos).
+/// `OpcoesDeCaptura::ponteiro` (ambiente `BANCADA_X`/`BANCADA_Y`) tem precedência.
+pub fn fixar_ponteiro(ctx: &egui::Context, pos: egui::Pos2) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("bancada_captura_ponteiro"), pos));
 }
 
 impl Default for OpcoesDeCaptura {
@@ -48,12 +63,13 @@ impl Default for OpcoesDeCaptura {
             largura: 1280.0,
             altura: 800.0,
             quadro: 12,
+            ponteiro: None,
         }
     }
 }
 
 impl OpcoesDeCaptura {
-    /// Lê `BANCADA_CAPTURA`, `BANCADA_CENA`, `BANCADA_LARGURA` e `BANCADA_ALTURA`.
+    /// Lê `BANCADA_CAPTURA`, `BANCADA_CENA`, `BANCADA_LARGURA` e `BANCADA_ALTURA`, `BANCADA_X` e `BANCADA_Y`.
     /// `None` quando nem a captura nem a cena foram pedidas (execução normal do app).
     pub fn do_ambiente() -> Option<Self> {
         let saida = std::env::var_os("BANCADA_CAPTURA").map(PathBuf::from);
@@ -69,7 +85,16 @@ impl OpcoesDeCaptura {
                 .unwrap_or(padrao)
         };
         let padrao = Self::default();
+        let ponteiro = match (std::env::var("BANCADA_X"), std::env::var("BANCADA_Y")) {
+            (Ok(x), Ok(y)) => x
+                .parse::<f32>()
+                .ok()
+                .zip(y.parse::<f32>().ok())
+                .map(|(x, y)| egui::pos2(x, y)),
+            _ => None,
+        };
         Some(Self {
+            ponteiro,
             saida,
             cena,
             largura: numero("BANCADA_LARGURA", padrao.largura),
@@ -135,6 +160,9 @@ struct Capturadora<A: AppCasca, F> {
     opcoes: OpcoesDeCaptura,
     preparar_cena: F,
     quadros: u32,
+    ponteiro: Option<egui::Pos2>,
+    t0: Option<f64>,
+    pediu: bool,
 }
 
 impl<A: AppCasca, F> fmt::Debug for Capturadora<A, F> {
@@ -151,17 +179,40 @@ where
     A: AppCasca,
     F: FnMut(&mut Casca<A>, &egui::Context, &str),
 {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // Só move o ponteiro se ele não estiver lá: movimento a cada quadro o impediria de
+        // ficar "parado", e a dica só abre com ele parado.
+        if let Some(pos) = self.ponteiro
+            && self.quadros >= 2
+            && ctx.input(|i| i.pointer.latest_pos()) != Some(pos)
+        {
+            raw_input.events.push(egui::Event::PointerMoved(pos));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if self.quadros == 1 {
             (self.preparar_cena)(&mut self.casca, &ctx, &self.opcoes.cena);
+            if self.ponteiro.is_none() {
+                self.ponteiro = ctx
+                    .data(|d| d.get_temp::<egui::Pos2>(egui::Id::new("bancada_captura_ponteiro")));
+            }
         }
         eframe::App::ui(&mut self.casca, ui, frame);
         self.quadros += 1;
         let Some(caminho) = &self.opcoes.saida else {
             return;
         };
-        if self.quadros == self.opcoes.quadro {
+        let agora = ctx.input(|i| i.time);
+        let t0 = *self.t0.get_or_insert(agora);
+        let pronto = if self.ponteiro.is_some() {
+            agora - t0 > ESPERA_PONTEIRO
+        } else {
+            self.quadros == self.opcoes.quadro
+        };
+        if pronto && !self.pediu {
+            self.pediu = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         }
         let imagem = ctx.input(|i| {
@@ -207,6 +258,9 @@ where
         nativas,
         Box::new(move |_cc| {
             Ok(Box::new(Capturadora {
+                ponteiro: opcoes.ponteiro,
+                t0: None,
+                pediu: false,
                 casca,
                 opcoes,
                 preparar_cena,

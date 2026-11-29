@@ -20,8 +20,10 @@ use egui::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod dica;
 mod estados;
 pub mod glifos;
+mod lancador;
 mod marcador;
 mod menu_lateral;
 mod ribbon_corpo;
@@ -548,12 +550,8 @@ pub fn botao_acao(
             .data_mut(|d| d.insert_temp(Id::new(("casca.menu", acao.id.as_str())), rect));
     }
     estados::informar(&resposta, acao, habilitada);
-    // Sem rótulo à vista, a dica leva o nome da Ação junto da explicação.
-    let resposta = if tamanho == TamanhoBotao::Icone && !acao.dica.is_empty() {
-        resposta.on_hover_text(format!("{}: {}", acao.rotulo, acao.texto_da_dica()))
-    } else {
-        estados::dica(resposta, acao)
-    };
+    // A dica rica leva sempre o nome da Ação (o botão Pequeno não tem rótulo à vista).
+    let resposta = dica::dica_da_acao(resposta, acao, paleta);
     if habilitada && resposta.clicked() {
         pedidos::executar(ui.ctx(), acao.id.clone());
     }
@@ -949,6 +947,16 @@ fn corpo_do_ribbon<A: AppCasca>(
                         let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                         anotar(acao, &r, &mut pontos);
                     }
+                    // Sem rótulo de grupo para ancorá-lo, o lançador vira um ícone ao fim.
+                    if let Some(acao) = grupo.lancador.as_ref().and_then(|id| q.acoes.get(id)) {
+                        let (area, _) = ui.allocate_exact_size(
+                            vec2(lancador::LADO + 4.0, lancador::LADO),
+                            Sense::hover(),
+                        );
+                        let id = ui.id().with(("casca.lancador", &grupo.id));
+                        let r = lancador::desenhar(ui, area, id, acao, p);
+                        anotar(acao, &r, &mut pontos);
+                    }
                 });
                 medidas_novas.insert(format!("{}/{}", aba.id, grupo.id), r.response.rect.width());
             }
@@ -962,6 +970,19 @@ fn corpo_do_ribbon<A: AppCasca>(
                         for acao in grupo.acoes.iter().filter_map(|id| q.acoes.get(id)) {
                             let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                             if r.clicked() {
+                                ui.close();
+                            }
+                        }
+                        // O lançador do grupo que não coube: um item no fim da lista dele.
+                        if let Some(acao) = grupo.lancador.as_ref().and_then(|id| q.acoes.get(id)) {
+                            let texto = casca
+                                .estado
+                                .textos
+                                .t_com("casca-ribbon-mais-opcoes", &[("grupo", &grupo.rotulo)]);
+                            let r =
+                                ui.add_enabled(acao.esta_habilitada(), egui::Button::new(texto));
+                            if r.clicked() {
+                                pedidos::executar(ui.ctx(), acao.id.clone());
                                 ui.close();
                             }
                         }

@@ -20,6 +20,7 @@ casca-ribbon-classico-dica = Grupos com botões grandes e rótulos
 casca-ribbon-simples = Ribbon simples
 casca-ribbon-simples-dica = Uma linha só, com o que não cabe no menu ⋯
 casca-ribbon-mais = Mais
+casca-ribbon-mais-opcoes = Mais opções de { $grupo }…
 casca-painel = Painel { $nome }
 casca-painel-dica = Mostrar ou esconder o painel { $nome }
 casca-densidade-compacta = Densidade compacta

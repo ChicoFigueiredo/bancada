@@ -204,24 +204,6 @@ pub(crate) fn informar(resp: &Response, acao: &Acao, habilitada: bool) {
     }
 }
 
-/// A dica: numa Chave com motivo, uma faixa do Tom acima da dica normal.
-pub(crate) fn dica(resp: Response, acao: &Acao) -> Response {
-    let tom = match &acao.estado_chave {
-        EstadoChave::Atencao(_) => Tom::Aviso,
-        EstadoChave::Erro(_) => Tom::Perigo,
-        _ => return resp.on_hover_text(acao.texto_da_dica()),
-    };
-    if acao.tipo != TipoAcao::Chave {
-        return resp.on_hover_text(acao.texto_da_dica());
-    }
-    let motivo = acao.estado_chave.motivo().unwrap_or_default().to_owned();
-    let texto = acao.texto_da_dica();
-    resp.on_hover_ui(|ui| {
-        crate::tema::faixa_de_tom(ui, tom, &motivo);
-        ui.label(&texto);
-    })
-}
-
 /// Largura e altura do interruptor no botão Grande (dentro da célula do ícone) e no Médio.
 const CHAVE_GRANDE: egui::Vec2 = vec2(30.0, 16.0);
 const CHAVE_MEDIA: egui::Vec2 = vec2(24.0, 13.0);
