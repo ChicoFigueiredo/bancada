@@ -6,9 +6,9 @@
 use bancada_casca::egui::{self, RichText};
 use bancada_casca::vista::{AbaDePagina, abas_de_pagina};
 use bancada_casca::{
-    Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, FamiliaDeIcones, Grupo, GrupoNavegacao,
-    ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores, SegmentoStatus,
-    Textos, Tom, ids, link_item, notificar,
+    Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones, Grupo,
+    GrupoNavegacao, ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores,
+    SegmentoStatus, Textos, Tom, ids, link_item, notificar,
 };
 
 pub const TOKENS: &str = include_str!("../../dados-de-exemplo/tokens.json");
@@ -66,6 +66,10 @@ pub struct AppExemplo {
     pub respostas: Vec<Resposta>,
     /// Quantas vezes a Ação de demonstração das Notificações rodou.
     pub demo_notificacoes: u32,
+    /// Estado das Chaves e alternâncias de exemplo (quem manda é o app).
+    pub vigia: bool,
+    pub negrito: bool,
+    pub italico: bool,
 }
 
 impl AppExemplo {
@@ -76,6 +80,8 @@ impl AppExemplo {
         Self {
             textos,
             filtro: "todos".into(),
+            vigia: true,
+            negrito: true,
             ..Default::default()
         }
     }
@@ -188,6 +194,44 @@ impl AppCasca for AppExemplo {
             Acao::nova("filtro.todos", "Todos").alternancia(self.filtro == "todos"),
             Acao::nova("filtro.abertos", "Abertos").alternancia(self.filtro == "abertos"),
             Acao::nova("filtro.concluidos", "Concluídos").alternancia(self.filtro == "concluidos"),
+            Acao::nova("estado.vigia", "Vigia")
+                .icone("atualizar")
+                .keytip("VG")
+                .dica("Chave ligada: o app decide o estado")
+                .chave(if self.vigia {
+                    EstadoChave::Ligada
+                } else {
+                    EstadoChave::Desligada
+                }),
+            Acao::nova("estado.sincroniza", "Sincroniza")
+                .icone("atualizar")
+                .keytip("VS")
+                .chave(EstadoChave::Mudando),
+            Acao::nova("estado.autopausa", "Autopausa")
+                .icone("aviso")
+                .keytip("VA")
+                .chave(EstadoChave::Atencao(
+                    "Pausada sozinha: pouco espaço em disco".into(),
+                )),
+            Acao::nova("estado.falha", "Origem")
+                .icone("abrir")
+                .keytip("VF")
+                .chave(EstadoChave::Erro("Não consegui ler a pasta".into())),
+            Acao::nova("estado.negrito", "Negrito")
+                .icone("copiar")
+                .keytip("VN")
+                .alternancia(self.negrito),
+            Acao::nova("estado.italico", "Itálico")
+                .icone("duvida")
+                .keytip("VI")
+                .alternancia(self.italico),
+            Acao::nova("estado.salvar", "Salvar")
+                .icone("enviar")
+                .keytip("VV")
+                .dica("Salva agora; a seta oferece outras formas")
+                .dividida(&["estado.salvar-como", "estado.salvar-copia"]),
+            Acao::nova("estado.salvar-como", "Salvar como…"),
+            Acao::nova("estado.salvar-copia", "Salvar uma cópia"),
             Acao::nova("notif.demo", "Notificar")
                 .icone("aviso")
                 .keytip("Z")
@@ -209,6 +253,21 @@ impl AppCasca for AppExemplo {
                 ))
                 .grupo(Grupo::novo("itens", "Itens", &["item.novo"]))
                 .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]))
+                .grupo(Grupo::novo(
+                    "chaves",
+                    "Chaves",
+                    &[
+                        "estado.vigia",
+                        "estado.sincroniza",
+                        "estado.autopausa",
+                        "estado.falha",
+                    ],
+                ))
+                .grupo(Grupo::novo(
+                    "estados",
+                    "Alternância e divisão",
+                    &["estado.salvar", "estado.negrito", "estado.italico"],
+                ))
                 .grupo(Grupo::novo(
                     "notificacoes",
                     "Notificações",
@@ -568,6 +627,12 @@ impl AppCasca for AppExemplo {
     fn ao_executar(&mut self, ctx: &egui::Context, id: &str) {
         if let Some(f) = id.strip_prefix("filtro.") {
             self.filtro = f.to_owned();
+        }
+        match id {
+            "estado.vigia" => self.vigia = !self.vigia,
+            "estado.negrito" => self.negrito = !self.negrito,
+            "estado.italico" => self.italico = !self.italico,
+            _ => {}
         }
         if id == "notif.demo" {
             self.demo_notificacoes += 1;

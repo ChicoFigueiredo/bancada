@@ -894,6 +894,12 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Voltar(local) => self.mover_no_historico(ctx, local, true),
             Pedido::Avancar(local) => self.mover_no_historico(ctx, local, false),
             Pedido::Executar(id) => self.executar_acao(ctx, quadro, &id),
+            Pedido::AbrirMenu(id) => {
+                if quadro.acoes.get(&id).is_some_and(|a| a.esta_habilitada()) {
+                    let ja_aberto = self.estado.menu_aberto.as_deref() == Some(id.as_str());
+                    self.estado.menu_aberto = (!ja_aberto).then_some(id);
+                }
+            }
             Pedido::Tema(id) => self.definir_aparencia(Some(&id), None, None),
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),

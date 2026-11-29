@@ -31,7 +31,7 @@ pub mod ribbon;
 pub mod tema;
 pub mod vista;
 
-pub use acoes::{Acao, Disponibilidade, IdAcao, ListaDeAcoes, TipoAcao};
+pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAcao};
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
 pub use casca::{Casca, ConfigCasca, Estado, Preferencias, ids};

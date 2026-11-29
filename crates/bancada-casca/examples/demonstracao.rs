@@ -86,6 +86,11 @@ impl Demonstracao {
                 app_exemplo::disparar_notificacoes(ctx, 1);
                 app_exemplo::disparar_notificacoes(ctx, 2);
             }
+            "estados" => self.casca.app.italico = false,
+            "estados-escuro" => {
+                self.casca.definir_aparencia(Some("noite"), None, None);
+            }
+            "estados-menu" => pedir(ctx, Pedido::AbrirMenu("estado.salvar".into())),
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);
                 pedir(

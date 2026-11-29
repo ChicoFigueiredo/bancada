@@ -20,6 +20,8 @@ pub enum Pedido {
     Avancar(Local),
     /// Executa uma Ação da lista (do app ou `casca.*`).
     Executar(String),
+    /// Abre (ou fecha) o menu de uma Ação com menu ou dividida, sem executá-la.
+    AbrirMenu(String),
     Tema(String),
     Densidade(Densidade),
     Escala(f32),

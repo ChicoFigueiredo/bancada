@@ -18,6 +18,7 @@ use egui::{
 };
 use std::collections::HashMap;
 
+mod estados;
 mod menu_lateral;
 pub use menu_lateral::LinhaDoMenu;
 
@@ -88,6 +89,7 @@ pub fn botao_acao(
     } else {
         paleta.tinta_desabilitada
     };
+    let cor_texto = estados::cor_do_conteudo(acao, cor_texto, paleta);
     let corpo = ui
         .style()
         .text_styles
@@ -112,6 +114,23 @@ pub fn botao_acao(
     };
     let alt_linha = (medidas.altura_controle * 0.75).max(22.0);
     let (rect, resposta) = match tamanho {
+        // Chave, botão dividido e alternância pequena: desenho próprio em `estados`.
+        _ if estados::tem_desenho_proprio(
+            acao,
+            tamanho == TamanhoBotao::Grande,
+            tamanho == TamanhoBotao::Pequeno,
+        ) =>
+        {
+            let amb = estados::Ambiente {
+                icone: icone.map(|g| (g, familia.clone())),
+                paleta,
+                medidas,
+                corpo,
+                pequeno,
+                alt_linha,
+            };
+            estados::botao(ui, acao, tamanho == TamanhoBotao::Grande, &amb)
+        }
         TamanhoBotao::Grande => {
             let rotulo = painter.layout(
                 rotulo_txt.clone(),
@@ -193,15 +212,13 @@ pub fn botao_acao(
             (rect, resp)
         }
     };
-    if !acao.menu.is_empty() {
+    if !acao.itens_do_menu().is_empty() {
         // Onde abrir o menu desta Ação (lido no fim do quadro por `menu_aberto`).
         ui.ctx()
             .data_mut(|d| d.insert_temp(Id::new(("casca.menu", acao.id.as_str())), rect));
     }
-    resposta.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, habilitada, &acao.rotulo)
-    });
-    let resposta = resposta.on_hover_text(acao.texto_da_dica());
+    estados::informar(&resposta, acao, habilitada);
+    let resposta = estados::dica(resposta, acao);
     if habilitada && resposta.clicked() {
         pedidos::executar(ui.ctx(), acao.id.clone());
     }
@@ -219,6 +236,9 @@ fn sentido(habilitada: bool) -> Sense {
 fn pintar_fundo(ui: &Ui, resp: &Response, rect: Rect, acao: &Acao, p: &Paleta, m: &Medidas) {
     let canto = CornerRadius::same(m.raio_m as u8);
     let marcada = acao.tipo == TipoAcao::Alternancia && acao.marcada;
+    if marcada && estados::pintar_ligada(ui, resp, rect, canto, acao.esta_habilitada(), p) {
+        return;
+    }
     let fundo = if !acao.esta_habilitada() {
         if marcada {
             p.superficie_3
@@ -235,14 +255,6 @@ fn pintar_fundo(ui: &Ui, resp: &Response, rect: Rect, acao: &Acao, p: &Paleta, m
         Color32::TRANSPARENT
     };
     ui.painter().rect_filled(rect, canto, fundo);
-    if marcada {
-        ui.painter().rect_stroke(
-            rect,
-            canto,
-            Stroke::new(1.0, p.destaque_borda),
-            egui::StrokeKind::Inside,
-        );
-    }
     if resp.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(1.0),
@@ -324,7 +336,7 @@ fn menu_aberto<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Quadr
                 .fill(p.superficie_1)
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for item in acao.menu.iter().filter_map(|i| q.acoes.get(i)) {
+                    for item in acao.itens_do_menu().iter().filter_map(|i| q.acoes.get(i)) {
                         if botao_acao(ui, item, TamanhoBotao::Pequeno, &icones, &p, &m).clicked() {
                             escolheu = true;
                         }

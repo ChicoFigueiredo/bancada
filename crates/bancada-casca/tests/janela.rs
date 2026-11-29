@@ -722,3 +722,61 @@ fn mostrar_painel_o_torna_a_aba_ativa_da_pilha() {
         .unwrap();
     assert!(dock.active_tiles().contains(&origens));
 }
+
+#[test]
+fn dividida_executa_a_principal_e_a_seta_abre_o_menu() {
+    use bancada_casca::AppCasca;
+    let mut c = casca();
+    let ctx = egui::Context::default();
+    vazio(&mut c, &ctx);
+    // Executar (clique principal, KeyTip, Paleta) chega ao app e não abre o menu.
+    pedir(&ctx, Pedido::Executar("estado.salvar".into()));
+    vazio(&mut c, &ctx);
+    assert_eq!(c.app.executadas, vec!["estado.salvar".to_owned()]);
+    assert_eq!(c.estado.menu_aberto, None);
+    // A seta pede o menu: abre sem tocar no app.
+    pedir(&ctx, Pedido::AbrirMenu("estado.salvar".into()));
+    vazio(&mut c, &ctx);
+    vazio(&mut c, &ctx);
+    assert_eq!(c.estado.menu_aberto.as_deref(), Some("estado.salvar"));
+    assert_eq!(c.app.executadas.len(), 1);
+    // A escolha no menu chega ao app e fecha o menu.
+    pedir(&ctx, Pedido::Executar("estado.salvar-como".into()));
+    vazio(&mut c, &ctx);
+    assert_eq!(c.estado.menu_aberto, None);
+    assert_eq!(c.app.executadas.last().unwrap(), "estado.salvar-como");
+    // Ação com `menu` continua abrindo o menu inteiro.
+    assert!(c.app.acoes().iter().any(|a| !a.menu.is_empty()));
+}
+
+#[test]
+fn chave_executa_e_o_app_decide_o_novo_estado() {
+    use bancada_casca::{AppCasca, EstadoChave};
+    let mut c = casca();
+    let ctx = egui::Context::default();
+    vazio(&mut c, &ctx);
+    let estado = |c: &Casca<AppExemplo>| {
+        c.app
+            .acoes()
+            .into_iter()
+            .find(|a| a.id == "estado.vigia")
+            .unwrap()
+            .estado_chave
+    };
+    assert_eq!(estado(&c), EstadoChave::Ligada);
+    pedir(&ctx, Pedido::Executar("estado.vigia".into()));
+    vazio(&mut c, &ctx);
+    assert_eq!(estado(&c), EstadoChave::Desligada);
+    assert_eq!(c.estado.menu_aberto, None);
+}
+
+#[test]
+fn chave_e_alternancia_desenham_em_todos_os_temas_sem_panico() {
+    let mut c = casca();
+    let ctx = egui::Context::default();
+    for tema in ["claro", "noite"] {
+        c.definir_aparencia(Some(tema), None, None);
+        vazio(&mut c, &ctx);
+        vazio(&mut c, &ctx);
+    }
+}

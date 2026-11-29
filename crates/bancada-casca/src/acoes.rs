@@ -20,6 +20,52 @@ pub enum TipoAcao {
     Comando,
     /// Liga e desliga: aparece marcada ou não.
     Alternancia,
+    /// Interruptor com estado vindo do app (ver [`EstadoChave`]).
+    Chave,
+}
+
+/// Estado de uma Chave: quem manda é o app, a casca só desenha. O clique executa a Ação e o
+/// app decide o novo estado no quadro seguinte.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum EstadoChave {
+    /// Ativa (trilho verde, bolinha à direita).
+    Ligada,
+    /// Inativa (trilho neutro, bolinha à esquerda).
+    #[default]
+    Desligada,
+    /// Clique em voo: anel girando no lugar da bolinha.
+    Mudando,
+    /// Ativa, mas parada por conta própria (por exemplo a autopausa); o texto é o motivo.
+    /// Trilho âmbar, bolinha à direita.
+    Atencao(String),
+    /// Falhou; o texto é o motivo. Trilho vermelho, bolinha à esquerda com marca de alerta.
+    Erro(String),
+}
+
+impl EstadoChave {
+    /// Texto curto do estado (Paleta, leitor de tela).
+    pub fn texto(&self) -> &'static str {
+        match self {
+            EstadoChave::Ligada => "Ligada",
+            EstadoChave::Desligada => "Desligada",
+            EstadoChave::Mudando => "Mudando",
+            EstadoChave::Atencao(_) => "Atenção",
+            EstadoChave::Erro(_) => "Erro",
+        }
+    }
+
+    /// O motivo, em `Atencao` e `Erro`.
+    pub fn motivo(&self) -> Option<&str> {
+        match self {
+            EstadoChave::Atencao(m) | EstadoChave::Erro(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Conta como ligada para o leitor de tela (`Atencao` está ativa).
+    pub fn esta_ativa(&self) -> bool {
+        matches!(self, EstadoChave::Ligada | EstadoChave::Atencao(_))
+    }
 }
 
 /// Estado de uma Ação neste quadro.
@@ -53,6 +99,11 @@ pub struct Acao {
     /// Ação com menu (por exemplo "Estado do achado ⏷"): executar abre o menu com estas Ações
     /// da lista, em vez de chegar ao app.
     pub menu: Vec<IdAcao>,
+    /// Só para `Chave`: o estado neste quadro.
+    pub estado_chave: EstadoChave,
+    /// Botão dividido: o clique principal executa a Ação (chega ao app) e a seta abre o menu
+    /// com estas Ações da lista. O KeyTip e o atalho executam a principal.
+    pub divisao: Vec<IdAcao>,
 }
 
 impl Acao {
@@ -70,7 +121,36 @@ impl Acao {
             marcada: false,
             fora_da_paleta: false,
             menu: Vec::new(),
+            estado_chave: EstadoChave::Desligada,
+            divisao: Vec::new(),
         }
+    }
+
+    /// Chave: Ação liga/desliga com o estado vindo do app.
+    pub fn chave(mut self, estado: EstadoChave) -> Self {
+        self.tipo = TipoAcao::Chave;
+        self.estado_chave = estado;
+        self
+    }
+
+    /// Botão dividido: clicar executa a própria Ação; a seta abre o menu com as Ações dadas.
+    /// (`menu` faz o botão inteiro abrir o menu.)
+    pub fn dividida(mut self, menu: &[&str]) -> Self {
+        self.divisao = menu.iter().map(|i| (*i).to_owned()).collect();
+        self
+    }
+
+    /// Os itens do menu, seja `menu` ou `dividida`.
+    pub fn itens_do_menu(&self) -> &[IdAcao] {
+        if self.menu.is_empty() {
+            &self.divisao
+        } else {
+            &self.menu
+        }
+    }
+
+    pub fn e_dividida(&self) -> bool {
+        self.menu.is_empty() && !self.divisao.is_empty()
     }
 
     /// Faz da Ação um menu com as Ações dadas (ids da lista única).
@@ -302,6 +382,28 @@ mod testes {
         let dica = a.texto_da_dica();
         assert!(dica.contains("Ctrl+E"));
         assert!(dica.contains("Chega na fatia 3"));
+    }
+
+    #[test]
+    fn chave_guarda_o_estado_e_o_motivo() {
+        let a = Acao::nova("x", "X").chave(EstadoChave::Atencao("autopausa".into()));
+        assert_eq!(a.tipo, TipoAcao::Chave);
+        assert!(a.estado_chave.esta_ativa());
+        assert_eq!(a.estado_chave.motivo(), Some("autopausa"));
+        assert_eq!(a.estado_chave.texto(), "Atenção");
+        let b = Acao::nova("y", "Y").chave(EstadoChave::Erro("falhou".into()));
+        assert!(!b.estado_chave.esta_ativa());
+        assert_eq!(Acao::nova("z", "Z").estado_chave, EstadoChave::Desligada);
+    }
+
+    #[test]
+    fn dividida_nao_vira_menu_inteiro() {
+        let a = Acao::nova("s", "Salvar").dividida(&["a", "b"]);
+        assert!(a.menu.is_empty() && a.e_dividida());
+        assert_eq!(a.itens_do_menu(), ["a", "b"]);
+        let m = Acao::nova("m", "M").menu(&["a"]);
+        assert!(!m.e_dividida());
+        assert_eq!(m.itens_do_menu(), ["a"]);
     }
 
     #[test]
