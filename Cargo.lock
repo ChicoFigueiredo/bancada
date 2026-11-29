@@ -469,6 +469,7 @@ dependencies = [
  "egui",
  "egui_tiles",
  "fluent-bundle",
+ "png",
  "serde",
  "serde_json",
  "unic-langid",
