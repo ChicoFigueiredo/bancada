@@ -175,6 +175,22 @@ pub trait AppCasca {
         let _ = (ui, id);
     }
 
+    /// O app quer um menu de contexto (botão direito) neste item do menu lateral? Consulta barata,
+    /// feita a cada quadro por item: só quando devolve `true` a casca anexa o menu e chama
+    /// [`Self::menu_de_contexto_do_item`]. Vale em todos os estilos e níveis; pastas (sem rota
+    /// própria) e itens indisponíveis não têm menu. Padrão: `false`.
+    fn item_tem_menu_de_contexto(&self, rota: &Rota) -> bool {
+        let _ = rota;
+        false
+    }
+
+    /// Desenha o conteúdo do menu de contexto do item da `rota`, aberto com o botão direito. Só é
+    /// chamado se [`Self::item_tem_menu_de_contexto`] devolveu `true` para a mesma rota. Padrão:
+    /// não desenha nada.
+    fn menu_de_contexto_do_item(&mut self, ui: &mut egui::Ui, rota: &Rota) {
+        let _ = (ui, rota);
+    }
+
     /// Desenha controles à direita da trilha, na mesma linha dela (layout da direita para a
     /// esquerda: o primeiro widget fica na ponta). `rota` é a página do lugar e `local` diz se é
     /// o centro ou um painel flutuante.

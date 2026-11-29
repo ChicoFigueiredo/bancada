@@ -199,6 +199,10 @@ pub struct Preferencias {
     /// Grupos e itens do menu lateral que o usuário abriu (`true`) ou recolheu (`false`).
     #[serde(default)]
     pub menu_aberto: BTreeMap<String, bool>,
+    /// Largura do menu lateral, em pontos lógicos, como o usuário a deixou ao arrastar a borda.
+    /// `None` = nunca redimensionou: vale a padrão. O conteúdo nunca altera este valor.
+    #[serde(default)]
+    pub largura_menu: Option<f32>,
 }
 
 impl Default for Preferencias {
@@ -220,6 +224,7 @@ impl Default for Preferencias {
             janela: None,
             estilo_menu: None,
             menu_aberto: BTreeMap::new(),
+            largura_menu: None,
         }
     }
 }
@@ -326,6 +331,12 @@ pub struct Estado {
     pub(crate) estilo_menu_escolhido: Option<EstiloMenu>,
     /// Aberto/fechado e nível do menu lateral.
     pub menu: EstadoMenu,
+    /// A largura do menu lateral que o usuário deixou (a que vai para as Preferências).
+    pub(crate) largura_menu: Option<f32>,
+    /// Largura a impor ao painel no próximo quadro (preferência recém-aplicada).
+    pub(crate) largura_menu_pendente: Option<f32>,
+    /// A largura que o painel do menu lateral teve no último quadro.
+    pub(crate) largura_menu_vista: f32,
     /// As linhas do menu lateral desenhadas no último quadro.
     pub(crate) linhas_do_menu: Vec<crate::vista::LinhaDoMenu>,
     /// Pilhas, Leque e configuração das Notificações.
@@ -355,6 +366,11 @@ impl Estado {
     pub fn estilo_menu(&self) -> EstiloMenu {
         self.estilo_menu_escolhido
             .unwrap_or(self.estilo_menu_do_app)
+    }
+
+    /// A largura (pontos lógicos) que o painel do menu lateral teve no último quadro.
+    pub fn largura_do_menu(&self) -> f32 {
+        self.largura_menu_vista
     }
 
     /// As linhas do menu lateral desenhadas no último quadro (rótulo, chave e retângulo).
@@ -441,6 +457,9 @@ impl<A: AppCasca> Casca<A> {
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
                 menu: EstadoMenu::default(),
+                largura_menu: None,
+                largura_menu_pendente: None,
+                largura_menu_vista: 0.0,
                 linhas_do_menu: Vec::new(),
                 notificacoes: Notificacoes::default(),
                 larguras_grupos: HashMap::new(),
@@ -778,6 +797,7 @@ impl<A: AppCasca> Casca<A> {
                 .flatten(),
             estilo_menu: self.estado.estilo_menu_escolhido,
             menu_aberto: self.estado.menu.abertos().clone(),
+            largura_menu: self.estado.largura_menu,
         }
     }
 
@@ -796,6 +816,15 @@ impl<A: AppCasca> Casca<A> {
         self.estado.modo_foco = p.modo_foco;
         self.estado.estilo_menu_escolhido = p.estilo_menu;
         self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
+        self.estado.largura_menu = p
+            .largura_menu
+            .filter(|l| l.is_finite())
+            .map(crate::vista::limitar_largura_do_menu);
+        self.estado.largura_menu_pendente = Some(
+            self.estado
+                .largura_menu
+                .unwrap_or(crate::vista::LARGURA_PADRAO_DO_MENU),
+        );
         self.estado
             .notificacoes
             .definir_ancora(p.ancora_notificacoes);
