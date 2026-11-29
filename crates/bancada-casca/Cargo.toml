@@ -17,6 +17,8 @@ fluent-bundle = "0.16.0"
 unic-langid = { version = "0.9.6", features = ["macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Só para gravar as capturas de referência (já está na árvore via eframe/image).
+png = "0.18"
 
 [features]
 default = ["glow"]
