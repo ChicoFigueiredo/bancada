@@ -727,6 +727,8 @@ fn mostrar_painel_o_torna_a_aba_ativa_da_pilha() {
 fn dividida_executa_a_principal_e_a_seta_abre_o_menu() {
     use bancada_casca::AppCasca;
     let mut c = casca();
+    // O menu ancora no botão desenhado: a Ação dividida está na aba Estados.
+    c.estado.ribbon.aba_ativa = Some("estados".into());
     let ctx = egui::Context::default();
     vazio(&mut c, &ctx);
     // Executar (clique principal, KeyTip, Paleta) chega ao app e não abre o menu.
