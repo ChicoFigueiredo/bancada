@@ -407,7 +407,9 @@ pub fn montar_estilo(tema: &TemaAtivo) -> Style {
     // vazio sozinho some em fundos escuros).
     estilo.visuals.handle_shape = egui::style::HandleShape::Circle;
     estilo.visuals.slider_trailing_fill = true;
-    estilo.interaction.tooltip_delay = 0.5;
+    estilo.interaction.tooltip_delay = 0.6;
+    // Entre botões vizinhos (a Ribbon) a dica troca sem esperar de novo.
+    estilo.interaction.tooltip_grace_time = 0.5;
     estilo.animation_time = 0.12;
     estilo
 }

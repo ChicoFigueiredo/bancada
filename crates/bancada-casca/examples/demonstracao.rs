@@ -27,6 +27,11 @@ struct Demonstracao {
     captura: Option<String>,
     cena: String,
     quadros: u32,
+    /// Onde o ponteiro repousa, nas cenas "dica-*" (a dica só abre com o ponteiro parado).
+    ponteiro: Option<egui::Pos2>,
+    /// Instante do 1º quadro, para esperar o atraso da dica antes da captura.
+    t0: Option<f64>,
+    pediu: bool,
 }
 
 impl Demonstracao {
@@ -110,6 +115,46 @@ impl Demonstracao {
                     Notificacao::nova("Verificação", Tom::Info, "Concluída em 3 s."),
                 );
             }
+            "dica" | "dica-escuro" => {
+                // Ação comum com atalho e KeyTip: "Novo item" (Ctrl+N), na aba Início.
+                e.ribbon.aba_ativa = Some("inicio".into());
+                self.ponteiro = Some(egui::pos2(
+                    env_f32("BANCADA_X", 330.0),
+                    env_f32("BANCADA_Y", 130.0),
+                ));
+                if self.cena == "dica-escuro" {
+                    self.casca.definir_aparencia(Some("noite"), None, None);
+                }
+            }
+            "dica-desabilitada" => {
+                // "Enviar ao servidor" fica desabilitada, com o motivo na dica.
+                e.ribbon.aba_ativa = Some("triagem".into());
+                self.ponteiro = Some(egui::pos2(
+                    env_f32("BANCADA_X", 330.0),
+                    env_f32("BANCADA_Y", 130.0),
+                ));
+            }
+            "dica-erro" => {
+                // A Chave "Origem" em Erro.
+                e.ribbon.aba_ativa = Some("estados".into());
+                self.ponteiro = Some(egui::pos2(
+                    env_f32("BANCADA_X", 330.0),
+                    env_f32("BANCADA_Y", 130.0),
+                ));
+            }
+            "lancador" | "lancador-escuro" => {
+                e.ribbon.aba_ativa = Some("inicio".into());
+                if self.cena == "lancador-escuro" {
+                    self.casca.definir_aparencia(Some("noite"), None, None);
+                }
+                // Com BANCADA_X e BANCADA_Y o ponteiro repousa sobre o lançador.
+                if std::env::var("BANCADA_X").is_ok() {
+                    self.ponteiro = Some(egui::pos2(
+                        env_f32("BANCADA_X", 0.0),
+                        env_f32("BANCADA_Y", 0.0),
+                    ));
+                }
+            }
             "estados" => {
                 self.casca.app.italico = false;
                 e.ribbon.aba_ativa = Some("estados".into());
@@ -137,7 +182,25 @@ impl Demonstracao {
     }
 }
 
+fn env_f32(nome: &str, padrao: f32) -> f32 {
+    std::env::var(nome)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(padrao)
+}
+
 impl eframe::App for Demonstracao {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // Só move o ponteiro se ele não estiver lá: movimento a cada quadro o impediria de
+        // ficar "parado", e a dica só abre com ele parado.
+        if let Some(pos) = self.ponteiro
+            && self.quadros >= 2
+            && ctx.input(|i| i.pointer.latest_pos()) != Some(pos)
+        {
+            raw_input.events.push(egui::Event::PointerMoved(pos));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if self.quadros == 1 {
@@ -148,7 +211,16 @@ impl eframe::App for Demonstracao {
         let Some(caminho) = &self.captura else {
             return;
         };
-        if self.quadros == 12 {
+        let agora = ctx.input(|i| i.time);
+        let t0 = *self.t0.get_or_insert(agora);
+        // Com o ponteiro parado, espera passar o atraso da dica antes de capturar.
+        let pronto = if self.ponteiro.is_some() {
+            agora - t0 > 2.0
+        } else {
+            self.quadros == 12
+        };
+        if pronto && !self.pediu {
+            self.pediu = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         }
         let imagem = ctx.input(|i| {
@@ -196,6 +268,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 captura,
                 cena,
                 quadros: 0,
+                ponteiro: None,
+                t0: None,
+                pediu: false,
             }))
         }),
     )?;

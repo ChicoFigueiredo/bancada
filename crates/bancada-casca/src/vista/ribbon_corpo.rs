@@ -4,7 +4,7 @@
 
 use super::{
     Acao, AppCasca, Casca, FamiliaDeIcones, Medidas, Paleta, TamanhoBotao, altura_das_acoes,
-    botao_acao, botao_base, medir_botao, tem_icone,
+    botao_acao, botao_base, dica, lancador, medir_botao, tem_icone,
 };
 use crate::acoes::TipoAcao;
 use crate::casca::Quadro;
@@ -101,6 +101,11 @@ fn largura_do_rotulo(ui: &Ui, grupo: &Grupo, p: &Paleta) -> f32 {
         .size()
         .x
         + 8.0
+        + if grupo.lancador.is_some() {
+            lancador::RESERVA
+        } else {
+            0.0
+        }
 }
 
 /// Largura das Ações do grupo (com o controle do app) num degrau de 0 a 2, sem desenhar.
@@ -145,6 +150,7 @@ fn desenhar_grupo<A: AppCasca>(
     aba: &str,
     grupo: &Grupo,
     ps: &[Par],
+    lancador_acao: Option<&Acao>,
     degrau: u8,
     controle_w: Option<f32>,
     amb: Ambiente,
@@ -182,7 +188,7 @@ fn desenhar_grupo<A: AppCasca>(
             }
         });
         // Rótulo do grupo centrado sob as Ações (Office).
-        ui.allocate_ui_with_layout(
+        let linha = ui.allocate_ui_with_layout(
             vec2(total, ALTURA_ROTULO),
             Layout::top_down(Align::Center),
             |ui| {
@@ -196,6 +202,14 @@ fn desenhar_grupo<A: AppCasca>(
                 );
             },
         );
+        // O lançador fica no canto da mesma linha, à direita do rótulo.
+        if let Some(acao) = lancador_acao {
+            let id = ui.id().with(("casca.lancador", &grupo.id));
+            let r = lancador::desenhar(ui, linha.response.rect, id, acao, amb.p);
+            if !acao.keytip.is_empty() {
+                pontos.push((acao.keytip.clone(), r.rect));
+            }
+        }
     });
 }
 
@@ -223,6 +237,11 @@ pub(super) fn corpo_classico<A: AppCasca>(
     };
     let altura_acoes = altura_das_acoes(ui, m);
     let todos: Vec<Vec<Par>> = aba.grupos.iter().map(|g| pares(g, q)).collect();
+    let lancadores: Vec<Option<&Acao>> = aba
+        .grupos
+        .iter()
+        .map(|g| g.lancador.as_ref().and_then(|id| q.acoes.get(id)))
+        .collect();
 
     // O controle do app tem largura fixa: a do último desenho, ou uma suposta na 1ª vez.
     let largura_controle = |casca: &Casca<A>, g: &Grupo| -> Option<f32> {
@@ -276,6 +295,7 @@ pub(super) fn corpo_classico<A: AppCasca>(
                     &aba.id,
                     grupo,
                     ps,
+                    lancadores[n],
                     degraus[n],
                     controles[n],
                     amb,
@@ -292,7 +312,7 @@ pub(super) fn corpo_classico<A: AppCasca>(
                 let (rect, resp) =
                     botao_base(ui, &sintetica, TamanhoBotao::Grande, &icones, p, m, true);
                 ui.add_space(ALTURA_ROTULO);
-                let resp = resp.on_hover_text(&grupo.rotulo);
+                let resp = dica::dica_rica(resp, dica::ConteudoDica::do_grupo(&grupo.rotulo), *p);
                 if resp.clicked() {
                     clique = Some(minha.clone());
                 }
@@ -327,6 +347,7 @@ pub(super) fn corpo_classico<A: AppCasca>(
                                 &aba.id,
                                 grupo,
                                 ps,
+                                lancadores[n],
                                 0,
                                 controles[n],
                                 amb,
