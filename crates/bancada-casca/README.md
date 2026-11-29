@@ -300,3 +300,9 @@ fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, r: Resposta) {
 Paleta, histórico, flutuantes, temas) e a janela sem janela (`tests/janela.rs`, com
 `egui::Context::run_ui` e entrada sintética), incluindo a carga dos 7 temas a partir do
 `temas.json` real do SBF (cópia em `dados-de-exemplo/`).
+
+## Ícones
+
+A casca traz um conjunto-base de ~80 ícones genéricos em português (`assets/icones/svg`, traço 1,5 em grade 24×24, desenhos próprios; fonte e `mapa.txt` gerados por `python3 scripts/gerar-icones.py`). Ele é sempre acrescentado embaixo da família do app (`FamiliaDeIcones::com_base`, aplicado por `Casca::nova`): o glifo do app vence quando o nome existe nos dois. As duas fontes usam a área de uso privado (U+E000…), então cada glifo é desenhado na própria família: use `glifo_e_familia(nome)`, não `get` + `familia`. Folha de contato: `cargo run -p bancada-casca --example icones`.
+
+Nos testes do app: `bancada_casca::teste::acoes_sem_icone(&acoes, &abas, &icones)` lista as Ações da Ribbon sem ícone. Um botão Grande sem ícone mostra um círculo vazado neutro no lugar dele.

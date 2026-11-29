@@ -29,6 +29,7 @@ pub mod pedidos;
 pub mod persistencia;
 pub mod ribbon;
 pub mod tema;
+pub mod teste;
 pub mod vista;
 
 pub use acoes::{Acao, Disponibilidade, IdAcao, ListaDeAcoes, TipoAcao};

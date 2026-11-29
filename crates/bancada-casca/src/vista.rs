@@ -18,6 +18,7 @@ use egui::{
 };
 use std::collections::HashMap;
 
+mod marcador;
 mod menu_lateral;
 pub use menu_lateral::LinhaDoMenu;
 
@@ -54,8 +55,8 @@ fn glifo_com_padrao<'a>(
     icones: &'a FamiliaDeIcones,
     nome: &str,
 ) -> Option<(&'a str, egui::FontFamily)> {
-    if let Some(g) = icones.get(nome) {
-        return Some((g, icones.familia()));
+    if let Some(achado) = icones.glifo_e_familia(nome) {
+        return Some(achado);
     }
     ICONES_PADRAO_DA_CASCA
         .iter()
@@ -137,7 +138,10 @@ pub fn botao_acao(
                 y += g.size().y + 2.0;
                 painter.galley(pos, g, cor_texto);
             } else {
-                y = rect.center().y - rotulo.size().y / 2.0;
+                // Sem ícone: marcador neutro (círculo vazado) no lugar dele (C12).
+                y = marcador::pintar_marcador_sem_icone(
+                    &painter, rect, paleta, medidas, habilitada,
+                );
             }
             painter.galley(
                 pos2(rect.center().x - rotulo.size().x / 2.0, y),
@@ -736,11 +740,16 @@ fn bastidores<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
                 .exact_size(220.0)
                 .frame(Frame::new().fill(p.destaque).inner_margin(Margin::same(8)))
                 .show(ui, |ui| {
-                    let (g, _) = glifo(&icones, "voltar", "⏴");
+                    let (g, fam) = glifo(&icones, "voltar", "⏴");
                     let r = ui.add(
-                        egui::Button::new(
-                            RichText::new(format!("{g}  {voltar}")).color(p.sobre_destaque),
-                        )
+                        egui::Button::new(crate::icones::texto_com_icone(
+                            g,
+                            fam,
+                            &voltar,
+                            p.sobre_destaque,
+                            14.0,
+                            14.0,
+                        ))
                         .frame(false),
                     );
                     if r.clicked() {
@@ -749,11 +758,7 @@ fn bastidores<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
                     ui.add_space(12.0);
                     for s in &secoes {
                         let sel = atual.as_deref() == Some(s.id.as_str());
-                        let texto = match icones.get(&s.icone) {
-                            Some(g) => format!("{g}  {}", s.rotulo),
-                            None => s.rotulo.clone(),
-                        };
-                        let rotulo = RichText::new(texto).color(p.sobre_destaque);
+                        let rotulo = RichText::new(s.rotulo.clone()).color(p.sobre_destaque);
                         let rotulo = if sel { rotulo.strong() } else { rotulo };
                         let (rect, resp) = ui.allocate_exact_size(
                             vec2(ui.available_width(), m.altura_controle),
@@ -766,8 +771,23 @@ fn bastidores<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
                                 p.destaque_hover,
                             );
                         }
+                        let mut x_texto = rect.left() + 10.0;
+                        if let Some((g, fam)) = icones.glifo_e_familia(&s.icone) {
+                            let gal = ui.painter().layout_no_wrap(
+                                g.to_owned(),
+                                FontId::new(14.0, fam),
+                                p.sobre_destaque,
+                            );
+                            let larg = gal.size().x;
+                            ui.painter().galley(
+                                pos2(x_texto, rect.center().y - gal.size().y / 2.0),
+                                gal,
+                                p.sobre_destaque,
+                            );
+                            x_texto += larg.max(14.0) + 8.0;
+                        }
                         ui.painter().text(
-                            pos2(rect.left() + 10.0, rect.center().y),
+                            pos2(x_texto, rect.center().y),
                             Align2::LEFT_CENTER,
                             rotulo.text(),
                             FontId::proportional(14.0),
@@ -1089,12 +1109,10 @@ fn barra_de_status<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
                     };
                     // Ícone e texto em rótulos separados: a fonte do ícone tem outras métricas
                     // e, no mesmo texto, desalinharia a linha de base.
-                    if let Some(g) = icones.get(&s.icone) {
+                    if let Some((g, fam)) = icones.glifo_e_familia(&s.icone) {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(g)
-                                    .font(FontId::new(11.0, icones.familia()))
-                                    .color(cor),
+                                RichText::new(g).font(FontId::new(11.0, fam)).color(cor),
                             )
                             .selectable(false),
                         );
@@ -1316,12 +1334,12 @@ fn desenhar_paleta<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Q
                             p.tinta_desabilitada
                         };
                         let mut x = rect.left() + 8.0;
-                        if let Some(g) = icones.get(&e.icone) {
+                        if let Some((g, fam)) = icones.glifo_e_familia(&e.icone) {
                             ui.painter().text(
                                 pos2(x, rect.center().y),
                                 Align2::LEFT_CENTER,
                                 g,
-                                FontId::new(m.icone_p, icones.familia()),
+                                FontId::new(m.icone_p, fam),
                                 cor,
                             );
                         }
