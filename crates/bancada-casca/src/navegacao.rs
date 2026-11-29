@@ -362,6 +362,9 @@ pub struct GrupoNavegacao {
     pub recolhivel: bool,
     /// Começa recolhido (vale para quem ainda não abriu nem fechou o grupo).
     pub recolhido_por_padrao: bool,
+    /// Id de um trecho que o app desenha logo abaixo do cabeçalho do grupo aberto (por exemplo
+    /// um seletor de Curso). Chega em `AppCasca::desenhar_topo_do_grupo`.
+    pub topo: Option<String>,
 }
 
 impl GrupoNavegacao {
@@ -373,7 +376,16 @@ impl GrupoNavegacao {
             id: None,
             recolhivel: false,
             recolhido_por_padrao: false,
+            topo: None,
         }
+    }
+
+    /// O app desenha um trecho próprio (`AppCasca::desenhar_topo_do_grupo`, com este `id`)
+    /// logo abaixo do cabeçalho, com o grupo aberto. Nos Submenus, o trecho continua no alto
+    /// do painel enquanto o usuário está dentro de um item deste grupo.
+    pub fn com_topo(mut self, id: impl Into<String>) -> Self {
+        self.topo = Some(id.into());
+        self
     }
 
     pub fn selo(mut self, selo: impl Into<String>) -> Self {

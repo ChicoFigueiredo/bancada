@@ -197,6 +197,42 @@ GrupoNavegacao::novo("Documentos", vec![
 GrupoNavegacao::novo("Ajuda", itens).recolhido_por_padrao()
 ```
 
+### Topo do grupo
+
+`GrupoNavegacao::com_topo(id)` reserva um trecho logo abaixo do cabeçalho do grupo, desenhado
+pelo app em `AppCasca::desenhar_topo_do_grupo(ui, id)`. O uso típico é um combobox que escolhe o
+Curso, com a árvore do Curso logo abaixo. Grupo recolhido não chama o método. Nos três estilos o
+topo aparece com o grupo aberto; nos Submenus, enquanto o usuário está dentro de um item com
+filhos do grupo, o topo continua no alto do painel, acima da linha "‹ pai". Sem `com_topo` (ou
+sem implementar o método, cujo padrão é vazio) nada muda.
+
+```rust
+GrupoNavegacao::novo("Curso", itens).id("curso").com_topo("seletor-de-curso")
+
+fn desenhar_topo_do_grupo(&mut self, ui: &mut egui::Ui, id: &str) {
+    if id == "seletor-de-curso" {
+        egui::ComboBox::from_id_salt("curso")
+            .selected_text(&self.curso_atual)
+            .show_ui(ui, |ui| { /* escolhe o Curso */ });
+    }
+}
+```
+
+### Controles à direita da trilha
+
+`AppCasca::desenhar_controles_da_trilha(ui, &rota, local)` (padrão vazio) desenha widgets à
+direita da trilha, na mesma linha, com layout da direita para a esquerda (o primeiro widget fica
+na ponta). `rota` é a página do lugar e `local` diz se é o centro ou um painel flutuante (no
+flutuante, ficam junto dos botões dele). Uso típico: uma caixa "Professor fala" da página aberta.
+
+```rust
+fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, _local: Local) {
+    if self.tem_professor(rota) {
+        ui.checkbox(&mut self.professor_fala, "Professor fala");
+    }
+}
+```
+
 Regras:
 
 - **Profundidade**: até 3 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa

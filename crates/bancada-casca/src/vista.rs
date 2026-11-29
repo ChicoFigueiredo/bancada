@@ -1128,7 +1128,6 @@ fn selo_pilula(ui: &mut Ui, texto: &str, p: &Paleta) {
         .galley(rect.min + vec2(5.0, 2.0), g, p.tinta_suave);
 }
 
-/// Voltar, Avançar e a trilha de um lugar.
 /// Voltar e Avançar da trilha: o glifo do app quando a família tem o nome, senão a seta vetorial.
 fn botao_de_navegacao(
     ui: &mut Ui,
@@ -1196,11 +1195,15 @@ fn botao_voltar_dos_bastidores(
     resp
 }
 
+/// Voltar, Avançar e a trilha de um lugar. Com `controles`, reserva o resto da linha à direita
+/// para `AppCasca::desenhar_controles_da_trilha`; o painel flutuante passa `false` e chama o
+/// método ele mesmo, junto dos botões dele.
 fn barra_da_trilha<A: AppCasca>(
     ui: &mut Ui,
-    app: &A,
+    app: &mut A,
     historico: &navegacao::Historico,
     local: Local,
+    controles: bool,
     icones: &FamiliaDeIcones,
     p: &Paleta,
 ) {
@@ -1254,6 +1257,11 @@ fn barra_da_trilha<A: AppCasca>(
                 }
             }
         }
+        if controles {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                app.desenhar_controles_da_trilha(ui, historico.atual(), local);
+            });
+        }
     });
 }
 
@@ -1272,9 +1280,10 @@ fn centro<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
             pedidos::definir_local(ui.ctx(), Local::Centro);
             barra_da_trilha(
                 ui,
-                &casca.app,
+                &mut casca.app,
                 &casca.estado.historico,
                 Local::Centro,
+                true,
                 &icones,
                 &p,
             );
@@ -1543,7 +1552,7 @@ fn flutuantes<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context) {
         let app = &mut casca.app;
         let conteudo = |ui: &mut Ui, app: &mut A, acao: &mut Option<bool>| {
             ui.horizontal(|ui| {
-                barra_da_trilha(ui, &*app, &painel.historico, local, &icones, &p);
+                barra_da_trilha(ui, app, &painel.historico, local, false, &icones, &p);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let rotulo = if painel.destacado {
                         &t_recolocar
@@ -1562,6 +1571,7 @@ fn flutuantes<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context) {
                             },
                         );
                     }
+                    app.desenhar_controles_da_trilha(ui, &rota, local);
                 });
             });
             ui.separator();

@@ -48,6 +48,19 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
     casca.estado.menu.podar_pilha(&grupos);
     let linhas = navegacao::linhas(&grupos, estilo, &casca.estado.menu, caminho.as_ref());
     let icones = casca.estado.icones.clone();
+    // Dentro de um item com filhos (Submenus), o topo do grupo dele segue no alto do painel.
+    let topo_do_submenu = casca
+        .estado
+        .menu
+        .pilha()
+        .last()
+        .filter(|chave| navegacao::item_pela_chave(&grupos, chave).is_some())
+        .and_then(|chave| {
+            grupos
+                .iter()
+                .find(|g| chave.starts_with(&format!("{}>", g.chave())))
+        })
+        .and_then(|g| g.topo.clone());
     let mut toques = Vec::new();
     let mut desenhadas = Vec::new();
     egui::Panel::left("casca.navegacao")
@@ -95,6 +108,11 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                     rect,
                                 });
                                 ui.add_space(2.0);
+                                if *seta != Seta::Fechado
+                                    && let Some(id) = &grupo.topo
+                                {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                             }
                             Linha::Item {
                                 chave,
@@ -128,6 +146,9 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                 });
                             }
                             Linha::Voltar { rotulo } => {
+                                if let Some(id) = &topo_do_submenu {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                                 let rect = linha_de_voltar(ui, rotulo, &mut toques, &p, &m);
                                 desenhadas.push(LinhaDoMenu {
                                     chave: CHAVE_VOLTAR.to_owned(),
