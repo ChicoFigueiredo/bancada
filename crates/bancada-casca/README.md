@@ -235,7 +235,7 @@ fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, _loca
 
 Regras:
 
-- **Profundidade**: até 3 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
+- **Profundidade**: até 4 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
   disso não aparece e a barra de status avisa.
 - **Item com filhos e rota**: o toque abre a página; no Acordeão a seta alterna sem navegar e o
   toque no corpo, estando fechado, também abre; nos Submenus o toque entra e abre a página. A

@@ -48,19 +48,9 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
     casca.estado.menu.podar_pilha(&grupos);
     let linhas = navegacao::linhas(&grupos, estilo, &casca.estado.menu, caminho.as_ref());
     let icones = casca.estado.icones.clone();
-    // Dentro de um item com filhos (Submenus), o topo do grupo dele segue no alto do painel.
-    let topo_do_submenu = casca
-        .estado
-        .menu
-        .pilha()
-        .last()
-        .filter(|chave| navegacao::item_pela_chave(&grupos, chave).is_some())
-        .and_then(|chave| {
-            grupos
-                .iter()
-                .find(|g| chave.starts_with(&format!("{}>", g.chave())))
-        })
-        .and_then(|g| g.topo.clone());
+    // Dentro de um item com filhos (Submenus), os topos do grupo e dos itens da pilha seguem no
+    // alto do painel, do grupo para o item mais fundo, cada um uma vez.
+    let topos_do_submenu = topos_da_pilha(&grupos, casca.estado.menu.pilha());
     let mut toques = Vec::new();
     let mut desenhadas = Vec::new();
     egui::Panel::left("casca.navegacao")
@@ -144,9 +134,22 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                     rotulo: item.rotulo.clone(),
                                     rect,
                                 });
+                                // Topo do item: aberto no Acordeão, sempre no Plano; nos Submenus
+                                // ele fica no alto do painel, ao entrar no item.
+                                let aberto = match estilo {
+                                    navegacao::EstiloMenu::Plano => true,
+                                    navegacao::EstiloMenu::Acordeao => {
+                                        casca.estado.menu.aberto(chave, false)
+                                            && item.indisponivel.is_none()
+                                    }
+                                    navegacao::EstiloMenu::Submenus => false,
+                                };
+                                if aberto && let Some(id) = &item.topo {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                             }
                             Linha::Voltar { rotulo } => {
-                                if let Some(id) = &topo_do_submenu {
+                                for id in &topos_do_submenu {
                                     casca.app.desenhar_topo_do_grupo(ui, id);
                                 }
                                 let rect = linha_de_voltar(ui, rotulo, &mut toques, &p, &m);
@@ -172,6 +175,28 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
             }
         }
     }
+}
+
+/// Os ids de topo a desenhar no alto do painel dos Submenus: o do grupo do primeiro item da
+/// pilha e, em seguida, o de cada item da pilha, do mais alto ao mais fundo.
+fn topos_da_pilha(grupos: &[navegacao::GrupoNavegacao], pilha: &[String]) -> Vec<String> {
+    let mut ids = Vec::new();
+    let Some(primeira) = pilha.first() else {
+        return ids;
+    };
+    if let Some(id) = grupos
+        .iter()
+        .find(|g| primeira.starts_with(&format!("{}>", g.chave())))
+        .and_then(|g| g.topo.clone())
+    {
+        ids.push(id);
+    }
+    for chave in pilha {
+        if let Some(id) = navegacao::item_pela_chave(grupos, chave).and_then(|i| i.topo.clone()) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// Cabeçalho de grupo que não recolhe: como sempre foi.
