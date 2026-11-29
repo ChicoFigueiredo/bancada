@@ -350,12 +350,10 @@ fn item_de_navegacao(
         p.tinta
     };
     let mut x = rect.left() + 10.0 + 18.0 * d.profundidade as f32;
-    if let Some(g) = icones.get(&item.icone) {
-        let gal = ui.painter().layout_no_wrap(
-            g.to_owned(),
-            FontId::new(m.icone_p, icones.familia()),
-            cor,
-        );
+    if let Some((g, fam)) = icones.glifo_e_familia(&item.icone) {
+        let gal = ui
+            .painter()
+            .layout_no_wrap(g.to_owned(), FontId::new(m.icone_p, fam), cor);
         ui.painter()
             .galley(pos2(x, rect.center().y - gal.size().y / 2.0), gal, cor);
         x += m.icone_p + 8.0;

@@ -68,6 +68,9 @@ pub struct ConfigCasca {
     pub tema_inicial: String,
     pub densidade: Densidade,
     pub escala: f32,
+    /// Os ícones do app. A casca sempre acrescenta embaixo o conjunto-base
+    /// ([`FamiliaDeIcones::com_base`]) como reserva: o glifo do app vence quando o nome existe
+    /// nos dois; o que o app não define cai no conjunto-base em vez de ficar sem ícone.
     pub icones: FamiliaDeIcones,
     /// Textos (pt-BR da casca + os do app, acrescentados antes).
     pub textos: Textos,
@@ -413,7 +416,7 @@ impl<A: AppCasca> Casca<A> {
                 tema,
                 tema_aplicado: false,
                 textos: config.textos,
-                icones: config.icones,
+                icones: config.icones.com_base(),
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
@@ -1280,7 +1283,7 @@ impl<A: AppCasca> Casca<A> {
                     }],
                 ));
             }
-            if let Some(insercao) = self.estado.icones.insercao() {
+            for insercao in self.estado.icones.insercoes() {
                 ctx.add_font(insercao);
             }
             self.estado.fontes_instaladas = true;
