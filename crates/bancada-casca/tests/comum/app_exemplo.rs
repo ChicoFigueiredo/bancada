@@ -202,23 +202,34 @@ impl AppCasca for AppExemplo {
     fn abas(&self) -> Vec<Aba> {
         vec![
             Aba::nova("inicio", "Início", "I")
-                .grupo(Grupo::novo(
-                    "geral",
-                    "Geral",
-                    &["geral.atualizar", "geral.desfazer", ids::PALETA],
-                ))
-                .grupo(Grupo::novo("itens", "Itens", &["item.novo"]))
-                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]))
-                .grupo(Grupo::novo(
-                    "notificacoes",
-                    "Notificações",
-                    &[
-                        "notif.demo",
-                        ids::NOTIFICACOES_JANELA,
-                        ids::NOTIFICACOES_MONITOR,
-                        ids::NOTIFICACOES_EXPIRACAO,
-                    ],
-                )),
+                .grupo(
+                    Grupo::novo("geral", "Geral", &[])
+                        .grande("geral.atualizar")
+                        .media("geral.desfazer")
+                        .media(ids::PALETA)
+                        .prioridade(3),
+                )
+                .grupo(Grupo::novo("itens", "Itens", &["item.novo"]).prioridade(2))
+                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]).prioridade(1))
+                .grupo(
+                    Grupo::novo("notificacoes", "Notificações", &[])
+                        .icone("aviso")
+                        .grande("notif.demo")
+                        .media(ids::NOTIFICACOES_JANELA)
+                        .media(ids::NOTIFICACOES_MONITOR)
+                        .media(ids::NOTIFICACOES_EXPIRACAO),
+                )
+                .grupo(
+                    Grupo::novo("exibicao", "Exibição", &[])
+                        .icone("paleta")
+                        .grande(ids::MODO_FOCO)
+                        .grande(ids::TELA_CHEIA)
+                        .media(ids::DENSIDADE_COMPACTA)
+                        .media(ids::MAPA_DE_ATALHOS)
+                        .pequena(ids::RIBBON_CLASSICO)
+                        .pequena(ids::RIBBON_SIMPLES)
+                        .pequena(ids::RIBBON_RECOLHER),
+                ),
             Aba::nova("triagem", "Triagem", "T")
                 .grupo(Grupo::novo(
                     "triagem",

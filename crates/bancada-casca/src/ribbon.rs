@@ -12,26 +12,89 @@ pub const ABA_ARQUIVO: &str = "casca.arquivo";
 /// KeyTip reservado para a aba Arquivo.
 pub const KEYTIP_ARQUIVO: &str = "A";
 
-/// Um grupo do corpo de uma aba: rótulo e as Ações, na ordem. A primeira Ação é o botão
-/// grande do modo clássico.
+/// Um grupo do corpo de uma aba: rótulo e as Ações, na ordem, cada uma com o tamanho que o app
+/// declara ([`TamanhoAcao`]). `Grupo::novo` mantém o padrão: a primeira Ação grande e o resto
+/// médio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grupo {
     pub id: String,
     pub rotulo: String,
     pub acoes: Vec<IdAcao>,
+    /// Tamanho de cada Ação, na mesma ordem de `acoes`. Se for mais curto (alguém acrescentou
+    /// em `acoes` direto), o que falta segue o padrão: a primeira Grande, as outras Médias.
+    pub tamanhos: Vec<TamanhoAcao>,
     /// Controle desenhado pelo próprio app (seletor com busca, campo, deslizante), antes das
     /// Ações do grupo. A casca chama [`crate::AppCasca::desenhar_controle_ribbon`] com este id.
     pub controle: Option<String>,
+    /// Nome do ícone do grupo recolhido; sem ele vale o da primeira Ação.
+    pub icone: Option<String>,
+    /// Quem reduz por último quando falta largura: maior número, mais tarde. O padrão é 0.
+    pub prioridade: i32,
 }
 
 impl Grupo {
     pub fn novo(id: impl Into<String>, rotulo: impl Into<String>, acoes: &[&str]) -> Self {
-        Self {
+        let mut grupo = Self {
             id: id.into(),
             rotulo: rotulo.into(),
             acoes: acoes.iter().map(|a| (*a).to_owned()).collect(),
+            tamanhos: Vec::new(),
             controle: None,
+            icone: None,
+            prioridade: 0,
+        };
+        grupo.completar_tamanhos();
+        grupo
+    }
+
+    /// O tamanho declarado da Ação na posição `i`.
+    pub fn tamanho_da(&self, i: usize) -> TamanhoAcao {
+        self.tamanhos.get(i).copied().unwrap_or(if i == 0 {
+            TamanhoAcao::Grande
+        } else {
+            TamanhoAcao::Medio
+        })
+    }
+
+    fn completar_tamanhos(&mut self) {
+        while self.tamanhos.len() < self.acoes.len() {
+            let t = self.tamanho_da(self.tamanhos.len());
+            self.tamanhos.push(t);
         }
+    }
+
+    fn com_acao(mut self, id: impl Into<String>, tamanho: TamanhoAcao) -> Self {
+        self.completar_tamanhos();
+        self.acoes.push(id.into());
+        self.tamanhos.push(tamanho);
+        self
+    }
+
+    /// Acrescenta uma Ação Grande (ícone de 32, rótulo embaixo).
+    pub fn grande(self, id: impl Into<String>) -> Self {
+        self.com_acao(id, TamanhoAcao::Grande)
+    }
+
+    /// Acrescenta uma Ação Média (ícone de 16, rótulo ao lado).
+    pub fn media(self, id: impl Into<String>) -> Self {
+        self.com_acao(id, TamanhoAcao::Medio)
+    }
+
+    /// Acrescenta uma Ação Pequena (só o ícone; o rótulo vai na dica).
+    pub fn pequena(self, id: impl Into<String>) -> Self {
+        self.com_acao(id, TamanhoAcao::Pequeno)
+    }
+
+    /// O ícone do botão em que o grupo se recolhe.
+    pub fn icone(mut self, nome: impl Into<String>) -> Self {
+        self.icone = Some(nome.into());
+        self
+    }
+
+    /// A prioridade na redução: maior número reduz mais tarde (ver [`reduzir`]).
+    pub fn prioridade(mut self, n: i32) -> Self {
+        self.prioridade = n;
+        self
     }
 
     /// Acrescenta um controle desenhado pelo app (ver [`Grupo::controle`]).
@@ -214,6 +277,8 @@ pub struct EstadoRibbon {
     /// No modo recolhido: o corpo está aberto por cima.
     pub corpo_aberto: bool,
     pub bastidores_abertos: bool,
+    /// Grupo recolhido cujo painel está aberto, como `"<aba>/<grupo>"`.
+    pub grupo_aberto: Option<String>,
 }
 
 impl EstadoRibbon {
@@ -226,6 +291,7 @@ impl EstadoRibbon {
             self.modo = ModoRibbon::Recolhido;
         }
         self.corpo_aberto = false;
+        self.grupo_aberto = None;
     }
 
     fn modo_expandido_ou_padrao(&self) -> ModoRibbon {
@@ -241,11 +307,13 @@ impl EstadoRibbon {
         }
         self.modo = modo;
         self.corpo_aberto = false;
+        self.grupo_aberto = None;
     }
 
     /// Clique numa guia. Arquivo abre os bastidores. Duplo clique numa aba alterna o recolhido
     /// (Office). No modo recolhido, o clique abre ou fecha o corpo por cima.
     pub fn clicar_guia(&mut self, guia: &Guia, duplo: bool) {
+        self.grupo_aberto = None;
         match guia {
             Guia::Arquivo => {
                 self.bastidores_abertos = true;
@@ -269,6 +337,7 @@ impl EstadoRibbon {
 
     /// Depois de executar uma Ação: no modo recolhido o corpo fecha.
     pub fn apos_executar(&mut self) {
+        self.grupo_aberto = None;
         if self.modo == ModoRibbon::Recolhido {
             self.corpo_aberto = false;
         }
@@ -499,6 +568,136 @@ impl KeyTips {
     }
 }
 
+// --- Tamanhos declarados e redução progressiva (modo clássico) ---
+
+/// Tamanho que o app declara para uma Ação dentro de um Grupo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TamanhoAcao {
+    /// Ícone de 32 com o rótulo embaixo, em bloco de 2 linhas.
+    Grande,
+    /// Ícone de 16 com o rótulo ao lado.
+    Medio,
+    /// Só o ícone de 16; o rótulo fica na dica.
+    Pequeno,
+}
+
+/// O último degrau da redução: o grupo vira um botão que abre um painel.
+pub const DEGRAU_RECOLHIDO: u8 = 3;
+
+impl TamanhoAcao {
+    /// O tamanho desta Ação num degrau da redução: 0 declarado; 1 Grandes viram Médios; 2 tudo
+    /// vira Pequeno. (O degrau 3 recolhe o grupo e não desenha Ações.)
+    pub fn no_degrau(self, degrau: u8) -> Self {
+        match (self, degrau) {
+            (t, 0) => t,
+            (TamanhoAcao::Grande, 1) => TamanhoAcao::Medio,
+            (t, 1) => t,
+            _ => TamanhoAcao::Pequeno,
+        }
+    }
+}
+
+/// Uma coluna do corpo do grupo: uma Ação Grande sozinha, ou até 3 Médias ou 3 Pequenas
+/// empilhadas. `indices` são posições em `Grupo::acoes`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coluna {
+    pub tamanho: TamanhoAcao,
+    pub indices: Vec<usize>,
+}
+
+/// Quantas Ações Médias ou Pequenas cabem empilhadas numa coluna.
+pub const LINHAS_POR_COLUNA: usize = 3;
+
+/// Reparte as Ações, na ordem, em colunas: Grande é uma coluna só; Médias e Pequenas vizinhas
+/// do mesmo tamanho se empilham de 3 em 3 (os Pequenos, lado a lado, formam linhas de vários
+/// ícones).
+pub fn colunas(tamanhos: &[TamanhoAcao]) -> Vec<Coluna> {
+    let mut saida: Vec<Coluna> = Vec::new();
+    for (i, &t) in tamanhos.iter().enumerate() {
+        if t != TamanhoAcao::Grande
+            && let Some(ultima) = saida.last_mut()
+            && ultima.tamanho == t
+            && ultima.indices.len() < LINHAS_POR_COLUNA
+        {
+            ultima.indices.push(i);
+            continue;
+        }
+        saida.push(Coluna {
+            tamanho: t,
+            indices: vec![i],
+        });
+    }
+    saida
+}
+
+/// Escolhe o degrau de cada grupo para o corpo caber em `disponivel` pontos. `larguras[g][d]` é
+/// a largura do grupo `g` no degrau `d` (0 declarado, 1 Grandes viram Médios, 2 tudo Pequeno,
+/// 3 recolhido) e `folga` o espaço entre grupos. Reduz um grupo por vez: o de menor prioridade
+/// (maior número vale mais); no empate, o menos reduzido até ali e, persistindo o empate, o mais
+/// à direita. Um passo salta os degraus que não estreitam o grupo; um grupo que não fica mais
+/// estreito não é mexido. Para quando cabe ou quando nada mais reduz.
+pub fn reduzir(larguras: &[[f32; 4]], prioridades: &[i32], folga: f32, disponivel: f32) -> Vec<u8> {
+    let n = larguras.len();
+    let mut degraus = vec![0u8; n];
+    let total = |d: &[u8]| -> f32 {
+        let soma: f32 = d
+            .iter()
+            .enumerate()
+            .map(|(i, &g)| larguras[i][g as usize])
+            .sum();
+        soma + folga * n.saturating_sub(1) as f32
+    };
+    let prioridade = |i: usize| prioridades.get(i).copied().unwrap_or(0);
+    while total(&degraus) > disponivel {
+        let proximo = |i: usize| -> Option<u8> {
+            let atual = larguras[i][degraus[i] as usize];
+            (degraus[i] + 1..=DEGRAU_RECOLHIDO).find(|&j| larguras[i][j as usize] < atual)
+        };
+        let escolha = (0..n)
+            .filter_map(|i| proximo(i).map(|j| (i, j)))
+            .min_by_key(|&(i, _)| (prioridade(i), degraus[i], std::cmp::Reverse(i)));
+        match escolha {
+            Some((i, j)) => degraus[i] = j,
+            None => break,
+        }
+    }
+    degraus
+}
+
+/// Onde quebrar um rótulo de botão Grande em 2 linhas: devolve quantas palavras ficam na 1ª
+/// linha. `palavras` são as larguras das palavras, `espaco` a do espaço, `extra_segunda` o que
+/// a 2ª linha já carrega (a seta do menu) e `cabe_em_uma` a largura até a qual o rótulo inteiro
+/// fica numa linha só. Senão escolhe o corte que deixa as linhas mais equilibradas (no empate,
+/// a 1ª linha mais longa).
+pub fn ponto_de_quebra(
+    palavras: &[f32],
+    espaco: f32,
+    extra_segunda: f32,
+    cabe_em_uma: f32,
+) -> usize {
+    let n = palavras.len();
+    let linha = |a: usize, b: usize| -> f32 {
+        if a >= b {
+            0.0
+        } else {
+            palavras[a..b].iter().sum::<f32>() + espaco * (b - a - 1) as f32
+        }
+    };
+    if n <= 1 || linha(0, n) <= cabe_em_uma {
+        return n;
+    }
+    let mut melhor = n;
+    let mut pior_linha = f32::INFINITY;
+    for k in (1..n).rev() {
+        let largura = linha(0, k).max(linha(k, n) + extra_segunda);
+        if largura < pior_linha {
+            pior_linha = largura;
+            melhor = k;
+        }
+    }
+    melhor
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -701,5 +900,123 @@ mod testes {
             k.tratar(EntradaKeyTip::Letra('2'), &abas, &guias, &rapido, &lista),
             ResultadoKeyTip::Nada
         );
+    }
+
+    // --- Tamanhos e redução ---
+
+    #[test]
+    fn grupo_novo_mantem_o_padrao_e_os_builders_declaram_tamanhos() {
+        use TamanhoAcao::*;
+        let g = Grupo::novo("g", "G", &["a", "b", "c"]);
+        assert_eq!(g.tamanhos, vec![Grande, Medio, Medio]);
+        let g = Grupo::novo("g", "G", &[])
+            .grande("a")
+            .pequena("b")
+            .media("c")
+            .icone("x")
+            .prioridade(2);
+        assert_eq!(g.acoes, vec!["a", "b", "c"]);
+        assert_eq!(g.tamanhos, vec![Grande, Pequeno, Medio]);
+        assert_eq!((g.icone.as_deref(), g.prioridade), (Some("x"), 2));
+        // Ação acrescentada direto em `acoes`: o que falta segue o padrão.
+        let mut g = Grupo::novo("g", "G", &["a"]);
+        g.acoes.push("b".into());
+        assert_eq!(g.tamanho_da(1), Medio);
+        assert_eq!(g.pequena("c").tamanhos, vec![Grande, Medio, Pequeno]);
+    }
+
+    #[test]
+    fn degraus_de_tamanho() {
+        use TamanhoAcao::*;
+        assert_eq!(Grande.no_degrau(0), Grande);
+        assert_eq!(Grande.no_degrau(1), Medio);
+        assert_eq!(Medio.no_degrau(1), Medio);
+        assert_eq!(Medio.no_degrau(2), Pequeno);
+        assert_eq!(Grande.no_degrau(2), Pequeno);
+        assert_eq!(Pequeno.no_degrau(1), Pequeno);
+    }
+
+    #[test]
+    fn colunas_empilham_de_tres_em_tres() {
+        use TamanhoAcao::*;
+        let c = colunas(&[Grande, Medio, Medio, Medio, Medio, Grande, Pequeno, Pequeno]);
+        let forma: Vec<(TamanhoAcao, Vec<usize>)> =
+            c.into_iter().map(|c| (c.tamanho, c.indices)).collect();
+        assert_eq!(
+            forma,
+            vec![
+                (Grande, vec![0]),
+                (Medio, vec![1, 2, 3]),
+                (Medio, vec![4]),
+                (Grande, vec![5]),
+                (Pequeno, vec![6, 7]),
+            ]
+        );
+        assert!(colunas(&[]).is_empty());
+    }
+
+    // Grupo largo no degrau 0, 80% no 1, 60% no 2 e 30% recolhido.
+    fn grupo_de(l: f32) -> [f32; 4] {
+        [l, l * 0.8, l * 0.6, l * 0.3]
+    }
+
+    #[test]
+    fn reduzir_cabe_tudo() {
+        let l = [grupo_de(100.0), grupo_de(100.0)];
+        assert_eq!(reduzir(&l, &[0, 0], 10.0, 210.0), vec![0, 0]);
+    }
+
+    #[test]
+    fn reduzir_so_o_da_direita() {
+        let l = [grupo_de(100.0), grupo_de(100.0), grupo_de(100.0)];
+        // Total 320; faltam 10: o último (mais à direita) desce um degrau.
+        assert_eq!(reduzir(&l, &[0, 0, 0], 10.0, 310.0), vec![0, 0, 1]);
+    }
+
+    #[test]
+    fn reduzir_prioridade_vence_posicao() {
+        let l = [grupo_de(100.0), grupo_de(100.0)];
+        // O da direita vale mais: reduz o da esquerda.
+        assert_eq!(reduzir(&l, &[0, 5], 10.0, 200.0), vec![1, 0]);
+    }
+
+    #[test]
+    fn reduzir_empate_reparte_antes_de_aprofundar() {
+        let l = [grupo_de(100.0), grupo_de(100.0)];
+        // Cada um desce ao degrau 1 antes de o da direita descer ao 2.
+        assert_eq!(reduzir(&l, &[0, 0], 10.0, 180.0), vec![1, 1]);
+        assert_eq!(reduzir(&l, &[0, 0], 10.0, 160.0), vec![1, 2]);
+    }
+
+    #[test]
+    fn reduzir_tudo_recolhido_e_largura_zero() {
+        let l = [grupo_de(100.0), grupo_de(100.0), grupo_de(100.0)];
+        assert_eq!(reduzir(&l, &[0, 0, 0], 10.0, 0.0), vec![3, 3, 3]);
+        assert_eq!(reduzir(&l, &[0, 0, 0], 10.0, 100.0), vec![3, 3, 3]);
+        assert!(reduzir(&[], &[], 10.0, 0.0).is_empty());
+    }
+
+    #[test]
+    fn reduzir_salta_degrau_que_nao_estreita_e_ignora_o_que_nao_ganha() {
+        // Sem Grandes, o degrau 1 não estreita: o passo salta para o 2.
+        let sem_grandes = [60.0, 60.0, 30.0, 20.0];
+        assert_eq!(reduzir(&[sem_grandes], &[0], 0.0, 40.0), vec![2]);
+        // Recolher não ganha nada num grupo já mais estreito que o botão: fica como está.
+        let minusculo = [24.0, 24.0, 24.0, 60.0];
+        assert_eq!(reduzir(&[minusculo], &[0], 0.0, 10.0), vec![0]);
+    }
+
+    #[test]
+    fn quebra_de_rotulo_equilibra_as_linhas() {
+        // "Expiração das Notificações": 60 + 20 + 80 de palavras; espaço 4.
+        assert_eq!(ponto_de_quebra(&[60.0, 20.0, 80.0], 4.0, 0.0, 50.0), 2);
+        // Uma palavra só fica na 1ª linha.
+        assert_eq!(ponto_de_quebra(&[70.0], 4.0, 0.0, 50.0), 1);
+        // O que cabe numa linha não quebra.
+        assert_eq!(ponto_de_quebra(&[20.0, 20.0], 4.0, 0.0, 50.0), 2);
+        // A seta do menu pesa na 2ª linha: empurra uma palavra para a 1ª.
+        assert_eq!(ponto_de_quebra(&[40.0, 40.0, 40.0], 4.0, 0.0, 50.0), 2);
+        assert_eq!(ponto_de_quebra(&[40.0, 40.0, 40.0], 4.0, 30.0, 50.0), 2);
+        assert_eq!(ponto_de_quebra(&[40.0, 40.0], 4.0, 30.0, 50.0), 1);
     }
 }

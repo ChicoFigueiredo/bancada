@@ -9,8 +9,10 @@
 //! Para conferência visual sem mexer na janela: `BANCADA_CAPTURA=/caminho/tela.ppm` grava uma
 //! captura (PPM) depois de alguns quadros e fecha. `BANCADA_CENA` escolhe o que mostrar:
 //! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`,
-//! `acordeao` e `submenus` (estilos do menu lateral; o grupo Documentos tem três níveis e o
-//! Ajuda é recolhível) e `notificacoes`, `notificacoes-longa`.
+//! `grupo` (painel de um grupo recolhido), `acordeao` e `submenus` (estilos do menu lateral; o
+//! grupo Documentos tem três níveis e o Ajuda é recolhível), `notificacoes` e `notificacoes-longa`.
+//! `BANCADA_LARGURA=<pontos>` define a largura inicial da janela (para ver a redução do
+//! Ribbon: 1280, 1000, 800, 600).
 //! A Ação "Notificar" (aba Início) dispara Notificações de vários Tons e Assuntos; as Ações de
 //! Âncora e Expiração das Notificações ficam no mesmo grupo.
 
@@ -46,6 +48,10 @@ impl Demonstracao {
                 e.ribbon.definir_modo(ModoRibbon::Recolhido);
                 e.ribbon.aba_ativa = Some("triagem".into());
                 e.ribbon.corpo_aberto = true;
+            }
+            "grupo" => {
+                // Painel de um grupo recolhido (use uma largura estreita, `BANCADA_LARGURA=520`).
+                e.ribbon.grupo_aberto = Some("inicio/exibicao".into());
             }
             "bastidores" => {
                 e.ribbon.bastidores_abertos = true;
@@ -161,8 +167,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         casca.executar()?;
         return Ok(());
     }
+    let largura = std::env::var("BANCADA_LARGURA")
+        .ok()
+        .and_then(|l| l.parse::<f32>().ok())
+        .unwrap_or(1280.0);
     let opcoes = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([largura, 800.0]),
         ..Default::default()
     };
     eframe::run_native(

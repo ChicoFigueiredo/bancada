@@ -209,31 +209,6 @@ impl FamiliaDeIcones {
     }
 }
 
-/// Texto com o ícone à frente: duas seções, cada uma na sua família (o ícone e o texto têm
-/// métricas diferentes e, em famílias diferentes, não cabem num `RichText` só).
-pub(crate) fn texto_com_icone(
-    glifo: &str,
-    familia: FontFamily,
-    texto: &str,
-    cor: egui::Color32,
-    tamanho_icone: f32,
-    tamanho_texto: f32,
-) -> egui::text::LayoutJob {
-    use egui::text::{LayoutJob, TextFormat};
-    let mut job = LayoutJob::default();
-    job.append(
-        glifo,
-        0.0,
-        TextFormat::simple(FontId::new(tamanho_icone, familia), cor),
-    );
-    job.append(
-        &format!("  {texto}"),
-        0.0,
-        TextFormat::simple(FontId::proportional(tamanho_texto), cor),
-    );
-    job
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;

@@ -49,7 +49,7 @@ pub use notificacoes::{
 pub use paleta::Destino;
 pub use pedidos::{Pedido, abrir, abrir_flutuante, executar, link_item, mostrar_painel, pedir};
 pub use persistencia::JanelaSalva;
-pub use ribbon::{Aba, Grupo, ModoRibbon};
+pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};
 
 // Reexportados para o app usar as mesmas versões.
