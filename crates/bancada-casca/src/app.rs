@@ -166,9 +166,11 @@ pub trait AppCasca {
     /// Desenha a página da rota no centro ou num painel flutuante.
     fn desenhar_pagina(&mut self, ui: &mut egui::Ui, rota: &Rota, local: Local);
 
-    /// Desenha o topo de um grupo do menu lateral (ver [`GrupoNavegacao::com_topo`]), logo abaixo
-    /// do cabeçalho do grupo aberto. Grupo recolhido não chama. Nos Submenus, também é chamado
-    /// no alto do painel, acima de "‹ pai", enquanto o usuário está dentro de um item do grupo.
+    /// Desenha o topo de um grupo ou de um item do menu lateral (ver [`GrupoNavegacao::com_topo`]
+    /// e [`crate::navegacao::ItemNavegacao::com_topo`]), logo abaixo do cabeçalho do grupo aberto ou da linha do item
+    /// aberto. Grupo recolhido e item fechado não chamam. Nos Submenus, também é chamado no alto
+    /// do painel, abaixo de "‹ pai", enquanto o usuário está dentro do grupo ou do item: primeiro
+    /// o do grupo, depois o de cada item da pilha.
     fn desenhar_topo_do_grupo(&mut self, ui: &mut egui::Ui, id: &str) {
         let _ = (ui, id);
     }

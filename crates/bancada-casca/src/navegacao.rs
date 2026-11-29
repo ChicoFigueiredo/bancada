@@ -216,8 +216,8 @@ impl Flutuantes {
 }
 
 /// Quantos níveis de itens o menu lateral aceita, contando o item de topo (grupo > item >
-/// filho > neto). O que passar disso não aparece e vira erro na barra de status.
-pub const PROFUNDIDADE_MAXIMA: usize = 3;
+/// filho > neto > bisneto). O que passar disso não aparece e vira erro na barra de status.
+pub const PROFUNDIDADE_MAXIMA: usize = 4;
 
 /// Como o menu lateral se apresenta. O app escolhe o padrão em `ConfigCasca::estilo_menu`; o
 /// usuário troca pelas Ações `casca.menu.*`.
@@ -265,6 +265,10 @@ pub struct ItemNavegacao {
     pub pasta: bool,
     /// Id estável para lembrar aberto/fechado. Sem ele vale a rota (ou o rótulo, na pasta).
     pub id: Option<String>,
+    /// Id de um trecho que o app desenha com o item aberto (Acordeão e Plano: logo abaixo da
+    /// linha do item; Submenus: no alto do painel enquanto se está dentro do item). Chega em
+    /// `AppCasca::desenhar_topo_do_grupo`.
+    pub topo: Option<String>,
 }
 
 impl ItemNavegacao {
@@ -279,6 +283,7 @@ impl ItemNavegacao {
             filhos: Vec::new(),
             pasta: false,
             id: None,
+            topo: None,
         }
     }
 
@@ -303,6 +308,14 @@ impl ItemNavegacao {
 
     pub fn id(mut self, id: impl Into<String>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    /// O app desenha um trecho próprio (`AppCasca::desenhar_topo_do_grupo`, com este `id`) com o
+    /// item aberto: no Acordeão e no Plano, logo abaixo da linha do item, antes dos filhos; nos
+    /// Submenus, no alto do painel (abaixo de "‹ pai") em qualquer nível de dentro do item.
+    pub fn com_topo(mut self, id: impl Into<String>) -> Self {
+        self.topo = Some(id.into());
         self
     }
 
@@ -489,7 +502,7 @@ pub fn validar(grupos: &[GrupoNavegacao]) -> Vec<String> {
         for item in &itens {
             if item.profundidade() > PROFUNDIDADE_MAXIMA {
                 erros.push(format!(
-                    "navegação “{}”: o item “{}” passa de {PROFUNDIDADE_MAXIMA} níveis; o que fica abaixo do terceiro não aparece",
+                    "navegação “{}”: o item “{}” passa de {PROFUNDIDADE_MAXIMA} níveis; o que fica abaixo do quarto não aparece",
                     g.rotulo, item.rotulo
                 ));
             }
@@ -1069,12 +1082,12 @@ mod testes {
         assert!(validar(&g).is_empty());
         let fundo = vec![GrupoNavegacao::novo(
             "G",
-            vec![item("a", "A").filhos(vec![
-                item("b", "B").filhos(vec![item("c", "C").filhos(vec![item("d", "D")])]),
-            ])],
+            vec![item("a", "A").filhos(vec![item("b", "B").filhos(vec![
+                item("c", "C").filhos(vec![item("d", "D").filhos(vec![item("e", "E")])]),
+            ])])],
         )];
         assert_eq!(validar(&fundo).len(), 1);
-        // O quarto nível é cortado ao desenhar.
+        // O quinto nível é cortado ao desenhar.
         let n = normalizar(&fundo);
         assert_eq!(n[0].itens[0].profundidade(), PROFUNDIDADE_MAXIMA);
     }
