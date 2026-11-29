@@ -4,8 +4,9 @@
 
 use super::{
     Acao, AppCasca, Casca, FamiliaDeIcones, Medidas, Paleta, TamanhoBotao, altura_das_acoes,
-    botao_acao, botao_base, medir_botao,
+    botao_acao, botao_base, medir_botao, tem_icone,
 };
+use crate::acoes::TipoAcao;
 use crate::casca::Quadro;
 use crate::ribbon::{self, Aba, DEGRAU_RECOLHIDO, Grupo, TamanhoAcao};
 use egui::{Align, FontId, Frame, Id, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -47,8 +48,19 @@ fn pares<'a>(grupo: &Grupo, q: &'a Quadro) -> Vec<Par<'a>> {
         .collect()
 }
 
-fn colunas_no_degrau(ps: &[Par], degrau: u8) -> Vec<ribbon::Coluna> {
-    let tamanhos: Vec<TamanhoAcao> = ps.iter().map(|(_, t)| t.no_degrau(degrau)).collect();
+/// Só vira "só ícone" a Ação que tem ícone resolvível e cujo estado ou menu não se perderia:
+/// a Chave (o interruptor é a informação) e a Ação com menu ou divisão (a seta) ficam Médias.
+fn pode_ser_so_icone(acao: &Acao, icones: &FamiliaDeIcones) -> bool {
+    tem_icone(icones, &acao.icone)
+        && acao.tipo != TipoAcao::Chave
+        && acao.itens_do_menu().is_empty()
+}
+
+fn colunas_no_degrau(ps: &[Par], degrau: u8, icones: &FamiliaDeIcones) -> Vec<ribbon::Coluna> {
+    let tamanhos: Vec<TamanhoAcao> = ps
+        .iter()
+        .map(|(a, t)| t.no_degrau(degrau).com_icone(pode_ser_so_icone(a, icones)))
+        .collect();
     ribbon::colunas(&tamanhos)
 }
 
@@ -99,7 +111,7 @@ fn largura_do_conteudo(
     controle: Option<f32>,
     amb: Ambiente,
 ) -> f32 {
-    let cols = colunas_no_degrau(ps, degrau);
+    let cols = colunas_no_degrau(ps, degrau, amb.icones);
     let mut itens = Vec::new();
     if let Some(c) = controle {
         itens.push(c);
@@ -142,7 +154,7 @@ fn desenhar_grupo<A: AppCasca>(
 ) {
     let conteudo = largura_do_conteudo(ui, ps, degrau, controle_w, amb);
     let total = conteudo.max(largura_do_rotulo(ui, grupo, amb.p));
-    let cols = colunas_no_degrau(ps, degrau);
+    let cols = colunas_no_degrau(ps, degrau, amb.icones);
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = vec2(ESPACO_COLUNAS, 0.0);
         ui.set_min_width(total);
@@ -353,4 +365,43 @@ pub(super) fn corpo_classico<A: AppCasca>(
     }
     casca.estado.larguras_grupos.extend(novas);
     pontos
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn acao_sem_icone_nunca_vira_so_icone_na_reducao() {
+        let com = Acao::nova("a", "Abrir").icone("abrir");
+        let sem = Acao::nova("b", "Rotular");
+        let desconhecido = Acao::nova("c", "Outro").icone("nao-existe");
+        let chave = Acao::nova("d", "Vigia")
+            .icone("atualizar")
+            .chave(crate::acoes::EstadoChave::Ligada);
+        let com_menu = Acao::nova("e", "Estado").icone("filtrar").menu(&["a"]);
+        let ps: Vec<Par> = vec![
+            (&com, TamanhoAcao::Grande),
+            (&sem, TamanhoAcao::Grande),
+            (&desconhecido, TamanhoAcao::Pequeno),
+            (&chave, TamanhoAcao::Grande),
+            (&com_menu, TamanhoAcao::Grande),
+        ];
+        let icones = FamiliaDeIcones::base();
+        let tams = |d: u8| -> Vec<TamanhoAcao> {
+            colunas_no_degrau(&ps, d, &icones)
+                .iter()
+                .flat_map(|c| c.indices.iter().map(move |&i| (i, c.tamanho)))
+                .map(|(_, t)| t)
+                .collect()
+        };
+        assert_eq!(tams(0)[0], TamanhoAcao::Grande);
+        // No degrau 2 só o ícone resolvível vira Pequeno; os sem ícone ficam Médios.
+        let d2 = colunas_no_degrau(&ps, 2, &icones);
+        assert_eq!(d2[0].tamanho, TamanhoAcao::Pequeno);
+        // Sem ícone, Chave e Ação com menu ficam Médias: o rótulo, o interruptor e a seta
+        // continuam à vista.
+        assert!(d2[1..].iter().all(|c| c.tamanho == TamanhoAcao::Medio));
+        assert_eq!(d2[1..].iter().map(|c| c.indices.len()).sum::<usize>(), 4);
+    }
 }

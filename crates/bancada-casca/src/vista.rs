@@ -149,7 +149,6 @@ pub(crate) fn medir_icone(
 }
 
 /// Se a Ação tem um ícone que a casca consegue desenhar (do app, de reserva ou vetorial).
-#[allow(dead_code)]
 pub(crate) fn tem_icone(icones: &FamiliaDeIcones, nome: &str) -> bool {
     glifo_com_padrao(icones, nome).is_some() || Glifo::da_casca(nome).is_some()
 }

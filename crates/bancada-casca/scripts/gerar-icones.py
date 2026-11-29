@@ -3,7 +3,7 @@
 
 Como rodar (a partir de crates/bancada-casca):  python3 scripts/gerar-icones.py
 
-Cada SVG (grade 24x24, traço 1,5, pontas e junções redondas, sem preenchimento; desenhos
+Cada SVG (grade 24x24, traço 1,5, pontas e junções redondas, sem preenchimento, salvo formas sólidas marcadas com fill, como o parar; desenhos
 próprios, sem terceiros) vira um glifo monocromático na área de uso privado (U+E000 em diante,
 na ordem alfabética dos nomes). Os traços viram preenchimento com picosvg (skia-pathops) e o
 contorno entra na fonte com fontTools. Saídas: assets/icones/bancada-icones-base.ttf e

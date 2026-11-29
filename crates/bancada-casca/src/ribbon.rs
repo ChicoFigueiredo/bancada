@@ -595,6 +595,16 @@ impl TamanhoAcao {
             _ => TamanhoAcao::Pequeno,
         }
     }
+
+    /// Uma Ação sem ícone resolvível nunca vira "só ícone": o Pequeno (declarado ou vindo da
+    /// redução) fica Médio, que mostra o rótulo.
+    pub fn com_icone(self, tem_icone: bool) -> Self {
+        if self == TamanhoAcao::Pequeno && !tem_icone {
+            TamanhoAcao::Medio
+        } else {
+            self
+        }
+    }
 }
 
 /// Uma coluna do corpo do grupo: uma Ação Grande sozinha, ou até 3 Médias ou 3 Pequenas
@@ -934,6 +944,11 @@ mod testes {
         assert_eq!(Medio.no_degrau(2), Pequeno);
         assert_eq!(Grande.no_degrau(2), Pequeno);
         assert_eq!(Pequeno.no_degrau(1), Pequeno);
+        // Sem ícone, o Pequeno não existe: fica Médio e o rótulo continua à vista.
+        assert_eq!(Grande.no_degrau(2).com_icone(false), Medio);
+        assert_eq!(Pequeno.com_icone(false), Medio);
+        assert_eq!(Pequeno.com_icone(true), Pequeno);
+        assert_eq!(Grande.com_icone(false), Grande);
     }
 
     #[test]

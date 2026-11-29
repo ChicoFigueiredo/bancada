@@ -110,11 +110,18 @@ impl Demonstracao {
                     Notificacao::nova("Verificação", Tom::Info, "Concluída em 3 s."),
                 );
             }
-            "estados" => self.casca.app.italico = false,
+            "estados" => {
+                self.casca.app.italico = false;
+                e.ribbon.aba_ativa = Some("estados".into());
+            }
             "estados-escuro" => {
+                e.ribbon.aba_ativa = Some("estados".into());
                 self.casca.definir_aparencia(Some("noite"), None, None);
             }
-            "estados-menu" => pedir(ctx, Pedido::AbrirMenu("estado.salvar".into())),
+            "estados-menu" => {
+                e.ribbon.aba_ativa = Some("estados".into());
+                pedir(ctx, Pedido::AbrirMenu("estado.salvar".into()));
+            }
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);
                 pedir(
