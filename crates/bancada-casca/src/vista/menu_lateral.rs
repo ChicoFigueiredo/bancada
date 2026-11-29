@@ -288,12 +288,20 @@ fn linha_de_voltar(
         ui.painter()
             .rect_filled(rect, CornerRadius::same(m.raio_m as u8), p.superficie_3);
     }
+    // O nome acessível leva o "‹"; o desenho usa o chevron vetorial.
     let texto = format!("‹  {pai}");
     let g = ui
         .painter()
-        .layout_no_wrap(texto.clone(), FontId::proportional(13.5), p.tinta);
+        .layout_no_wrap(pai.to_owned(), FontId::proportional(13.5), p.tinta);
+    let seta = Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), vec2(12.0, 14.0));
+    super::glifos::chevron(
+        ui.painter(),
+        seta,
+        super::glifos::Direcao::Esquerda,
+        p.tinta,
+    );
     ui.painter().galley(
-        pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0),
+        pos2(rect.left() + 28.0, rect.center().y - g.size().y / 2.0),
         g,
         p.tinta,
     );
