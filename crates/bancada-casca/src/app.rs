@@ -166,6 +166,38 @@ pub trait AppCasca {
     /// Desenha a página da rota no centro ou num painel flutuante.
     fn desenhar_pagina(&mut self, ui: &mut egui::Ui, rota: &Rota, local: Local);
 
+    /// Desenha o topo de um grupo ou de um item do menu lateral (ver [`GrupoNavegacao::com_topo`]
+    /// e [`crate::navegacao::ItemNavegacao::com_topo`]), logo abaixo do cabeçalho do grupo aberto ou da linha do item
+    /// aberto. Grupo recolhido e item fechado não chamam. Nos Submenus, também é chamado no alto
+    /// do painel, abaixo de "‹ pai", enquanto o usuário está dentro do grupo ou do item: primeiro
+    /// o do grupo, depois o de cada item da pilha.
+    fn desenhar_topo_do_grupo(&mut self, ui: &mut egui::Ui, id: &str) {
+        let _ = (ui, id);
+    }
+
+    /// O app quer um menu de contexto (botão direito) neste item do menu lateral? Consulta barata,
+    /// feita a cada quadro por item: só quando devolve `true` a casca anexa o menu e chama
+    /// [`Self::menu_de_contexto_do_item`]. Vale em todos os estilos e níveis; pastas (sem rota
+    /// própria) e itens indisponíveis não têm menu. Padrão: `false`.
+    fn item_tem_menu_de_contexto(&self, rota: &Rota) -> bool {
+        let _ = rota;
+        false
+    }
+
+    /// Desenha o conteúdo do menu de contexto do item da `rota`, aberto com o botão direito. Só é
+    /// chamado se [`Self::item_tem_menu_de_contexto`] devolveu `true` para a mesma rota. Padrão:
+    /// não desenha nada.
+    fn menu_de_contexto_do_item(&mut self, ui: &mut egui::Ui, rota: &Rota) {
+        let _ = (ui, rota);
+    }
+
+    /// Desenha controles à direita da trilha, na mesma linha dela (layout da direita para a
+    /// esquerda: o primeiro widget fica na ponta). `rota` é a página do lugar e `local` diz se é
+    /// o centro ou um painel flutuante.
+    fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, local: Local) {
+        let _ = (ui, rota, local);
+    }
+
     /// Os painéis do dock.
     fn paineis(&self) -> Vec<PainelDock> {
         Vec::new()

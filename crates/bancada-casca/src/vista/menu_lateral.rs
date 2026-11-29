@@ -34,6 +34,16 @@ enum Toque {
     Voltar,
 }
 
+/// Largura inicial do menu lateral (pontos lógicos), quando o usuário nunca a mexeu.
+pub(crate) const LARGURA_PADRAO_DO_MENU: f32 = 232.0;
+const FAIXA_DO_MENU: std::ops::RangeInclusive<f32> = 160.0..=420.0;
+const ID_DO_PAINEL: &str = "casca.navegacao";
+
+/// Leva uma largura para dentro da faixa que o painel aceita.
+pub(crate) fn limitar_largura_do_menu(largura: f32) -> f32 {
+    largura.clamp(*FAIXA_DO_MENU.start(), *FAIXA_DO_MENU.end())
+}
+
 pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
     let tema = std::sync::Arc::clone(&casca.estado.tema);
     let (p, m) = (tema.paleta, tema.medidas);
@@ -48,19 +58,41 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
     casca.estado.menu.podar_pilha(&grupos);
     let linhas = navegacao::linhas(&grupos, estilo, &casca.estado.menu, caminho.as_ref());
     let icones = casca.estado.icones.clone();
+    // Dentro de um item com filhos (Submenus), os topos do grupo e dos itens da pilha seguem no
+    // alto do painel, do grupo para o item mais fundo, cada um uma vez.
+    let topos_do_submenu = topos_da_pilha(&grupos, casca.estado.menu.pilha());
     let mut toques = Vec::new();
     let mut desenhadas = Vec::new();
-    egui::Panel::left("casca.navegacao")
+    let id_do_painel = egui::Id::new(ID_DO_PAINEL);
+    // Uma preferência recém-aplicada vale por cima do que o egui lembra do painel.
+    if let Some(largura) = casca.estado.largura_menu_pendente.take() {
+        let estado = egui::containers::panel::PanelState {
+            outer_rect: Rect::from_min_size(pos2(0.0, 0.0), vec2(largura, 0.0)),
+        };
+        ui.ctx()
+            .data_mut(|d| d.insert_persisted(id_do_painel, estado));
+    }
+    let resposta = egui::Panel::left(id_do_painel)
         .resizable(true)
-        .default_size(232.0)
-        .size_range(160.0..=420.0)
+        .default_size(casca.estado.largura_menu.unwrap_or(LARGURA_PADRAO_DO_MENU))
+        .size_range(FAIXA_DO_MENU)
         .frame(
             Frame::new()
                 .fill(p.superficie_1)
                 .inner_margin(Margin::symmetric(6, 8))
                 .stroke(Stroke::new(1.0, p.borda)),
         )
-        .show(ui, |ui| {
+        .show(ui, |pai| {
+            // O conteúdo mora num Ui filho de largura fixa e recortado: o que ele desenhar
+            // além disso (combo largo, rótulo longo) é cortado e não alarga o painel.
+            let area = pai.available_rect_before_wrap();
+            let mut filho = pai.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(area)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            filho.set_clip_rect(area.intersect(pai.clip_rect()));
+            let ui = &mut filho;
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
                 .show(ui, |ui| {
@@ -95,6 +127,11 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                     rect,
                                 });
                                 ui.add_space(2.0);
+                                if *seta != Seta::Fechado
+                                    && let Some(id) = &grupo.topo
+                                {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                             }
                             Linha::Item {
                                 chave,
@@ -105,7 +142,7 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                 contem_ativo,
                                 contagem,
                             } => {
-                                let rect = item_de_navegacao(
+                                let (rect, resposta) = item_de_navegacao(
                                     ui,
                                     &ItemDesenhado {
                                         chave,
@@ -126,8 +163,33 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                                     rotulo: item.rotulo.clone(),
                                     rect,
                                 });
+                                // Menu de contexto (botão direito): só se o app o quer, para este
+                                // item. Pasta não tem rota própria e fica de fora.
+                                if let Some(rota) = item.rota_propria()
+                                    && casca.app.item_tem_menu_de_contexto(rota)
+                                {
+                                    resposta.context_menu(|ui| {
+                                        casca.app.menu_de_contexto_do_item(ui, rota);
+                                    });
+                                }
+                                // Topo do item: aberto no Acordeão, sempre no Plano; nos Submenus
+                                // ele fica no alto do painel, ao entrar no item.
+                                let aberto = match estilo {
+                                    navegacao::EstiloMenu::Plano => true,
+                                    navegacao::EstiloMenu::Acordeao => {
+                                        casca.estado.menu.aberto(chave, false)
+                                            && item.indisponivel.is_none()
+                                    }
+                                    navegacao::EstiloMenu::Submenus => false,
+                                };
+                                if aberto && let Some(id) = &item.topo {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                             }
                             Linha::Voltar { rotulo } => {
+                                for id in &topos_do_submenu {
+                                    casca.app.desenhar_topo_do_grupo(ui, id);
+                                }
                                 let rect = linha_de_voltar(ui, rotulo, &mut toques, &p, &m);
                                 desenhadas.push(LinhaDoMenu {
                                     chave: CHAVE_VOLTAR.to_owned(),
@@ -139,7 +201,16 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
                         }
                     }
                 });
+            let usado = vec2(area.width(), filho.min_rect().height());
+            pai.allocate_rect(Rect::from_min_size(area.min, usado), egui::Sense::hover());
         });
+    casca.estado.largura_menu_vista = resposta.response.rect.width();
+    // Só o usuário mexe na largura guardada: ao soltar a alça de redimensionar. O que o
+    // conteúdo desenha nunca entra aqui.
+    let alca = ui.ctx().read_response(id_do_painel.with("__resize"));
+    if alca.is_some_and(|r| r.drag_stopped()) {
+        casca.estado.largura_menu = Some(limitar_largura_do_menu(resposta.response.rect.width()));
+    }
     casca.estado.linhas_do_menu = desenhadas;
     for toque in toques {
         match toque {
@@ -151,6 +222,28 @@ pub(super) fn painel_de_navegacao<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui
             }
         }
     }
+}
+
+/// Os ids de topo a desenhar no alto do painel dos Submenus: o do grupo do primeiro item da
+/// pilha e, em seguida, o de cada item da pilha, do mais alto ao mais fundo.
+fn topos_da_pilha(grupos: &[navegacao::GrupoNavegacao], pilha: &[String]) -> Vec<String> {
+    let mut ids = Vec::new();
+    let Some(primeira) = pilha.first() else {
+        return ids;
+    };
+    if let Some(id) = grupos
+        .iter()
+        .find(|g| primeira.starts_with(&format!("{}>", g.chave())))
+        .and_then(|g| g.topo.clone())
+    {
+        ids.push(id);
+    }
+    for chave in pilha {
+        if let Some(id) = navegacao::item_pela_chave(grupos, chave).and_then(|i| i.topo.clone()) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// Cabeçalho de grupo que não recolhe: como sempre foi.
@@ -203,10 +296,20 @@ fn cabecalho_recolhivel(
         cor,
     );
     let fonte = egui::TextStyle::Small.resolve(ui.style());
-    let nome = ui
-        .painter()
-        .layout_no_wrap(grupo.rotulo.to_uppercase(), fonte, cor);
     let x_nome = rect.left() + 24.0;
+    let reserva = 8.0 + soma.map_or(0.0, |n| medir(ui.painter(), &n.to_string(), 12.0) + 6.0);
+    let nome = rotulo_truncado(
+        ui.painter(),
+        &grupo.rotulo.to_uppercase(),
+        fonte,
+        cor,
+        rect.right() - reserva - x_nome,
+    );
+    let resp = if nome.elided {
+        resp.on_hover_text(&grupo.rotulo)
+    } else {
+        resp
+    };
     let largura_nome = nome.size().x;
     ui.painter().galley(
         pos2(x_nome, rect.center().y - nome.size().y / 2.0),
@@ -238,6 +341,31 @@ fn cabecalho_recolhivel(
         });
     }
     rect
+}
+
+/// Largura de um texto de uma linha numa fonte proporcional.
+fn medir(painter: &Painter, texto: &str, tamanho: f32) -> f32 {
+    painter
+        .layout_no_wrap(
+            texto.to_owned(),
+            FontId::proportional(tamanho),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x
+}
+
+/// O texto numa linha só, cortado com "…" ao passar de `largura`.
+fn rotulo_truncado(
+    painter: &Painter,
+    texto: &str,
+    fonte: FontId,
+    cor: egui::Color32,
+    largura: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(texto.to_owned(), fonte, cor);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(largura.max(12.0));
+    painter.layout_job(job)
 }
 
 /// Como [`selo_pilula`], mas pintado numa posição (borda esquerda, centro vertical).
@@ -289,9 +417,18 @@ fn linha_de_voltar(
             .rect_filled(rect, CornerRadius::same(m.raio_m as u8), p.superficie_3);
     }
     let texto = format!("‹  {pai}");
-    let g = ui
-        .painter()
-        .layout_no_wrap(texto.clone(), FontId::proportional(13.5), p.tinta);
+    let g = rotulo_truncado(
+        ui.painter(),
+        &texto,
+        FontId::proportional(13.5),
+        p.tinta,
+        rect.width() - 20.0,
+    );
+    let resp = if g.elided {
+        resp.on_hover_text(&texto)
+    } else {
+        resp
+    };
     ui.painter().galley(
         pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0),
         g,
@@ -322,7 +459,7 @@ fn item_de_navegacao(
     toques: &mut Vec<Toque>,
     p: &Paleta,
     m: &Medidas,
-) -> Rect {
+) -> (Rect, egui::Response) {
     let item = d.item;
     let (ativo, seta) = (d.ativo, d.seta);
     let habilitado = item.indisponivel.is_none();
@@ -361,7 +498,21 @@ fn item_de_navegacao(
         x += m.icone_p + 8.0;
     }
     let fonte = FontId::proportional(13.5);
-    let rotulo = ui.painter().layout_no_wrap(item.rotulo.clone(), fonte, cor);
+    // O que fica à direita do rótulo: setinha, selo ou contagem.
+    let mut reserva = 8.0 + if seta != Seta::Nenhuma { 20.0 } else { 0.0 };
+    if let Some(ind) = &item.indisponivel {
+        reserva += medir(ui.painter(), &ind.selo, 11.0) + 20.0;
+    } else if let Some(n) = d.contagem {
+        reserva += medir(ui.painter(), &n.to_string(), 12.0) + 6.0;
+    }
+    let rotulo = rotulo_truncado(
+        ui.painter(),
+        &item.rotulo,
+        fonte,
+        cor,
+        rect.right() - reserva - x,
+    );
+    let cortado = rotulo.elided;
     ui.painter().galley(
         pos2(x, rect.center().y - rotulo.size().y / 2.0),
         rotulo,
@@ -406,6 +557,7 @@ fn item_de_navegacao(
     });
     let resp = match &item.indisponivel {
         Some(ind) => resp.on_hover_text(&ind.motivo),
+        None if cortado => resp.on_hover_text(&item.rotulo),
         None => resp,
     };
     if habilitado && resp.clicked() {
@@ -417,7 +569,7 @@ fn item_de_navegacao(
     } else if habilitado && !item.pasta && resp.middle_clicked() {
         pedidos::abrir_flutuante(ui.ctx(), item.rota.clone());
     }
-    rect
+    (rect, resp)
 }
 
 /// O que um clique num item faz, por estilo:
