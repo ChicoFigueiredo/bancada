@@ -39,6 +39,10 @@ pub const VAO_LEQUE: f32 = 6.0;
 pub const RESPIRO: f32 = 10.0;
 /// Altura da linha do app (ícone, nome, contador, ✕).
 pub const ALTURA_CABECALHO_FOLHA: f32 = 20.0;
+/// Quantas linhas do texto de uma folha aparecem antes do "Mostrar mais".
+pub const LINHAS_RECORTE: usize = 3;
+/// Altura da linha "Mostrar mais" / "Mostrar menos" de uma folha.
+pub const ALTURA_LINK_TEXTO: f32 = 16.0;
 /// Altura de um Botão da Notificação.
 pub const ALTURA_BOTAO: f32 = 24.0;
 /// Vão entre elementos dentro da folha.
@@ -272,6 +276,19 @@ pub fn altura_da_folha(altura_texto: f32, linhas_de_botoes: usize) -> f32 {
     h
 }
 
+/// Quantas linhas do texto aparecem, dado o total que ele ocupa inteiro, e se há o link
+/// "Mostrar mais" (texto recortado) ou "Mostrar menos" (texto expandido que passa do recorte).
+/// Devolve `(linhas, tem_link)`.
+pub fn recorte_do_texto(total_de_linhas: usize, expandido: bool) -> (usize, bool) {
+    if total_de_linhas <= LINHAS_RECORTE {
+        (total_de_linhas, false)
+    } else if expandido {
+        (total_de_linhas, true)
+    } else {
+        (LINHAS_RECORTE, true)
+    }
+}
+
 /// O estado de todas as Notificações da janela: Pilhas, Leque, configuração.
 #[derive(Debug)]
 pub struct Notificacoes {
@@ -282,6 +299,8 @@ pub struct Notificacoes {
     ultimo_tempo: Option<f64>,
     leque: Option<String>,
     mais_expandido: bool,
+    /// Folhas com o texto inteiro à mostra ("Mostrar menos"). Não mexe na Expiração.
+    textos_expandidos: std::collections::HashSet<u64>,
     /// Assuntos com o mouse em cima no último quadro (pausam a Expiração).
     pub(crate) sob_mouse: Vec<String>,
     /// Alvos clicáveis do último quadro.
@@ -311,6 +330,7 @@ impl Default for Notificacoes {
             ultimo_tempo: None,
             leque: None,
             mais_expandido: false,
+            textos_expandidos: std::collections::HashSet::new(),
             sob_mouse: Vec::new(),
             alvos: Vec::new(),
             proprias: Vec::new(),
@@ -516,9 +536,33 @@ impl Notificacoes {
         self.mais_expandido = !self.mais_expandido;
     }
 
+    /// O texto desta folha está expandido ("Mostrar menos")?
+    pub fn texto_expandido(&self, id: u64) -> bool {
+        self.textos_expandidos.contains(&id)
+    }
+
+    /// Alterna "Mostrar mais" / "Mostrar menos" de uma folha. Não pausa nem reinicia a
+    /// Expiração: só o mouse em cima pausa.
+    pub fn alternar_texto(&mut self, id: u64) {
+        if !self.textos_expandidos.remove(&id)
+            && self
+                .pilhas
+                .iter()
+                .any(|p| p.folhas.iter().any(|f| f.id == id))
+        {
+            self.textos_expandidos.insert(id);
+        }
+    }
+
     /// Tira Pilhas vazias e acerta o que dependia delas.
     fn limpar(&mut self) {
         self.pilhas.retain(|p| !p.folhas.is_empty());
+        let vivas: Vec<u64> = self
+            .pilhas
+            .iter()
+            .flat_map(|p| p.folhas.iter().map(|f| f.id))
+            .collect();
+        self.textos_expandidos.retain(|id| vivas.contains(id));
         if let Some(a) = &self.leque
             && !self.pilhas.iter().any(|p| &p.assunto == a)
         {
@@ -1068,6 +1112,51 @@ mod testes {
         // Um botão maior que o espaço fica sozinho na linha, sem quebrar para sempre.
         let (pos, linhas) = quebrar_botoes(&[300.0, 50.0], 200.0, 6.0);
         assert_eq!((linhas, pos[0].0, pos[1].0), (2, 0, 1));
+    }
+
+    #[test]
+    fn recorte_do_texto_em_tres_linhas() {
+        assert_eq!(recorte_do_texto(1, false), (1, false));
+        assert_eq!(recorte_do_texto(3, false), (3, false));
+        assert_eq!(recorte_do_texto(3, true), (3, false));
+        assert_eq!(recorte_do_texto(7, false), (3, true));
+        assert_eq!(recorte_do_texto(7, true), (7, true));
+    }
+
+    #[test]
+    fn expandir_o_texto_nao_pausa_nem_quebra_a_expiracao() {
+        let mut m = Notificacoes::default();
+        m.emitir(1, n("A", Tom::Info, "um texto longo"));
+        m.emitir(2, n("B", Tom::Info, "outro"));
+        m.avancar(0.0, |_| false);
+        assert!(!m.texto_expandido(1));
+        m.alternar_texto(1);
+        assert!(m.texto_expandido(1));
+        // O tempo segue correndo normalmente com o texto expandido.
+        let r = m.avancar(EXPIRACAO_PADRAO_S as f64 + 1.0, |_| false);
+        assert_eq!(r.len(), 2);
+        assert_eq!(m.total_de_folhas(), 0);
+        // Folha que sumiu não deixa estado para trás.
+        assert!(!m.texto_expandido(1));
+    }
+
+    #[test]
+    fn mouse_em_cima_continua_pausando_com_texto_expandido() {
+        let mut m = Notificacoes::default();
+        m.emitir(1, n("A", Tom::Info, "texto"));
+        m.avancar(0.0, |_| false);
+        m.alternar_texto(1);
+        assert!(m.avancar(100.0, |a| a == "A").is_empty());
+        assert!(m.texto_expandido(1));
+        m.alternar_texto(1);
+        assert!(!m.texto_expandido(1));
+    }
+
+    #[test]
+    fn alternar_texto_de_folha_inexistente_nao_guarda_nada() {
+        let mut m = Notificacoes::default();
+        m.alternar_texto(99);
+        assert!(!m.texto_expandido(99));
     }
 
     #[test]

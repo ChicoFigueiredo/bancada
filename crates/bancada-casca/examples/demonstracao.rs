@@ -10,7 +10,7 @@
 //! captura (PPM) depois de alguns quadros e fecha. `BANCADA_CENA` escolhe o que mostrar:
 //! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`,
 //! `acordeao` e `submenus` (estilos do menu lateral; o grupo Documentos tem três níveis e o
-//! Ajuda é recolhível) e `notificacoes`.
+//! Ajuda é recolhível) e `notificacoes`, `notificacoes-longa`.
 //! A Ação "Notificar" (aba Início) dispara Notificações de vários Tons e Assuntos; as Ações de
 //! Âncora e Expiração das Notificações ficam no mesmo grupo.
 
@@ -85,6 +85,24 @@ impl Demonstracao {
             "notificacoes" => {
                 app_exemplo::disparar_notificacoes(ctx, 1);
                 app_exemplo::disparar_notificacoes(ctx, 2);
+            }
+            "notificacoes-longa" => {
+                use bancada_casca::{Notificacao, Tom, notificar};
+                notificar(
+                    ctx,
+                    Notificacao::nova(
+                        "Importação de documentos",
+                        Tom::Aviso,
+                        "A pasta de doações tem 14 arquivos que o leitor não conseguiu abrir porque estão \
+                         protegidos por senha ou corrompidos. Confira cada um deles na lista de pendências, \
+                         informe a senha no cofre quando ela existir e tente a leitura de novo; os que \
+                         continuarem com erro podem ser movidos para a quarentena sem perda de dados.",
+                    ),
+                );
+                notificar(
+                    ctx,
+                    Notificacao::nova("Verificação", Tom::Info, "Concluída em 3 s."),
+                );
             }
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);
