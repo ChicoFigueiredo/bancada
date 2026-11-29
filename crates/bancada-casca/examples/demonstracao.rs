@@ -144,8 +144,9 @@ impl Demonstracao {
                 e.ribbon.aba_ativa = Some("estados".into());
                 pedir(ctx, Pedido::AbrirMenu("estado.salvar".into()));
             }
-            "escuro" => {
-                casca.definir_aparencia(Some("noite"), None, None);
+            _ if cena.starts_with("tema:") || cena == "escuro" => {
+                let id = cena.strip_prefix("tema:").unwrap_or("noite");
+                casca.definir_aparencia(Some(id), None, None);
                 pedir(
                     ctx,
                     Pedido::Abrir {

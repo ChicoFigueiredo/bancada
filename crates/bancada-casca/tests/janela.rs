@@ -48,15 +48,16 @@ fn apertar(c: &mut Casca<AppExemplo>, ctx: &egui::Context, key: Key, mods: Modif
 }
 
 #[test]
-fn os_sete_temas_do_sbf_carregam_do_temas_json_real() {
+fn os_vinte_temas_do_catalogo_carregam_do_temas_json_real() {
     let cat = CatalogoDeTemas::ler(TOKENS, TEMAS).expect("tokens.json e temas.json do SBF");
     let ids: Vec<&str> = cat.temas().iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "salvia", "ocre", "azul", "linho", "menta", "noite", "grafite"
-        ]
-    );
+    assert_eq!(ids.len(), 20);
+    // Os sete Temas originais do SBF continuam no catálogo, com o mesmo id.
+    for id in [
+        "salvia", "ocre", "azul", "linho", "menta", "noite", "grafite",
+    ] {
+        assert!(ids.contains(&id), "{id}");
+    }
     for t in cat.temas() {
         let ativo = TemaAtivo::novo(&cat, &t.id, Densidade::Confortavel, 1.0)
             .unwrap_or_else(|e| panic!("{}: {e}", t.id));
