@@ -160,7 +160,7 @@ pub(crate) fn interruptor(ui: &Ui, rect: Rect, estado: &EstadoChave, habilitada:
     }
 }
 
-fn texto_a11y(acao: &Acao) -> String {
+fn texto_a11y(acao: &Acao, t: &crate::i18n::TextosFixos) -> String {
     if acao.tipo == TipoAcao::Chave
         && !matches!(
             acao.estado_chave,
@@ -168,8 +168,8 @@ fn texto_a11y(acao: &Acao) -> String {
         )
     {
         match acao.estado_chave.motivo() {
-            Some(m) => format!("{} ({}: {m})", acao.rotulo, acao.estado_chave.texto()),
-            None => format!("{} ({})", acao.rotulo, acao.estado_chave.texto()),
+            Some(m) => format!("{} ({}: {m})", acao.rotulo, t.estado(&acao.estado_chave)),
+            None => format!("{} ({})", acao.rotulo, t.estado(&acao.estado_chave)),
         }
     } else {
         acao.rotulo.clone()
@@ -181,7 +181,7 @@ pub(crate) fn informar(resp: &Response, acao: &Acao, habilitada: bool) {
     match acao.tipo {
         TipoAcao::Chave => {
             let ligada = acao.estado_chave.esta_ativa();
-            let nome = texto_a11y(acao);
+            let nome = texto_a11y(acao, &crate::i18n::TextosFixos::do_contexto(&resp.ctx));
             resp.widget_info(|| {
                 egui::WidgetInfo::selected(egui::WidgetType::Checkbox, habilitada, ligada, &nome)
             });
@@ -435,7 +435,7 @@ pub(crate) fn desenhar(
     }
     // A seta: o próprio widget, com nome e dica.
     if let Some(rs) = resp_seta {
-        let nome = format!("Mais opções de {}", acao.rotulo);
+        let nome = crate::i18n::TextosFixos::do_contexto(ui.ctx()).mais_opcoes_de(&acao.rotulo);
         rs.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, hab, &nome));
         let rs = rs.on_hover_text(nome.clone());
         if hab && rs.clicked() {

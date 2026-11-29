@@ -142,6 +142,28 @@ selo_de_tom(ui, Tom::Sucesso, "Em dia");             // chip pequeno
 
 Cor nunca é o único sinal: o texto ou o ícone diz o Tom.
 
+**Contraste dos Temas.** Cada app tem o seu `temas.json`; a mesma verificação da casca vale para
+ele. No teste do app (por exemplo `tests/contraste.rs`):
+
+```rust
+use bancada_casca::tema::{CatalogoDeTemas, verificar_catalogo};
+
+#[test]
+fn todo_tema_cumpre_o_contraste_minimo() {
+    let catalogo = CatalogoDeTemas::ler(TOKENS, TEMAS).unwrap();
+    let falhas: Vec<String> = verificar_catalogo(&catalogo)
+        .iter()
+        .map(|(tema, f)| format!("{tema}: {f}"))
+        .collect();
+    assert!(falhas.is_empty(), "contraste insuficiente:\n{}", falhas.join("\n"));
+}
+```
+
+`verificar_contraste(&Paleta) -> Vec<FalhaDeContraste>` confere uma paleta só (`TemaAtivo::paleta`).
+Cada `FalhaDeContraste` traz `papel`, `fundo`, `razao` e `minimo`. Os mínimos: texto (`tinta`,
+`tinta_suave`) 4,5:1 nas superfícies 1 a 3; `sobre_destaque` 4,5:1 sobre `destaque`;
+`tinta_desabilitada`, `anel_de_foco` e `destaque` 3:1; `borda` 1,5:1.
+
 ## Preferências pela casca (opt-in)
 
 Quem não liga nada segue como sempre: a casca chama `ao_mudar_preferencias` e o app grava.
@@ -333,7 +355,8 @@ executar_com_captura(casca, opcoes, |casca, ctx, cena| match cena {
 
 O fechamento roda no primeiro quadro; a captura é pedida no quadro 12 (`OpcoesDeCaptura::quadro`)
 e a janela fecha em seguida. Variáveis de ambiente: `BANCADA_CAPTURA` (arquivo; `.ppm` grava PPM,
-qualquer outra extensão grava PNG), `BANCADA_CENA`, `BANCADA_LARGURA` e `BANCADA_ALTURA`. Só com
+qualquer outra extensão grava PNG), `BANCADA_CENA`, `BANCADA_LARGURA`, `BANCADA_ALTURA`, e `BANCADA_X`/`BANCADA_Y` (o ponteiro repousa ali e a
+captura espera 2 s, para abrir dicas; a cena também pode chamar `captura::fixar_ponteiro(ctx, pos)`). Só com
 `BANCADA_CENA` a cena aparece numa janela normal, sem gravar.
 
 `scripts/capturar.sh <binario> <cena> <saida.png> [largura] [altura]` sobe um Xvfb (em display livre,

@@ -1149,6 +1149,7 @@ impl<A: AppCasca> Casca<A> {
         let ctx = ui.ctx().clone();
         self.acompanhar_zoom(&ctx);
         self.preparar_contexto(&ctx);
+        crate::i18n::TextosFixos::de(&self.estado.textos).guardar(&ctx);
         self.abrir_rota_restaurada(&ctx);
         let quadro = self.montar_quadro();
         self.tratar_entrada(&ctx, &quadro);

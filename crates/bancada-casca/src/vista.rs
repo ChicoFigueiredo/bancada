@@ -1657,11 +1657,12 @@ fn desenhar_paleta<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Q
     }
     let tema = std::sync::Arc::clone(&casca.estado.tema);
     let (p, m) = (tema.paleta, tema.medidas);
-    let entradas = paleta::entradas(
+    let entradas = paleta::entradas_com_textos(
         &q.acoes,
         &casca.app.navegacao(),
         &casca.app.destinos(),
         &casca.estado.textos.t("casca-paleta-area"),
+        &crate::i18n::TextosFixos::do_contexto(ctx),
     );
     let dica = casca.estado.textos.t("casca-paleta-busca");
     let icones = casca.estado.icones.clone();

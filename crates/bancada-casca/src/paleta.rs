@@ -2,6 +2,7 @@
 //! navegação que o app fornece. Modelo puro, porte do `palette.rs` do Chess Studio.
 
 use crate::acoes::{IdAcao, ListaDeAcoes};
+use crate::i18n::TextosFixos;
 use crate::navegacao::{GrupoNavegacao, Rota};
 
 /// Um destino de navegação oferecido na Paleta ("Fornecedor · Energia Exemplo").
@@ -156,10 +157,10 @@ pub fn classificar<S: AsRef<str>>(busca: &str, rotulos: &[S]) -> Vec<usize> {
 }
 
 /// O texto à direita de uma Ação na Paleta: o atalho e, numa Chave, o estado ("Ligada · Ctrl+L").
-fn detalhe_da_acao(a: &crate::acoes::Acao) -> String {
+fn detalhe_da_acao(a: &crate::acoes::Acao, t: &TextosFixos) -> String {
     let atalho = a.atalho.map(|t| t.to_string());
     if a.tipo == crate::acoes::TipoAcao::Chave {
-        let estado = a.estado_chave.texto();
+        let estado = t.estado(&a.estado_chave);
         return match atalho {
             Some(t) => format!("{estado} · {t}"),
             None => estado.to_owned(),
@@ -177,6 +178,23 @@ pub fn entradas(
     destinos: &[Destino],
     tipo_area: &str,
 ) -> Vec<Entrada> {
+    entradas_com_textos(
+        acoes,
+        navegacao,
+        destinos,
+        tipo_area,
+        &TextosFixos::default(),
+    )
+}
+
+/// Como [`entradas`], com os textos dos estados das Chaves vindos do Fluent.
+pub(crate) fn entradas_com_textos(
+    acoes: &ListaDeAcoes,
+    navegacao: &[GrupoNavegacao],
+    destinos: &[Destino],
+    tipo_area: &str,
+    t: &TextosFixos,
+) -> Vec<Entrada> {
     let mut saida: Vec<Entrada> = acoes
         .iter()
         .filter(|a| !a.fora_da_paleta)
@@ -184,7 +202,7 @@ pub fn entradas(
             alvo: Alvo::Acao(a.id.clone()),
             rotulo: a.rotulo.clone(),
             icone: a.icone.clone(),
-            detalhe: detalhe_da_acao(a),
+            detalhe: detalhe_da_acao(a, t),
             motivo: a.motivo().map(str::to_owned),
         })
         .collect();

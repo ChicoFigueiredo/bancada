@@ -4,6 +4,7 @@
 
 pub mod tokens;
 pub mod tons;
+pub mod verificacao;
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, Style, TextStyle, vec2};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ pub use tokens::{
     Base, CatalogoDeTemas, DescricaoTema, ErroTokens, EstiloTexto, TemaResolvido, Tokens,
 };
 pub use tons::{CoresDoTom, faixa_de_tom, selo_de_tom};
+pub use verificacao::{FalhaDeContraste, verificar_catalogo, verificar_contraste};
 
 /// Densidade da interface.
 #[derive(

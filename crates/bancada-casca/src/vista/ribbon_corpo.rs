@@ -312,7 +312,14 @@ pub(super) fn corpo_classico<A: AppCasca>(
                 let (rect, resp) =
                     botao_base(ui, &sintetica, TamanhoBotao::Grande, &icones, p, m, true);
                 ui.add_space(ALTURA_ROTULO);
-                let resp = dica::dica_rica(resp, dica::ConteudoDica::do_grupo(&grupo.rotulo), *p);
+                let resp = dica::dica_rica(
+                    resp,
+                    dica::ConteudoDica::do_grupo(
+                        &grupo.rotulo,
+                        &crate::i18n::TextosFixos::do_contexto(ui.ctx()),
+                    ),
+                    *p,
+                );
                 if resp.clicked() {
                     clique = Some(minha.clone());
                 }

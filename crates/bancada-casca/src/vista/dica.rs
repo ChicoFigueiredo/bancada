@@ -7,6 +7,7 @@
 
 use crate::acoes::{Acao, EstadoChave, TipoAcao};
 use crate::app::Tom;
+use crate::i18n::TextosFixos;
 use crate::tema::{Paleta, faixa_de_tom};
 use egui::{
     CornerRadius, FontFamily, FontId, Frame, Margin, Response, RichText, TextStyle, Ui,
@@ -54,18 +55,18 @@ impl ConteudoDica {
     }
 
     /// O botão de um grupo recolhido: o nome do grupo e "Abre o grupo".
-    pub(crate) fn do_grupo(rotulo: &str) -> Self {
+    pub(crate) fn do_grupo(rotulo: &str, t: &TextosFixos) -> Self {
         Self {
             titulo: rotulo.to_owned(),
-            descricao: "Abre o grupo".to_owned(),
+            descricao: t.abre_o_grupo.clone(),
             ..Self::default()
         }
     }
 }
 
-/// O rodapé do KeyTip: "Alt, depois X".
-pub(crate) fn texto_do_keytip(letras: &str) -> String {
-    format!("Alt, depois {letras}")
+/// O rodapé do KeyTip ("Alt, depois X" em pt-BR; o texto vem do Fluent).
+pub(crate) fn texto_do_keytip(letras: &str, t: &TextosFixos) -> String {
+    t.rodape_do_keytip(letras)
 }
 
 /// A dica rica da Ação, no hover do botão. Já devolve a resposta.
@@ -143,8 +144,9 @@ pub(crate) fn desenhar(ui: &mut Ui, c: &ConteudoDica, p: &Paleta) {
         faixa_de_tom(ui, *tom, motivo);
     }
     if !c.keytip.is_empty() {
+        let textos = TextosFixos::do_contexto(ui.ctx());
         ui.label(
-            RichText::new(texto_do_keytip(&c.keytip))
+            RichText::new(texto_do_keytip(&c.keytip, &textos))
                 .small()
                 .color(p.tinta_suave),
         );
@@ -208,11 +210,14 @@ mod testes {
 
     #[test]
     fn dica_do_grupo_recolhido_e_o_keytip() {
-        let c = ConteudoDica::do_grupo("Exibição");
+        let c = ConteudoDica::do_grupo("Exibição", &TextosFixos::default());
         assert_eq!(
             (c.titulo.as_str(), c.descricao.as_str()),
             ("Exibição", "Abre o grupo")
         );
-        assert_eq!(texto_do_keytip("DS"), "Alt, depois DS");
+        assert_eq!(
+            texto_do_keytip("DS", &TextosFixos::default()),
+            "Alt, depois DS"
+        );
     }
 }

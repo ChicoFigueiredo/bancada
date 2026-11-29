@@ -110,7 +110,7 @@ impl Demonstracao {
             "dica" | "dica-escuro" => {
                 // Ação comum com atalho e KeyTip: "Novo item" (Ctrl+N), na aba Início.
                 e.ribbon.aba_ativa = Some("inicio".into());
-                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+                fixar_ponteiro(ctx, egui::pos2(243.0, 92.0));
                 if cena == "dica-escuro" {
                     casca.definir_aparencia(Some("noite"), None, None);
                 }
@@ -118,12 +118,12 @@ impl Demonstracao {
             "dica-desabilitada" => {
                 // "Enviar ao servidor" fica desabilitada, com o motivo na dica.
                 e.ribbon.aba_ativa = Some("triagem".into());
-                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+                fixar_ponteiro(ctx, egui::pos2(203.0, 92.0));
             }
             "dica-erro" => {
                 // A Chave "Origem" em Erro.
                 e.ribbon.aba_ativa = Some("estados".into());
-                fixar_ponteiro(ctx, egui::pos2(330.0, 130.0));
+                fixar_ponteiro(ctx, egui::pos2(233.0, 92.0));
             }
             "lancador" | "lancador-escuro" => {
                 e.ribbon.aba_ativa = Some("inicio".into());
