@@ -97,9 +97,97 @@ impl Textos {
     }
 }
 
+/// Os textos fixos que o desenho dos botões, a Paleta e o leitor de tela precisam e que a
+/// `Textos` não alcança (a `Ui` não a carrega). A `Casca` resolve-os uma vez por quadro e os
+/// guarda no `egui::Context`; sem casca (widget solto, testes) valem os padrões em pt-BR.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TextosFixos {
+    /// "Alt, depois {letras}".
+    keytip: String,
+    pub abre_o_grupo: String,
+    /// "Mais opções de {nome}".
+    mais_opcoes: String,
+    pub ligada: String,
+    pub desligada: String,
+    pub mudando: String,
+    pub atencao: String,
+    pub erro: String,
+}
+
+const MARCA_LETRAS: &str = "{letras}";
+const MARCA_NOME: &str = "{nome}";
+
+impl Default for TextosFixos {
+    fn default() -> Self {
+        Self::de(&Textos::pt_br())
+    }
+}
+
+impl TextosFixos {
+    pub(crate) fn de(t: &Textos) -> Self {
+        Self {
+            keytip: t.t_com("casca-dica-keytip", &[("letras", MARCA_LETRAS)]),
+            abre_o_grupo: t.t("casca-dica-abre-o-grupo"),
+            mais_opcoes: t.t_com("casca-mais-opcoes-de", &[("nome", MARCA_NOME)]),
+            ligada: t.t("casca-estado-ligada"),
+            desligada: t.t("casca-estado-desligada"),
+            mudando: t.t("casca-estado-mudando"),
+            atencao: t.t("casca-estado-atencao"),
+            erro: t.t("casca-estado-erro"),
+        }
+    }
+
+    fn id() -> egui::Id {
+        egui::Id::new("bancada.textos-fixos")
+    }
+
+    /// Guarda no `Context` (uma vez por quadro, em `Casca::desenhar`).
+    pub(crate) fn guardar(&self, ctx: &egui::Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::id(), self.clone()));
+    }
+
+    /// Os do `Context`, ou os padrões em pt-BR.
+    pub(crate) fn do_contexto(ctx: &egui::Context) -> Self {
+        ctx.data(|d| d.get_temp::<Self>(Self::id()))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn rodape_do_keytip(&self, letras: &str) -> String {
+        self.keytip.replace(MARCA_LETRAS, letras)
+    }
+
+    pub(crate) fn mais_opcoes_de(&self, nome: &str) -> String {
+        self.mais_opcoes.replace(MARCA_NOME, nome)
+    }
+
+    pub(crate) fn estado(&self, e: &crate::acoes::EstadoChave) -> &str {
+        use crate::acoes::EstadoChave as E;
+        match e {
+            E::Ligada => &self.ligada,
+            E::Desligada => &self.desligada,
+            E::Mudando => &self.mudando,
+            E::Atencao(_) => &self.atencao,
+            E::Erro(_) => &self.erro,
+        }
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn textos_fixos_vem_do_fluent() {
+        let mut t = Textos::pt_br();
+        let f = TextosFixos::de(&t);
+        assert_eq!(f.rodape_do_keytip("DS"), "Alt, depois DS");
+        assert_eq!(f.mais_opcoes_de("Colar"), "Mais opções de Colar");
+        assert_eq!(f.erro, "Erro");
+        assert_eq!(TextosFixos::default(), f);
+        // Um app em outro idioma troca o recurso inteiro; aqui só conferimos que o id existe.
+        assert!(t.tem("casca-dica-abre-o-grupo"));
+        t.acrescentar("app-x = x").unwrap();
+    }
 
     #[test]
     fn textos_da_casca_em_pt_br() {

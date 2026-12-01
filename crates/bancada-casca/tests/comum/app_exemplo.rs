@@ -136,6 +136,7 @@ impl AppCasca for AppExemplo {
             Acao::nova("item.concluir", "Concluir")
                 .icone("aceitar")
                 .keytip("C")
+                .dica("Marca o item como concluído e o tira da fila")
                 .habilitada_se(sel, motivo),
             Acao::nova("item.duvida", "Em dúvida")
                 .icone("ajuda")
@@ -211,6 +212,12 @@ impl AppCasca for AppExemplo {
                 .icone("alerta")
                 .keytip("Z")
                 .dica("Dispara Notificações de vários Tons e Assuntos"),
+            Acao::nova("itens.opcoes", "Opções de itens")
+                .keytip("OI")
+                .dica("Abre as opções completas do grupo Itens"),
+            Acao::nova("exibicao.opcoes", "Opções de exibição")
+                .keytip("OX")
+                .dica("Abre as opções completas de exibição"),
             Acao::nova("item.copiar", "Copiar id")
                 .icone("copiar")
                 .keytip("I")
@@ -232,6 +239,7 @@ impl AppCasca for AppExemplo {
                     Grupo::novo("itens", "Itens", &[])
                         .grande("item.novo")
                         .grande("item.rotular")
+                        .lancador("itens.opcoes")
                         .prioridade(2),
                 )
                 .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]).prioridade(1))
@@ -252,7 +260,8 @@ impl AppCasca for AppExemplo {
                         .media(ids::MAPA_DE_ATALHOS)
                         .pequena(ids::RIBBON_CLASSICO)
                         .pequena(ids::RIBBON_SIMPLES)
-                        .pequena(ids::RIBBON_RECOLHER),
+                        .pequena(ids::RIBBON_RECOLHER)
+                        .lancador("exibicao.opcoes"),
                 ),
             Aba::nova("estados", "Estados", "E")
                 .grupo(

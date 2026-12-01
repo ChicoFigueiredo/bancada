@@ -30,6 +30,9 @@ pub struct Grupo {
     pub icone: Option<String>,
     /// Quem reduz por último quando falta largura: maior número, mais tarde. O padrão é 0.
     pub prioridade: i32,
+    /// A Ação que abre as opções completas do grupo (o lançador, a setinha ↘ ao lado do
+    /// rótulo). Não conta entre as `acoes` do grupo: não entra na redução nem na largura.
+    pub lancador: Option<IdAcao>,
 }
 
 impl Grupo {
@@ -42,6 +45,7 @@ impl Grupo {
             controle: None,
             icone: None,
             prioridade: 0,
+            lancador: None,
         };
         grupo.completar_tamanhos();
         grupo
@@ -97,6 +101,13 @@ impl Grupo {
         self
     }
 
+    /// O lançador do grupo: a Ação (da lista única) que abre as opções completas dele. Aparece
+    /// como um botãozinho ↘ ao lado do rótulo do grupo; a Ação não precisa estar em `acoes`.
+    pub fn lancador(mut self, id_acao: impl Into<String>) -> Self {
+        self.lancador = Some(id_acao.into());
+        self
+    }
+
     /// Acrescenta um controle desenhado pelo app (ver [`Grupo::controle`]).
     pub fn com_controle(mut self, id: impl Into<String>) -> Self {
         self.controle = Some(id.into());
@@ -141,10 +152,15 @@ impl Aba {
         self
     }
 
+    /// Todas as Ações que a aba referencia: as dos grupos e, ao fim, os lançadores (que têm
+    /// KeyTip e precisam existir na lista).
     pub fn acoes(&self) -> impl Iterator<Item = &str> {
-        self.grupos
+        let dos_grupos = self
+            .grupos
             .iter()
-            .flat_map(|g| g.acoes.iter().map(String::as_str))
+            .flat_map(|g| g.acoes.iter().map(String::as_str));
+        let lancadores = self.grupos.iter().filter_map(|g| g.lancador.as_deref());
+        dos_grupos.chain(lancadores)
     }
 }
 
@@ -933,6 +949,35 @@ mod testes {
         g.acoes.push("b".into());
         assert_eq!(g.tamanho_da(1), Medio);
         assert_eq!(g.pequena("c").tamanhos, vec![Grande, Medio, Pequeno]);
+    }
+
+    #[test]
+    fn lancador_fica_fora_das_acoes_e_da_reducao() {
+        let g = Grupo::novo("g", "G", &["a", "b"]).lancador("g.opcoes");
+        assert_eq!(g.lancador.as_deref(), Some("g.opcoes"));
+        assert_eq!(g.acoes, vec!["a", "b"]);
+        assert_eq!(g.tamanhos.len(), 2);
+        // A aba o referencia (KeyTip e validação), mas depois das Ações dos grupos.
+        let aba = Aba::nova("x", "X", "X").grupo(g);
+        assert_eq!(aba.acoes().collect::<Vec<_>>(), vec!["a", "b", "g.opcoes"]);
+        // Sem lançador, nada muda.
+        assert_eq!(Grupo::novo("g", "G", &["a"]).lancador, None);
+    }
+
+    #[test]
+    fn validar_exige_que_o_lancador_exista() {
+        let lista = ListaDeAcoes::nova(vec![
+            crate::acoes::Acao::nova("a", "A"),
+            crate::acoes::Acao::nova("g.opcoes", "Opções").keytip("O"),
+        ])
+        .unwrap();
+        let ok = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("g.opcoes"));
+        assert!(validar_abas(&[ok], &lista).is_ok());
+        let ruim = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("nao"));
+        assert!(matches!(
+            validar_abas(&[ruim], &lista),
+            Err(ErroAbas::AcaoInexistente { .. })
+        ));
     }
 
     #[test]

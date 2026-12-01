@@ -166,6 +166,20 @@ pub trait AppCasca {
     /// Desenha a página da rota no centro ou num painel flutuante.
     fn desenhar_pagina(&mut self, ui: &mut egui::Ui, rota: &Rota, local: Local);
 
+    /// Desenha o topo de um grupo do menu lateral (ver [`GrupoNavegacao::com_topo`]), logo abaixo
+    /// do cabeçalho do grupo aberto. Grupo recolhido não chama. Nos Submenus, também é chamado
+    /// no alto do painel, acima de "‹ pai", enquanto o usuário está dentro de um item do grupo.
+    fn desenhar_topo_do_grupo(&mut self, ui: &mut egui::Ui, id: &str) {
+        let _ = (ui, id);
+    }
+
+    /// Desenha controles à direita da trilha, na mesma linha dela (layout da direita para a
+    /// esquerda: o primeiro widget fica na ponta). `rota` é a página do lugar e `local` diz se é
+    /// o centro ou um painel flutuante.
+    fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, local: Local) {
+        let _ = (ui, rota, local);
+    }
+
     /// Os painéis do dock.
     fn paineis(&self) -> Vec<PainelDock> {
         Vec::new()

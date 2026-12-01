@@ -4,6 +4,7 @@
 
 pub mod tokens;
 pub mod tons;
+pub mod verificacao;
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, Style, TextStyle, vec2};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ pub use tokens::{
     Base, CatalogoDeTemas, DescricaoTema, ErroTokens, EstiloTexto, TemaResolvido, Tokens,
 };
 pub use tons::{CoresDoTom, faixa_de_tom, selo_de_tom};
+pub use verificacao::{FalhaDeContraste, verificar_catalogo, verificar_contraste};
 
 /// Densidade da interface.
 #[derive(
@@ -407,7 +409,9 @@ pub fn montar_estilo(tema: &TemaAtivo) -> Style {
     // vazio sozinho some em fundos escuros).
     estilo.visuals.handle_shape = egui::style::HandleShape::Circle;
     estilo.visuals.slider_trailing_fill = true;
-    estilo.interaction.tooltip_delay = 0.5;
+    estilo.interaction.tooltip_delay = 0.6;
+    // Entre botões vizinhos (a Ribbon) a dica troca sem esperar de novo.
+    estilo.interaction.tooltip_grace_time = 0.5;
     estilo.animation_time = 0.12;
     estilo
 }

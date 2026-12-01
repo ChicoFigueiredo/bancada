@@ -19,6 +19,7 @@
 pub mod acoes;
 pub mod app;
 pub mod atalhos;
+pub mod captura;
 pub mod casca;
 pub mod i18n;
 pub mod icones;

@@ -142,6 +142,28 @@ selo_de_tom(ui, Tom::Sucesso, "Em dia");             // chip pequeno
 
 Cor nunca é o único sinal: o texto ou o ícone diz o Tom.
 
+**Contraste dos Temas.** Cada app tem o seu `temas.json`; a mesma verificação da casca vale para
+ele. No teste do app (por exemplo `tests/contraste.rs`):
+
+```rust
+use bancada_casca::tema::{CatalogoDeTemas, verificar_catalogo};
+
+#[test]
+fn todo_tema_cumpre_o_contraste_minimo() {
+    let catalogo = CatalogoDeTemas::ler(TOKENS, TEMAS).unwrap();
+    let falhas: Vec<String> = verificar_catalogo(&catalogo)
+        .iter()
+        .map(|(tema, f)| format!("{tema}: {f}"))
+        .collect();
+    assert!(falhas.is_empty(), "contraste insuficiente:\n{}", falhas.join("\n"));
+}
+```
+
+`verificar_contraste(&Paleta) -> Vec<FalhaDeContraste>` confere uma paleta só (`TemaAtivo::paleta`).
+Cada `FalhaDeContraste` traz `papel`, `fundo`, `razao` e `minimo`. Os mínimos: texto (`tinta`,
+`tinta_suave`) 4,5:1 nas superfícies 1 a 3; `sobre_destaque` 4,5:1 sobre `destaque`;
+`tinta_desabilitada`, `anel_de_foco` e `destaque` 3:1; `borda` 1,5:1.
+
 ## Preferências pela casca (opt-in)
 
 Quem não liga nada segue como sempre: a casca chama `ao_mudar_preferencias` e o app grava.
@@ -195,6 +217,42 @@ GrupoNavegacao::novo("Documentos", vec![
     ]),
 ])
 GrupoNavegacao::novo("Ajuda", itens).recolhido_por_padrao()
+```
+
+### Topo do grupo
+
+`GrupoNavegacao::com_topo(id)` reserva um trecho logo abaixo do cabeçalho do grupo, desenhado
+pelo app em `AppCasca::desenhar_topo_do_grupo(ui, id)`. O uso típico é um combobox que escolhe o
+Curso, com a árvore do Curso logo abaixo. Grupo recolhido não chama o método. Nos três estilos o
+topo aparece com o grupo aberto; nos Submenus, enquanto o usuário está dentro de um item com
+filhos do grupo, o topo continua no alto do painel, acima da linha "‹ pai". Sem `com_topo` (ou
+sem implementar o método, cujo padrão é vazio) nada muda.
+
+```rust
+GrupoNavegacao::novo("Curso", itens).id("curso").com_topo("seletor-de-curso")
+
+fn desenhar_topo_do_grupo(&mut self, ui: &mut egui::Ui, id: &str) {
+    if id == "seletor-de-curso" {
+        egui::ComboBox::from_id_salt("curso")
+            .selected_text(&self.curso_atual)
+            .show_ui(ui, |ui| { /* escolhe o Curso */ });
+    }
+}
+```
+
+### Controles à direita da trilha
+
+`AppCasca::desenhar_controles_da_trilha(ui, &rota, local)` (padrão vazio) desenha widgets à
+direita da trilha, na mesma linha, com layout da direita para a esquerda (o primeiro widget fica
+na ponta). `rota` é a página do lugar e `local` diz se é o centro ou um painel flutuante (no
+flutuante, ficam junto dos botões dele). Uso típico: uma caixa "Professor fala" da página aberta.
+
+```rust
+fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, _local: Local) {
+    if self.tem_professor(rota) {
+        ui.checkbox(&mut self.professor_fala, "Professor fala");
+    }
+}
 ```
 
 Regras:
@@ -273,6 +331,48 @@ fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, r: Resposta) {
 - **Testes**: o modelo (`notificacoes::Notificacoes`) é puro, com relógio injetado
   (`avancar(agora, ...)`); nos testes de janela o tempo anda por `RawInput.time` e
   `Casca::usar_kwin` troca o KWin por um falso, para nada tocar o sistema.
+
+## Capturas de referência
+
+`bancada_casca::captura` grava capturas PNG de qualquer app da casca, para comparar o desenho
+antes e depois de uma mudança (contraste, ícones, tamanhos). O app liga o mecanismo em três
+linhas no `main` e descreve as suas cenas num fechamento:
+
+```rust
+use bancada_casca::captura::{OpcoesDeCaptura, executar_com_captura};
+
+let casca = Casca::nova(MeuApp::novo(), MeuApp::config())?;
+let Some(opcoes) = OpcoesDeCaptura::do_ambiente() else {
+    casca.executar()?; // execução normal
+    return Ok(());
+};
+executar_com_captura(casca, opcoes, |casca, ctx, cena| match cena {
+    "escuro" => casca.definir_aparencia(Some("noite"), None, None),
+    "paleta" => casca.estado.paleta.abrir(),
+    _ => {}
+})?;
+```
+
+O fechamento roda no primeiro quadro; a captura é pedida no quadro 12 (`OpcoesDeCaptura::quadro`)
+e a janela fecha em seguida. Variáveis de ambiente: `BANCADA_CAPTURA` (arquivo; `.ppm` grava PPM,
+qualquer outra extensão grava PNG), `BANCADA_CENA`, `BANCADA_LARGURA`, `BANCADA_ALTURA`, e `BANCADA_X`/`BANCADA_Y` (o ponteiro repousa ali e a
+captura espera 2 s, para abrir dicas; a cena também pode chamar `captura::fixar_ponteiro(ctx, pos)`). Só com
+`BANCADA_CENA` a cena aparece numa janela normal, sem gravar.
+
+`scripts/capturar.sh <binario> <cena> <saida.png> [largura] [altura]` sobe um Xvfb (em display livre,
+tela virtual de `BANCADA_XVFB_TELA`), roda o binário e derruba o Xvfb. Fluxo antes e depois:
+
+```sh
+cargo build -p bancada-casca --example demonstracao
+B=target/debug/examples/demonstracao
+for c in "" escuro estados notificacoes; do
+  crates/bancada-casca/scripts/capturar.sh $B "$c" /tmp/antes-${c:-inicio}.png
+done
+# ... mude o código, recompile, e repita com /tmp/depois-...
+```
+
+Abra os dois PNG lado a lado. Cenas novas entram no `match` do app; o exemplo está em
+`examples/demonstracao.rs`.
 
 ## Renderizador e plataformas
 

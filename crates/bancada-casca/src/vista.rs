@@ -20,8 +20,10 @@ use egui::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod dica;
 mod estados;
 pub mod glifos;
+mod lancador;
 mod marcador;
 mod menu_lateral;
 mod ribbon_corpo;
@@ -548,12 +550,8 @@ pub fn botao_acao(
             .data_mut(|d| d.insert_temp(Id::new(("casca.menu", acao.id.as_str())), rect));
     }
     estados::informar(&resposta, acao, habilitada);
-    // Sem rótulo à vista, a dica leva o nome da Ação junto da explicação.
-    let resposta = if tamanho == TamanhoBotao::Icone && !acao.dica.is_empty() {
-        resposta.on_hover_text(format!("{}: {}", acao.rotulo, acao.texto_da_dica()))
-    } else {
-        estados::dica(resposta, acao)
-    };
+    // A dica rica leva sempre o nome da Ação (o botão Pequeno não tem rótulo à vista).
+    let resposta = dica::dica_da_acao(resposta, acao, paleta);
     if habilitada && resposta.clicked() {
         pedidos::executar(ui.ctx(), acao.id.clone());
     }
@@ -949,6 +947,16 @@ fn corpo_do_ribbon<A: AppCasca>(
                         let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                         anotar(acao, &r, &mut pontos);
                     }
+                    // Sem rótulo de grupo para ancorá-lo, o lançador vira um ícone ao fim.
+                    if let Some(acao) = grupo.lancador.as_ref().and_then(|id| q.acoes.get(id)) {
+                        let (area, _) = ui.allocate_exact_size(
+                            vec2(lancador::LADO + 4.0, lancador::LADO),
+                            Sense::hover(),
+                        );
+                        let id = ui.id().with(("casca.lancador", &grupo.id));
+                        let r = lancador::desenhar(ui, area, id, acao, p);
+                        anotar(acao, &r, &mut pontos);
+                    }
                 });
                 medidas_novas.insert(format!("{}/{}", aba.id, grupo.id), r.response.rect.width());
             }
@@ -962,6 +970,19 @@ fn corpo_do_ribbon<A: AppCasca>(
                         for acao in grupo.acoes.iter().filter_map(|id| q.acoes.get(id)) {
                             let r = botao_acao(ui, acao, TamanhoBotao::Medio, &icones, p, m);
                             if r.clicked() {
+                                ui.close();
+                            }
+                        }
+                        // O lançador do grupo que não coube: um item no fim da lista dele.
+                        if let Some(acao) = grupo.lancador.as_ref().and_then(|id| q.acoes.get(id)) {
+                            let texto = casca
+                                .estado
+                                .textos
+                                .t_com("casca-ribbon-mais-opcoes", &[("grupo", &grupo.rotulo)]);
+                            let r =
+                                ui.add_enabled(acao.esta_habilitada(), egui::Button::new(texto));
+                            if r.clicked() {
+                                pedidos::executar(ui.ctx(), acao.id.clone());
                                 ui.close();
                             }
                         }
@@ -1128,7 +1149,6 @@ fn selo_pilula(ui: &mut Ui, texto: &str, p: &Paleta) {
         .galley(rect.min + vec2(5.0, 2.0), g, p.tinta_suave);
 }
 
-/// Voltar, Avançar e a trilha de um lugar.
 /// Voltar e Avançar da trilha: o glifo do app quando a família tem o nome, senão a seta vetorial.
 fn botao_de_navegacao(
     ui: &mut Ui,
@@ -1196,11 +1216,15 @@ fn botao_voltar_dos_bastidores(
     resp
 }
 
+/// Voltar, Avançar e a trilha de um lugar. Com `controles`, reserva o resto da linha à direita
+/// para `AppCasca::desenhar_controles_da_trilha`; o painel flutuante passa `false` e chama o
+/// método ele mesmo, junto dos botões dele.
 fn barra_da_trilha<A: AppCasca>(
     ui: &mut Ui,
-    app: &A,
+    app: &mut A,
     historico: &navegacao::Historico,
     local: Local,
+    controles: bool,
     icones: &FamiliaDeIcones,
     p: &Paleta,
 ) {
@@ -1254,6 +1278,11 @@ fn barra_da_trilha<A: AppCasca>(
                 }
             }
         }
+        if controles {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                app.desenhar_controles_da_trilha(ui, historico.atual(), local);
+            });
+        }
     });
 }
 
@@ -1272,9 +1301,10 @@ fn centro<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
             pedidos::definir_local(ui.ctx(), Local::Centro);
             barra_da_trilha(
                 ui,
-                &casca.app,
+                &mut casca.app,
                 &casca.estado.historico,
                 Local::Centro,
+                true,
                 &icones,
                 &p,
             );
@@ -1543,7 +1573,7 @@ fn flutuantes<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context) {
         let app = &mut casca.app;
         let conteudo = |ui: &mut Ui, app: &mut A, acao: &mut Option<bool>| {
             ui.horizontal(|ui| {
-                barra_da_trilha(ui, &*app, &painel.historico, local, &icones, &p);
+                barra_da_trilha(ui, app, &painel.historico, local, false, &icones, &p);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let rotulo = if painel.destacado {
                         &t_recolocar
@@ -1562,6 +1592,7 @@ fn flutuantes<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context) {
                             },
                         );
                     }
+                    app.desenhar_controles_da_trilha(ui, &rota, local);
                 });
             });
             ui.separator();
@@ -1626,11 +1657,12 @@ fn desenhar_paleta<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Q
     }
     let tema = std::sync::Arc::clone(&casca.estado.tema);
     let (p, m) = (tema.paleta, tema.medidas);
-    let entradas = paleta::entradas(
+    let entradas = paleta::entradas_com_textos(
         &q.acoes,
         &casca.app.navegacao(),
         &casca.app.destinos(),
         &casca.estado.textos.t("casca-paleta-area"),
+        &crate::i18n::TextosFixos::do_contexto(ctx),
     );
     let dica = casca.estado.textos.t("casca-paleta-busca");
     let icones = casca.estado.icones.clone();
