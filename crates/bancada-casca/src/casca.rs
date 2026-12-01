@@ -6,13 +6,16 @@ use crate::app::AppCasca;
 use crate::atalhos::Atalho;
 use crate::i18n::Textos;
 use crate::icones::FamiliaDeIcones;
-use crate::navegacao::{Flutuantes, Historico, Local, Rota};
+use crate::navegacao::{EstadoMenu, EstiloMenu, Flutuantes, Historico, Local, Rota};
+use crate::notificacoes::{Ancora, EXPIRACAO_PADRAO_S, EXPIRACOES_S, Notificacoes};
 use crate::paleta::EstadoPaleta;
 use crate::pedidos::{self, Pedido};
+use crate::persistencia::{self, JanelaSalva, Persistencia};
 use crate::ribbon::{self, EstadoRibbon, KeyTips, ModoRibbon, ResultadoKeyTip};
 use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, TemaAtivo};
 use egui::{Key, PointerButton};
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Ids das Ações da casca.
@@ -27,8 +30,25 @@ pub mod ids {
     pub const DENSIDADE_COMPACTA: &str = "casca.densidade.compacta";
     pub const TELA_CHEIA: &str = "casca.tela-cheia";
     pub const MODO_FOCO: &str = "casca.modo-foco";
+    /// Estilo do menu lateral (alternâncias, uma marcada por vez).
+    pub const MENU_PLANO: &str = "casca.menu.plano";
+    pub const MENU_ACORDEAO: &str = "casca.menu.acordeao";
+    pub const MENU_SUBMENUS: &str = "casca.menu.submenus";
+    /// Âncora Janela das Notificações (alternância com a Monitor).
+    pub const NOTIFICACOES_JANELA: &str = "casca.notificacoes.janela";
+    /// Âncora Monitor das Notificações.
+    pub const NOTIFICACOES_MONITOR: &str = "casca.notificacoes.monitor";
+    /// Menu do tempo de Expiração das Notificações.
+    pub const NOTIFICACOES_EXPIRACAO: &str = "casca.notificacoes.expiracao";
+    /// Prefixo das opções do menu de Expiração: `casca.notificacoes.expiracao.<segundos>`.
+    pub const PREFIXO_EXPIRACAO: &str = "casca.notificacoes.expiracao.";
     /// Prefixo das alternâncias de painel do dock: `casca.painel.<id do painel>`.
     pub const PREFIXO_PAINEL: &str = "casca.painel.";
+
+    /// Id da opção do menu de Expiração com esta duração.
+    pub fn expiracao(segundos: u32) -> String {
+        format!("{PREFIXO_EXPIRACAO}{segundos}")
+    }
 
     /// Id da Ação que mostra ou esconde um painel do dock.
     pub fn painel(id: &str) -> String {
@@ -58,6 +78,24 @@ pub struct ConfigCasca {
     /// app também pode chamar `ctx.add_font` quando quiser; só não deve chamar `set_fonts`
     /// depois do primeiro quadro, senão some a família de ícones da casca.
     pub definicoes_de_fontes: Option<egui::FontDefinitions>,
+    /// Ícone da janela (RGBA). `None` = o padrão do eframe.
+    pub icone_janela: Option<egui::IconData>,
+    /// Id do app para o gerenciador de janelas (`app_id` no Wayland, `WM_CLASS` no X11); deve
+    /// casar com o `.desktop` para o ícone aparecer na barra de tarefas.
+    pub id_app: Option<String>,
+    /// Arquivo JSON onde a própria casca lê e grava as [`Preferencias`] (opt-in). `None` = a
+    /// casca não grava nada; o app grava em `ao_mudar_preferencias`, como sempre.
+    pub arquivo_de_preferencias: Option<PathBuf>,
+    /// Reabre, na próxima sessão, a última rota do centro (precisa do arquivo ou de
+    /// `aplicar_preferencias`). O app pode vetar rotas por `AppCasca::pode_restaurar_rota`.
+    pub restaurar_rota: bool,
+    /// Lembra tamanho, posição e maximizada da janela e os restaura ao abrir.
+    pub lembrar_janela: bool,
+    /// Percebe o zoom mudado por Ctrl+/Ctrl− (e `ctx.set_zoom_factor`) e o reflete na Escala.
+    /// Ligado por padrão; desligue se o app controla o zoom sozinho.
+    pub acompanhar_zoom: bool,
+    /// O estilo do menu lateral enquanto o usuário não escolher outro (padrão: `Plano`).
+    pub estilo_menu: EstiloMenu,
 }
 
 impl ConfigCasca {
@@ -73,7 +111,53 @@ impl ConfigCasca {
             textos: Textos::pt_br(),
             fonte_interface: None,
             definicoes_de_fontes: None,
+            icone_janela: None,
+            id_app: None,
+            arquivo_de_preferencias: None,
+            restaurar_rota: false,
+            lembrar_janela: false,
+            acompanhar_zoom: true,
+            estilo_menu: EstiloMenu::Plano,
         }
+    }
+
+    /// A casca lê e grava as Preferências neste arquivo JSON (gravação com debounce quando algo
+    /// muda e na saída).
+    pub fn arquivo_de_preferencias(mut self, caminho: impl Into<PathBuf>) -> Self {
+        self.arquivo_de_preferencias = Some(caminho.into());
+        self
+    }
+
+    /// Como [`Self::arquivo_de_preferencias`], em `~/.config/<id_app>/casca.json` (respeita
+    /// `XDG_CONFIG_HOME`). Sem efeito se o `id_app` ainda não foi definido ou o sistema não
+    /// tem pasta de configuração.
+    pub fn preferencias_no_caminho_padrao(mut self) -> Self {
+        if let Some(caminho) = self
+            .id_app
+            .as_deref()
+            .and_then(persistencia::caminho_padrao)
+        {
+            self.arquivo_de_preferencias = Some(caminho);
+        }
+        self
+    }
+
+    /// Liga ou desliga a restauração da última rota.
+    pub fn restaurar_rota(mut self, ligado: bool) -> Self {
+        self.restaurar_rota = ligado;
+        self
+    }
+
+    /// Liga ou desliga o lembrete de tamanho, posição e maximizada da janela.
+    pub fn lembrar_janela(mut self, ligado: bool) -> Self {
+        self.lembrar_janela = ligado;
+        self
+    }
+
+    /// Liga ou desliga o acompanhamento do zoom (Ctrl+/Ctrl−).
+    pub fn acompanhar_zoom(mut self, ligado: bool) -> Self {
+        self.acompanhar_zoom = ligado;
+        self
     }
 }
 
@@ -89,10 +173,56 @@ pub struct Preferencias {
     pub tela_cheia: bool,
     #[serde(default)]
     pub modo_foco: bool,
+    /// Onde as Notificações aparecem.
+    #[serde(default)]
+    pub ancora_notificacoes: Ancora,
+    /// Segundos até uma Notificação de Info ou Sucesso expirar.
+    #[serde(default = "expiracao_padrao")]
+    pub expiracao_notificacoes_s: f32,
     /// O arranjo do dock (abas arrastadas, divisões, aba ativa de cada pilha). Só vale se o
     /// conjunto de painéis bater com o do app; arquivo antigo ou ilegível vale `None`.
     #[serde(default, deserialize_with = "dock_tolerante")]
     pub dock: Option<egui_tiles::Tree<String>>,
+    /// A rota aberta no centro, em texto. Só preenchida com `restaurar_rota` ligado.
+    #[serde(default)]
+    pub ultima_rota: Option<String>,
+    /// Tamanho, posição e maximizada da janela. Só preenchida com `lembrar_janela` ligado.
+    /// O zoom é a própria `escala`.
+    #[serde(default)]
+    pub janela: Option<JanelaSalva>,
+    /// O estilo do menu lateral que o usuário escolheu. `None` = nunca escolheu: vale o do app.
+    #[serde(default)]
+    pub estilo_menu: Option<EstiloMenu>,
+    /// Grupos e itens do menu lateral que o usuário abriu (`true`) ou recolheu (`false`).
+    #[serde(default)]
+    pub menu_aberto: BTreeMap<String, bool>,
+}
+
+impl Default for Preferencias {
+    /// Tema vazio (cai no primeiro do catálogo), Densidade e modo do Ribbon padrão, Escala 1.
+    /// Serve para `Preferencias { campo, ..Default::default() }` em testes e migrações.
+    fn default() -> Self {
+        Self {
+            tema: String::new(),
+            densidade: Densidade::default(),
+            escala: 1.0,
+            modo_ribbon: ModoRibbon::default(),
+            paineis_visiveis: BTreeMap::new(),
+            tela_cheia: false,
+            modo_foco: false,
+            ancora_notificacoes: Ancora::default(),
+            expiracao_notificacoes_s: expiracao_padrao(),
+            dock: None,
+            ultima_rota: None,
+            janela: None,
+            estilo_menu: None,
+            menu_aberto: BTreeMap::new(),
+        }
+    }
+}
+
+fn expiracao_padrao() -> f32 {
+    EXPIRACAO_PADRAO_S
 }
 
 /// Uma árvore que não deserializa não pode derrubar as outras preferências.
@@ -166,6 +296,8 @@ pub struct Estado {
     pub(crate) fonte_interface: Option<Vec<u8>>,
     pub(crate) definicoes_de_fontes: Option<egui::FontDefinitions>,
     pub(crate) fontes_instaladas: bool,
+    pub(crate) icone_janela: Option<egui::IconData>,
+    pub(crate) id_app: Option<String>,
     pub ribbon: EstadoRibbon,
     pub keytips: KeyTips,
     pub paleta: EstadoPaleta,
@@ -186,6 +318,15 @@ pub struct Estado {
     /// Tela cheia (F11).
     pub tela_cheia: bool,
     pub(crate) tela_cheia_aplicada: bool,
+    /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
+    pub(crate) estilo_menu_do_app: EstiloMenu,
+    pub(crate) estilo_menu_escolhido: Option<EstiloMenu>,
+    /// Aberto/fechado e nível do menu lateral.
+    pub menu: EstadoMenu,
+    /// As linhas do menu lateral desenhadas no último quadro.
+    pub(crate) linhas_do_menu: Vec<crate::vista::LinhaDoMenu>,
+    /// Pilhas, Leque e configuração das Notificações.
+    pub notificacoes: Notificacoes,
     /// Larguras medidas dos grupos do Ribbon (modo simples), do quadro anterior.
     pub(crate) larguras_grupos: HashMap<String, f32>,
     /// Onde cada KeyTip é desenhado neste quadro.
@@ -195,6 +336,7 @@ pub struct Estado {
     pub(crate) ultimo_titulo: String,
     pub(crate) abas_do_quadro: Vec<String>,
     pub(crate) ultimas_preferencias: Option<Preferencias>,
+    pub(crate) persistencia: Persistencia,
 }
 
 impl Estado {
@@ -204,6 +346,17 @@ impl Estado {
             return Vec::new();
         }
         self.pontos_keytip.iter().map(|(l, _)| l.as_str()).collect()
+    }
+
+    /// O estilo do menu lateral em vigor.
+    pub fn estilo_menu(&self) -> EstiloMenu {
+        self.estilo_menu_escolhido
+            .unwrap_or(self.estilo_menu_do_app)
+    }
+
+    /// As linhas do menu lateral desenhadas no último quadro (rótulo, chave e retângulo).
+    pub fn linhas_do_menu(&self) -> &[crate::vista::LinhaDoMenu] {
+        &self.linhas_do_menu
     }
 
     /// Os ids das abas do app visíveis no último quadro (normais e contextuais).
@@ -242,12 +395,17 @@ impl<A: AppCasca> Casca<A> {
             config.escala,
         )?);
         let historico = Historico::novo(app.rota_inicial());
+        let mut persistencia = Persistencia::nova();
+        persistencia.arquivo = config.arquivo_de_preferencias.clone();
+        persistencia.restaurar_rota = config.restaurar_rota;
+        persistencia.lembrar_janela = config.lembrar_janela;
+        persistencia.acompanhar_zoom = config.acompanhar_zoom;
         let paineis_visiveis = app
             .paineis()
             .into_iter()
             .map(|p| (p.id, p.visivel_por_padrao))
             .collect();
-        Ok(Self {
+        let mut casca = Self {
             app,
             estado: Estado {
                 titulo: config.titulo,
@@ -259,6 +417,8 @@ impl<A: AppCasca> Casca<A> {
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
+                icone_janela: config.icone_janela,
+                id_app: config.id_app,
                 ribbon: EstadoRibbon::default(),
                 keytips: KeyTips::default(),
                 paleta: EstadoPaleta::default(),
@@ -275,14 +435,31 @@ impl<A: AppCasca> Casca<A> {
                 modo_foco: false,
                 tela_cheia: false,
                 tela_cheia_aplicada: false,
+                estilo_menu_do_app: config.estilo_menu,
+                estilo_menu_escolhido: None,
+                menu: EstadoMenu::default(),
+                linhas_do_menu: Vec::new(),
+                notificacoes: Notificacoes::default(),
                 larguras_grupos: HashMap::new(),
                 pontos_keytip: Vec::new(),
                 erros: Vec::new(),
                 ultimo_titulo: String::new(),
                 abas_do_quadro: Vec::new(),
                 ultimas_preferencias: None,
+                persistencia,
             },
-        })
+        };
+        if let Some(lidas) = casca
+            .estado
+            .persistencia
+            .arquivo
+            .as_deref()
+            .and_then(persistencia::ler_arquivo)
+        {
+            casca.aplicar_preferencias(&lidas);
+            casca.estado.persistencia.gravado = Some(casca.preferencias());
+        }
+        Ok(casca)
     }
 
     /// Abre a janela com eframe e roda até fechar.
@@ -291,11 +468,21 @@ impl<A: AppCasca> Casca<A> {
         A: 'static,
     {
         let titulo = self.estado.titulo.clone();
+        let mut viewport = egui::ViewportBuilder::default()
+            .with_title(titulo.clone())
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([720.0, 480.0]);
+        if let Some(janela) = self.estado.persistencia.janela.assentado() {
+            viewport = janela.aplicar(viewport);
+        }
+        if let Some(icone) = self.estado.icone_janela.clone() {
+            viewport = viewport.with_icon(icone);
+        }
+        if let Some(id) = self.estado.id_app.clone() {
+            viewport = viewport.with_app_id(id);
+        }
         let opcoes = eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_title(titulo.clone())
-                .with_inner_size([1280.0, 800.0])
-                .with_min_inner_size([720.0, 480.0]),
+            viewport,
             ..Default::default()
         };
         eframe::run_native(&titulo, opcoes, Box::new(move |_cc| Ok(Box::new(self))))
@@ -386,7 +573,40 @@ impl<A: AppCasca> Casca<A> {
                 .icone("densidade")
                 .dica(t.t("casca-densidade-compacta-dica"))
                 .alternancia(e.tema.densidade == Densidade::Compacta),
+            Acao::nova(ids::MENU_PLANO, t.t("casca-menu-plano"))
+                .icone("menu-plano")
+                .dica(t.t("casca-menu-plano-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Plano),
+            Acao::nova(ids::MENU_ACORDEAO, t.t("casca-menu-acordeao"))
+                .icone("menu-acordeao")
+                .dica(t.t("casca-menu-acordeao-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Acordeao),
+            Acao::nova(ids::MENU_SUBMENUS, t.t("casca-menu-submenus"))
+                .icone("menu-submenus")
+                .dica(t.t("casca-menu-submenus-dica"))
+                .alternancia(e.estilo_menu() == EstiloMenu::Submenus),
+            Acao::nova(ids::NOTIFICACOES_JANELA, t.t("casca-notificacoes-janela"))
+                .dica(t.t("casca-notificacoes-janela-dica"))
+                .alternancia(e.notificacoes.ancora() == Ancora::Janela),
+            Acao::nova(ids::NOTIFICACOES_MONITOR, t.t("casca-notificacoes-monitor"))
+                .dica(t.t("casca-notificacoes-monitor-dica"))
+                .alternancia(e.notificacoes.ancora() == Ancora::Monitor),
         ];
+        let opcoes: Vec<String> = EXPIRACOES_S.iter().map(|s| ids::expiracao(*s)).collect();
+        let refs: Vec<&str> = opcoes.iter().map(String::as_str).collect();
+        acoes.push(
+            Acao::nova(
+                ids::NOTIFICACOES_EXPIRACAO,
+                t.t("casca-notificacoes-expiracao"),
+            )
+            .dica(t.t("casca-notificacoes-expiracao-dica"))
+            .menu(&refs),
+        );
+        for s in EXPIRACOES_S {
+            let rotulo = t.t_com("casca-notificacoes-segundos", &[("n", &s.to_string())]);
+            let atual = (e.notificacoes.expiracao_s() - s as f32).abs() < 0.01;
+            acoes.push(Acao::nova(ids::expiracao(s), rotulo).alternancia(atual));
+        }
         for p in self.app.paineis() {
             let visivel = self.painel_visivel(&p.id);
             acoes.push(
@@ -435,6 +655,7 @@ impl<A: AppCasca> Casca<A> {
                 }
             }
         };
+        erros.extend(crate::navegacao::validar(&self.app.navegacao()));
         let abas = self.app.abas();
         if let Err(erro) = ribbon::validar_abas(&abas, &acoes) {
             erros.push(erro.to_string());
@@ -495,6 +716,9 @@ impl<A: AppCasca> Casca<A> {
             ids::MODO_FOCO => e.modo_foco = !e.modo_foco,
             ids::RIBBON_CLASSICO => e.ribbon.definir_modo(ModoRibbon::Classico),
             ids::RIBBON_SIMPLES => e.ribbon.definir_modo(ModoRibbon::Simples),
+            ids::MENU_PLANO => self.definir_estilo_menu(EstiloMenu::Plano),
+            ids::MENU_ACORDEAO => self.definir_estilo_menu(EstiloMenu::Acordeao),
+            ids::MENU_SUBMENUS => self.definir_estilo_menu(EstiloMenu::Submenus),
             ids::DENSIDADE_COMPACTA => {
                 let nova = match e.tema.densidade {
                     Densidade::Compacta => Densidade::Confortavel,
@@ -502,8 +726,14 @@ impl<A: AppCasca> Casca<A> {
                 };
                 pedidos::pedir(ctx, Pedido::Densidade(nova));
             }
+            ids::NOTIFICACOES_JANELA => e.notificacoes.definir_ancora(Ancora::Janela),
+            ids::NOTIFICACOES_MONITOR => e.notificacoes.definir_ancora(Ancora::Monitor),
             outro => {
-                if let Some(painel) = outro.strip_prefix(ids::PREFIXO_PAINEL) {
+                if let Some(segundos) = outro.strip_prefix(ids::PREFIXO_EXPIRACAO) {
+                    if let Ok(s) = segundos.parse::<f32>() {
+                        e.notificacoes.definir_expiracao(s);
+                    }
+                } else if let Some(painel) = outro.strip_prefix(ids::PREFIXO_PAINEL) {
                     let v = e.paineis_visiveis.entry(painel.to_owned()).or_insert(false);
                     *v = !*v;
                 }
@@ -529,8 +759,29 @@ impl<A: AppCasca> Casca<A> {
                 .collect(),
             tela_cheia: self.estado.tela_cheia,
             modo_foco: self.estado.modo_foco,
+            ancora_notificacoes: self.estado.notificacoes.ancora(),
+            expiracao_notificacoes_s: self.estado.notificacoes.expiracao_s(),
             dock: self.estado.dock.clone(),
+            ultima_rota: self
+                .estado
+                .persistencia
+                .restaurar_rota
+                .then(|| self.estado.historico.atual().como_texto().to_owned()),
+            janela: self
+                .estado
+                .persistencia
+                .lembrar_janela
+                .then(|| self.estado.persistencia.janela.assentado().copied())
+                .flatten(),
+            estilo_menu: self.estado.estilo_menu_escolhido,
+            menu_aberto: self.estado.menu.abertos().clone(),
         }
+    }
+
+    /// Troca o estilo do menu lateral (a escolha do usuário vale por cima do padrão do app).
+    pub fn definir_estilo_menu(&mut self, estilo: EstiloMenu) {
+        self.estado.estilo_menu_escolhido = Some(estilo);
+        self.estado.menu.esquecer_sincronia();
     }
 
     /// Aplica preferências gravadas. Tema desconhecido cai no primeiro do catálogo; painel que
@@ -540,6 +791,14 @@ impl<A: AppCasca> Casca<A> {
         self.estado.ribbon.definir_modo(p.modo_ribbon);
         self.estado.tela_cheia = p.tela_cheia;
         self.estado.modo_foco = p.modo_foco;
+        self.estado.estilo_menu_escolhido = p.estilo_menu;
+        self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
+        self.estado
+            .notificacoes
+            .definir_ancora(p.ancora_notificacoes);
+        self.estado
+            .notificacoes
+            .definir_expiracao(p.expiracao_notificacoes_s);
         let paineis = self.app.paineis();
         let conhecidos: Vec<String> = paineis.iter().map(|x| x.id.clone()).collect();
         for (id, visivel) in &p.paineis_visiveis {
@@ -557,7 +816,32 @@ impl<A: AppCasca> Casca<A> {
                     .or_insert(x.visivel_por_padrao);
             }
         }
+        self.restaurar_rota_e_janela(p);
         self.estado.ultimas_preferencias = Some(self.preferencias());
+    }
+
+    /// A parte opt-in de `aplicar_preferencias`: a última rota (aberta no primeiro quadro, com
+    /// `ao_abrir_rota`) e a janela (vale para quem ainda vai chamar `executar`).
+    fn restaurar_rota_e_janela(&mut self, p: &Preferencias) {
+        let persistencia = &mut self.estado.persistencia;
+        if persistencia.restaurar_rota {
+            persistencia.rota_a_restaurar = p
+                .ultima_rota
+                .as_deref()
+                .filter(|t| !t.is_empty())
+                .map(Rota::nova)
+                .filter(|r| self.app.pode_restaurar_rota(r));
+        }
+        let persistencia = &mut self.estado.persistencia;
+        if persistencia.lembrar_janela {
+            persistencia.janela =
+                persistencia::Assentamento::com(p.janela.filter(JanelaSalva::valida));
+        }
+    }
+
+    /// Troca o KWin que a casca consulta (os testes usam um falso para não tocar o sistema).
+    pub fn usar_kwin(&mut self, kwin: Box<dyn crate::notificacoes::kwin::Kwin>) {
+        self.estado.notificacoes.kwin = kwin;
     }
 
     /// Mostra o painel do dock e o torna a aba ativa da pilha dele.
@@ -854,7 +1138,9 @@ impl<A: AppCasca> Casca<A> {
     /// Um quadro inteiro, dentro da `Ui` raiz da janela.
     pub fn desenhar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.acompanhar_zoom(&ctx);
         self.preparar_contexto(&ctx);
+        self.abrir_rota_restaurada(&ctx);
         let quadro = self.montar_quadro();
         self.tratar_entrada(&ctx, &quadro);
         self.estado.pontos_keytip.clear();
@@ -864,6 +1150,7 @@ impl<A: AppCasca> Casca<A> {
         let guardada = (!icones_prontos)
             .then(|| std::mem::replace(&mut self.estado.icones, FamiliaDeIcones::sem_fonte()));
         crate::vista::desenhar_janela(self, ui, &quadro);
+        crate::notificacoes::vista::desenhar(self, &ctx);
         if let Some(icones) = guardada {
             self.estado.icones = icones;
             ctx.request_repaint();
@@ -873,7 +1160,9 @@ impl<A: AppCasca> Casca<A> {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.estado.tela_cheia));
             self.estado.tela_cheia_aplicada = self.estado.tela_cheia;
         }
+        self.observar_janela(&ctx);
         let agora = self.preferencias();
+        self.gravar_preferencias(&ctx, &agora);
         match &self.estado.ultimas_preferencias {
             None => self.estado.ultimas_preferencias = Some(agora),
             Some(antes) if *antes != agora => {
@@ -891,6 +1180,87 @@ impl<A: AppCasca> Casca<A> {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(titulo.clone()));
             self.estado.ultimo_titulo = titulo;
         }
+    }
+
+    /// O zoom do egui mudou fora da casca (Ctrl+/Ctrl−, `ctx.set_zoom_factor`): a Escala segue.
+    /// Só vale com o Tema já aplicado; um `Pedido::Escala` ainda não aplicado não é desfeito.
+    fn acompanhar_zoom(&mut self, ctx: &egui::Context) {
+        if !self.estado.persistencia.acompanhar_zoom || !self.estado.tema_aplicado {
+            return;
+        }
+        let zoom = ctx.zoom_factor();
+        if (zoom - self.estado.tema.escala).abs() > 1e-3 {
+            self.definir_aparencia(None, None, Some(zoom));
+        }
+    }
+
+    /// Abre a rota restaurada, uma vez, no primeiro quadro.
+    fn abrir_rota_restaurada(&mut self, ctx: &egui::Context) {
+        if let Some(rota) = self.estado.persistencia.rota_a_restaurar.take()
+            && rota != *self.estado.historico.atual()
+        {
+            self.abrir(ctx, rota, Local::Centro);
+        }
+    }
+
+    /// Lê tamanho, posição e maximizada da janela (com o zoom desfeito) e as assenta.
+    fn observar_janela(&mut self, ctx: &egui::Context) {
+        if !self.estado.persistencia.lembrar_janela {
+            return;
+        }
+        let zoom = ctx.zoom_factor();
+        let (hora, info) = ctx.input(|i| (i.time, i.viewport().clone()));
+        if info.minimized == Some(true) || info.fullscreen == Some(true) {
+            return;
+        }
+        let maximizada = info.maximized == Some(true);
+        let anterior = self.estado.persistencia.janela.assentado().copied();
+        let visto = match (info.inner_rect, maximizada, anterior) {
+            // Maximizada: guarda só o estado; o tamanho restaurado é o de antes.
+            (_, true, Some(a)) => JanelaSalva {
+                maximizada: true,
+                ..a
+            },
+            (Some(r), maximizada, _) => JanelaSalva {
+                largura: (r.width() * zoom).round(),
+                altura: (r.height() * zoom).round(),
+                x: info.outer_rect.map(|o| (o.min.x * zoom).round()),
+                y: info.outer_rect.map(|o| (o.min.y * zoom).round()),
+                maximizada,
+            },
+            _ => return,
+        };
+        if !visto.valida() {
+            return;
+        }
+        let p = &mut self.estado.persistencia;
+        p.janela
+            .observar(visto, hora, persistencia::ESPERA_DA_GRAVACAO);
+        if p.janela.pendente() {
+            ctx.request_repaint_after_secs(persistencia::ESPERA_DA_GRAVACAO as f32);
+        }
+    }
+
+    /// Grava o arquivo de preferências (se ligado) com debounce, e já ao fechar a janela.
+    fn gravar_preferencias(&mut self, ctx: &egui::Context, agora: &Preferencias) {
+        let (hora, fechando) = ctx.input(|i| (i.time, i.viewport().close_requested()));
+        if self
+            .estado
+            .persistencia
+            .gravar_se_preciso(agora, hora, fechando)
+        {
+            ctx.request_repaint_after_secs(persistencia::ESPERA_DA_GRAVACAO as f32);
+        }
+    }
+
+    /// Grava já o arquivo de preferências (se ligado), sem esperar o debounce. Devolve o erro
+    /// da última gravação, se houve.
+    pub fn gravar_preferencias_agora(&mut self) -> Option<String> {
+        let agora = self.preferencias();
+        self.estado
+            .persistencia
+            .gravar_se_preciso(&agora, 0.0, true);
+        self.estado.persistencia.erro.clone()
     }
 
     fn preparar_contexto(&mut self, ctx: &egui::Context) {
@@ -944,6 +1314,12 @@ pub(crate) fn letra_de(tecla: Key) -> Option<char> {
 impl<A: AppCasca> eframe::App for Casca<A> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.desenhar(ui);
+    }
+
+    /// Transparente: a janela do Monitor (Notificações) só mostra os cartões. As demais janelas
+    /// pintam o próprio fundo.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
     }
 }
 

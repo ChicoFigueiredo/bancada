@@ -97,22 +97,182 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Janela | `Casca::nova(app, ConfigCasca)`, `.executar()`, `.desenhar(ui)` | `desenhar` é o quadro inteiro (testes headless usam `Context::run_ui`). `casca.app` e `casca.estado` são públicos. |
 | Ações | `Acao` (builder: `icone`, `atalho`, `dica`, `keytip`, `alternancia(marcada)`, `desabilitada(motivo)`, `habilitada_se`, `fora_da_paleta`), `ListaDeAcoes` | lista única: ids únicos e atalho sem conflito (validados a cada quadro; erro vai para a barra de status, sem derrubar a janela). |
 | Ação com menu | `Acao::nova("filtro.estado", "Estado").menu(&["filtro.todos", "filtro.abertos"])` | executar a Ação abre o menu com as Ações dadas (da lista única); o app recebe só a escolhida. |
-| Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
+| Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO, MENU_PLANO, MENU_ACORDEAO, MENU_SUBMENUS}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
 | Atalhos | `Atalho::{tecla, ctrl, alt}`, `.com_shift()`, `Atalho::ler("Ctrl+Shift+K")` | modificadores comparados com exatidão. Com um campo de texto em foco, só disparam os com Ctrl ou Alt. |
 | Ribbon | `Aba::nova(id, rótulo, keytip).contextual(visível).grupo(Grupo::novo(id, rótulo, &[ids]))`, `ModoRibbon` | a primeira Ação do grupo é o botão grande no modo clássico. A aba Arquivo (KeyTip `A`) aparece quando `secoes_bastidores()` não é vazio. |
 | Bastidores | `SecaoBastidores`, `desenhar_bastidores`, `vista::opcoes_de_aparencia(ui, &textos)` | `opcoes_de_aparencia` desenha Tema (por família), Densidade e Escala. |
-| Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo("fatia 1")`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`). |
+| Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo`, `id`, `recolhivel()`, `recolhido_por_padrao()`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `filhos(vec![…])`, `ItemNavegacao::pasta(rótulo, ícone)`, `id`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`), inclusive nos filhos. Veja "Menu lateral em níveis" abaixo. |
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
 | Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba}`. |
-| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia e modo Foco. O app grava (no SBF, pelas preferências do `bancada-armazem`). |
+| Notificações | `notificar(ctx, Notificacao::nova(assunto, Tom, texto).botao(id, rótulo).acao(id_acao).link_externo(rótulo, url).link_rota(rótulo, rota))` → id `u64`; `AppCasca::ao_responder_notificacao(ctx, Resposta)`; `ids::{NOTIFICACOES_JANELA, NOTIFICACOES_MONITOR, NOTIFICACOES_EXPIRACAO}`, `ids::expiracao(s)` | veja a seção Notificações abaixo. |
+| Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia, modo Foco, estilo do menu lateral e o que o usuário abriu ou recolheu nele e, opt-in, `ultima_rota` e `janela` Âncora e Expiração das Notificações (campos novos com `#[serde(default)]`: arquivo antigo carrega). O app grava onde quiser, ou liga o arquivo da casca (seção abaixo). `Preferencias::default()` serve para `..Default::default()`. |
 | Paleta | `Destino` (via `AppCasca::destinos`) | busca sem caixa nem acento: prefixo > início de palavra > trecho > subsequência. Itens indisponíveis e Ações desabilitadas aparecem com o motivo e não executam. |
 | Dock | `PainelDock::novo(id, título, pilha)` (`icone`, `escondido`), `desenhar_painel` | painéis da mesma `pilha` viram abas; pilhas ficam uma embaixo da outra. O X da aba esconde o painel (volta pela caixa dele, `ids::painel(id)`). |
 | Status | `SegmentoStatus::novo(id, texto)` (`icone`, `tom(Tom::Aviso)`, `dica`, `clicavel`, `a_direita`) | clique chega em `ao_clicar_status`. |
-| Temas | `ConfigCasca{tokens_json, temas_json, tema_inicial, densidade, escala}`, `TemaAtivo::do_contexto(ctx)`, `Paleta`, `TemaAtivo::cor("hero-bg")` | formato do `tokens.json`/`temas.json` do SBF e do Chess. `Paleta` tem os papéis semânticos em português (`superficie_0..4`, `tinta`, `tinta_suave` = `--text-3`, `sucesso`, `aviso`, `perigo`, `ouro`…). |
+| Temas | `ConfigCasca{tokens_json, temas_json, tema_inicial, densidade, escala}`, `TemaAtivo::do_contexto(ctx)`, `Paleta`, `TemaAtivo::cor("hero-bg")` | formato do `tokens.json`/`temas.json` do SBF e do Chess. `Paleta` tem os papéis semânticos em português (`superficie_0..4`, `tinta`, `tinta_suave` = `--text-3`, `sucesso`, `aviso`, `perigo`, `ouro`…). | Cor por Tom: `TemaAtivo::cor_do_tom(ctx, Tom)` (seção abaixo). |
 | i18n | `Textos::pt_br()`, `.acrescentar(ftl)`, `.t(id)`, `.t_com(id, args)` | textos da casca em `i18n/pt-BR/casca.ftl` (ids `casca-*`). O app acrescenta os dele e passa em `ConfigCasca::textos`. |
 | Ícones | `FamiliaDeIcones::com_fonte(bytes).glifos([("delete", "\u{e872}")])` | a casca não embute fonte; sem glifo, o botão mostra só o rótulo. Ícones que a casca usa (com reserva nas fontes do egui se o app não mapear): `voltar`, `avancar`, `paleta`, `atalhos`, `recolher`, `expandir`, `ribbon-classico`, `ribbon-simples`, `densidade`, `fechar`, `tela-cheia`, `foco`. A fonte entra por `add_font` (não apaga as do app); `pronta(ctx)` diz se já vale neste quadro. |
 | Fonte da interface | `ConfigCasca::fonte_interface` | bytes da Manrope (SBF), à frente da proporcional padrão. |
+
+## Paleta por Tom
+
+`TemaAtivo::cor_do_tom(ctx, Tom) -> CoresDoTom { texto, fundo, borda }` é o ponto único para
+pedir cor de Neutro, Info, Sucesso, Aviso e Perigo (barra de status, faixas, selos,
+Notificações). Em vez de repetir verde, âmbar e vermelho fixos, o app pergunta ao Tema:
+
+| Tom | texto | fundo | borda |
+|---|---|---|---|
+| Info, Sucesso, Aviso, Perigo | `info`, `success`, `warning`, `danger` | `*-subtle` | `*-border` |
+| Neutro | `neutral`, senão `ink-muted` | `neutral-subtle`, senão `surface-3` | `neutral-border`, senão `border` |
+
+Todos os tokens de Tom são **opcionais**: o que falta é derivado (fundo e borda misturam a cor
+do Tom com a superfície) e o texto sempre sai com 4,5:1 sobre o fundo (clareado ou escurecido se
+o token não chegar lá). Sem Tema no `Context` (widget fora da casca), a derivação parte dos
+`Visuals` do egui (`tema::tons::cores_do_tom_dos_visuals`). `TemaAtivo::cores_do_tom(&self, Tom)`
+faz o mesmo sem `Context`. Os JSONs de exemplo trazem `success-border` e `danger-border`; Temas
+sem eles continuam valendo.
+
+```rust
+let c = TemaAtivo::cor_do_tom(ui.ctx(), Tom::Aviso);
+ui.label(egui::RichText::new("Vence amanhã").color(c.texto));
+faixa_de_tom(ui, Tom::Perigo, "Falhou ao salvar");   // faixa de largura total
+selo_de_tom(ui, Tom::Sucesso, "Em dia");             // chip pequeno
+```
+
+Cor nunca é o único sinal: o texto ou o ícone diz o Tom.
+
+## Preferências pela casca (opt-in)
+
+Quem não liga nada segue como sempre: a casca chama `ao_mudar_preferencias` e o app grava.
+Para a casca gravar sozinha:
+
+```rust
+let config = ConfigCasca::nova("Meu App", TOKENS, TEMAS)
+    .arquivo_de_preferencias("/caminho/casca.json")   // ou, com id_app definido:
+    // .preferencias_no_caminho_padrao()              // ~/.config/<id_app>/casca.json
+    .restaurar_rota(true)                             // reabre a última rota do centro
+    .lembrar_janela(true);                            // tamanho, posição, maximizada
+```
+
+- O arquivo é lido em `Casca::nova` (ausente ou corrompido vale o padrão) e gravado de forma
+  atômica 0,6 s depois da última mudança e já ao fechar a janela. `casca.gravar_preferencias_agora()`
+  força; o erro da gravação volta como texto e nunca derruba a janela. `ao_mudar_preferencias`
+  continua sendo chamado a cada mudança, com ou sem arquivo.
+- `Preferencias` ganhou `ultima_rota` e `janela` (`#[serde(default)]`: JSON antigo carrega). Só são
+  preenchidos com `restaurar_rota` e `lembrar_janela` ligados, então quem não liga não vê
+  `ao_mudar_preferencias` a mais. A rota restaurada abre no primeiro quadro, com `ao_abrir_rota`;
+  `AppCasca::pode_restaurar_rota(&Rota)` deixa o app vetar uma rota que não existe mais.
+- A janela só entra nas preferências depois de 0,6 s sem mudar (arrastar a borda não vira uma
+  gravação por quadro). Tamanho e posição são lógicos, sem o zoom do egui; maximizada guarda o
+  último tamanho restaurado. `Casca::executar` usa isso ao abrir; quem monta o `eframe` por
+  conta própria chama `JanelaSalva::aplicar(viewport)`.
+- **Zoom**: a casca percebe o `zoom_factor` mudado por Ctrl+/Ctrl− (ou `ctx.set_zoom_factor`) e o
+  reflete em `escala` (e em `ao_mudar_preferencias`). Não há campo de zoom à parte: `escala` é o
+  zoom. Sem laço com `Pedido::Escala`. Vale para todos; `ConfigCasca::acompanhar_zoom(false)`
+  desliga.
+## Menu lateral em níveis
+
+Três estilos, escolhidos pelo app em `ConfigCasca::estilo_menu` (padrão `EstiloMenu::Plano`,
+igual ao de antes) e trocados pelo usuário nas Ações `ids::MENU_PLANO`, `ids::MENU_ACORDEAO` e
+`ids::MENU_SUBMENUS` (alternâncias; o app as põe na aba que quiser). A escolha do usuário vai
+em `Preferencias::estilo_menu` (`None` = nunca escolheu, vale o do app).
+
+- **Plano**: tudo à mostra, os filhos recuados sob o pai. Só recolhe o grupo que pediu
+  `.recolhivel()`; quem não usa nada disso não muda em nada.
+- **Acordeão**: todo grupo recolhe e todo item com filhos abre e fecha no lugar (seta à direita).
+- **Submenus**: tocar num item com filhos troca o painel pela lista deles, com "‹ pai" no topo
+  para voltar.
+
+```rust
+GrupoNavegacao::novo("Documentos", vec![
+    // Pasta: sem página própria, só abre e fecha.
+    ItemNavegacao::pasta("Arquivo", "pasta").filhos(vec![
+        // Com rota e filhos: abre a página e também abre/entra nos filhos.
+        ItemNavegacao::novo("docs:recebidos", "Recebidos", "caixa").contagem(7).filhos(vec![
+            ItemNavegacao::novo("docs:recebidos:fiscais", "Fiscais", "nota").contagem(2),
+        ]),
+    ]),
+])
+GrupoNavegacao::novo("Ajuda", itens).recolhido_por_padrao()
+```
+
+Regras:
+
+- **Profundidade**: até 3 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
+  disso não aparece e a barra de status avisa.
+- **Item com filhos e rota**: o toque abre a página; no Acordeão a seta alterna sem navegar e o
+  toque no corpo, estando fechado, também abre; nos Submenus o toque entra e abre a página. A
+  `pasta` só abre/fecha/entra, não tem rota, não fica "ativa" e não aparece na Paleta.
+- **`.subitem()`** continua valendo: no Plano recua como sempre; no Acordeão e nos Submenus
+  vira filho do item anterior.
+- **Recolhível é opt-in** (`.recolhivel()`) nos estilos Plano e Submenus; no Acordeão todos os
+  grupos recolhem. Recolhido, o cabeçalho mostra a soma dos contadores dos itens (filhos
+  inclusive) e fica destacado se a página aberta está dentro. Item de Acordeão fechado mostra o
+  próprio contador ou, sem ele, a soma dos filhos. Se o pai já traz o total, não ponha
+  contador nos filhos (a soma do grupo contaria duas vezes).
+- **Abrir uma rota** leva o menu até o item: os Submenus vão ao nível dele; o Acordeão abre os
+  itens pais, mas não reabre um grupo que o usuário recolheu (o destaque do cabeçalho avisa).
+- **Lembrar**: o estado aberto/fechado de grupos e itens vai em `Preferencias::menu_aberto`,
+  pela chave estável: `id` do grupo (senão o rótulo) e, nos itens, `id`, senão a rota (a
+  pasta usa o rótulo). Dê `.id(..)` se o rótulo for traduzido ou mudar.
+- A Paleta (Ctrl+K) oferece os itens filhos; a trilha continua sendo a do app (`AppCasca::trilha`).
+- Testes e ferramentas: `casca.estado.linhas_do_menu()` devolve o que o menu desenhou
+  (rótulo, chave e retângulo) e `navegacao::linhas` é o modelo puro por trás do desenho.
+
+## Notificações
+
+Mensagens curtas fora da página, com o ícone e o nome do app e um Tom. O app emite de qualquer
+lugar do desenho, só com o `egui::Context`, e recebe a Resposta no trait:
+
+```rust
+use bancada_casca::{Notificacao, Resposta, TipoResposta, Tom, egui, notificar};
+
+// Em qualquer lugar com o `ctx` (ao executar uma Ação, ao fim de uma varredura...):
+let id = notificar(
+    ctx,
+    Notificacao::nova("Biblioteca", Tom::Aviso, "Faltam 3 doações sem categoria")
+        .botao("olhar", "Olhar")
+        .acao("triagem.abrir") // o mesmo Botão também executa uma Ação da lista única
+        .link_rota("Abrir projeto", "projeto:biblioteca")
+        .link_externo("Ajuda", "https://example.org/ajuda"),
+);
+
+// No `impl AppCasca` (o padrão não faz nada):
+fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, r: Resposta) {
+    match r.tipo {
+        TipoResposta::Botao(botao) => { /* r.notificacao == id; botao == "olhar" */ }
+        TipoResposta::Dispensada | TipoResposta::Expirou => {}
+    }
+}
+```
+
+- **Pilha por Assunto**: a mais nova na frente; até 7 anteriores aparecem como tirinhas. As
+  Pilhas sobem em coluna do canto inferior direito, a mais recente embaixo; acima de 4 Pilhas
+  as mais antigas viram "+N assuntos" (clicar expande).
+- **Expiração**: Neutro, Info e Sucesso somem em 6 s (4, 6, 10 ou 20 s pela Ação
+  `ids::NOTIFICACOES_EXPIRACAO`); Aviso e Perigo ficam até Dispensar. Botões não mudam isso e,
+  ao expirar, o app recebe `Expirou`. Mouse em cima da Pilha pausa a Expiração dela.
+- **Leque**: clicar na Pilha abre todas as folhas, uma abaixo da outra, com ✕ em cada uma e
+  "Dispensar tudo". Fecha com Esc ou clicando fora.
+- **Repetição**: mesmo Assunto, Tom e texto soma `×N` na folha existente, que volta à frente e
+  reinicia a Expiração (a Resposta traz o id da emissão mais recente).
+- **Âncora**: `Janela` (canto da janela, por cima de tudo) ou `Monitor` (janela própria sem
+  moldura, sempre por cima, `app_id` `<id_app>.notificacoes`). As Ações
+  `ids::NOTIFICACOES_JANELA` e `ids::NOTIFICACOES_MONITOR` alternam; o app as põe onde quiser.
+  A Âncora e o tempo ficam em `Preferencias` (`ancora_notificacoes`,
+  `expiracao_notificacoes_s`; arquivos antigos carregam com os padrões).
+- **Monitor no Wayland**: o app não posiciona janelas; o KWin posiciona por regra. Na primeira
+  vez que o Monitor é escolhido e a regra não existe, a casca mostra uma Notificação com o
+  Botão "Instalar regra do KWin" (grava em `~/.config/kwinrulesrc` e manda o KWin recarregar).
+  Nada é instalado sem esse clique. `regra_kwin(id_app, monitor, janela)` devolve só o texto
+  da regra. A janela do Monitor tem tamanho fixo (`notificacoes::TAMANHO_MONITOR`) e a parte
+  sem Notificações é transparente, mas ainda recebe cliques.
+- **Cor do Tom**: um lugar só, `notificacoes::cor_do_tom(visuals, tom)`, derivado de
+  `Visuals` (Perigo = `error_fg_color`, Aviso = `warn_fg_color`, Info = `hyperlink_color`).
+- **Testes**: o modelo (`notificacoes::Notificacoes`) é puro, com relógio injetado
+  (`avancar(agora, ...)`); nos testes de janela o tempo anda por `RawInput.time` e
+  `Casca::usar_kwin` troca o KWin por um falso, para nada tocar o sistema.
 
 ## Renderizador e plataformas
 

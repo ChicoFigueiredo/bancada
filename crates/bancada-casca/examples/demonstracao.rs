@@ -3,17 +3,22 @@
 //!
 //! Experimente: Alt (KeyTips), Ctrl+K (Paleta), Ctrl+F1 (recolher o Ribbon), Ctrl+/ (Mapa de
 //! atalhos), Alt+←/→ e os botões laterais do mouse (histórico), Ctrl+clique num nome (painel
-//! flutuante) e "Destacar em janela" no cabeçalho do painel flutuante.
+//! flutuante) e "Destacar em janela" no cabeçalho do painel flutuante. O estilo do menu lateral
+//! (Plano, Acordeão, Submenus) troca pelas Ações "Menu …" da aba Exibir.
 //!
 //! Para conferência visual sem mexer na janela: `BANCADA_CAPTURA=/caminho/tela.ppm` grava uma
 //! captura (PPM) depois de alguns quadros e fecha. `BANCADA_CENA` escolhe o que mostrar:
-//! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`.
+//! `paleta`, `keytips`, `menu`, `destacado`, `simples`, `recolhido`, `bastidores`, `flutuante`, `escuro`,
+//! `acordeao` e `submenus` (estilos do menu lateral; o grupo Documentos tem três níveis e o
+//! Ajuda é recolhível) e `notificacoes`.
+//! A Ação "Notificar" (aba Início) dispara Notificações de vários Tons e Assuntos; as Ações de
+//! Âncora e Expiração das Notificações ficam no mesmo grupo.
 
 #[path = "../tests/comum/app_exemplo.rs"]
 mod app_exemplo;
 
 use app_exemplo::AppExemplo;
-use bancada_casca::{Casca, Local, ModoRibbon, Pedido, eframe, egui, pedir};
+use bancada_casca::{Casca, EstiloMenu, Local, ModoRibbon, Pedido, eframe, egui, pedir};
 
 struct Demonstracao {
     casca: Casca<AppExemplo>,
@@ -56,6 +61,30 @@ impl Demonstracao {
                 );
                 pedir(ctx, Pedido::AbrirFlutuante("contato:ana".into()));
                 self.casca.app.selecionado = Some("jardim".into());
+            }
+            "acordeao" => {
+                self.casca.definir_estilo_menu(EstiloMenu::Acordeao);
+                pedir(
+                    ctx,
+                    Pedido::Abrir {
+                        rota: "docs:recebidos:fiscais".into(),
+                        local: Local::Centro,
+                    },
+                );
+            }
+            "submenus" => {
+                self.casca.definir_estilo_menu(EstiloMenu::Submenus);
+                pedir(
+                    ctx,
+                    Pedido::Abrir {
+                        rota: "docs:recebidos:fiscais".into(),
+                        local: Local::Centro,
+                    },
+                );
+            }
+            "notificacoes" => {
+                app_exemplo::disparar_notificacoes(ctx, 1);
+                app_exemplo::disparar_notificacoes(ctx, 2);
             }
             "escuro" => {
                 self.casca.definir_aparencia(Some("noite"), None, None);

@@ -2,6 +2,7 @@
 
 use crate::acoes::{Acao, IdAcao};
 use crate::navegacao::{Elo, GrupoNavegacao, Local, Rota};
+use crate::notificacoes::Resposta;
 use crate::paleta::Destino;
 use crate::ribbon::Aba;
 
@@ -175,6 +176,13 @@ pub trait AppCasca {
         let _ = (ui, id);
     }
 
+    /// Desenha um controle do app dentro de um grupo do Ribbon (ver
+    /// [`crate::ribbon::Grupo::com_controle`]): seletor com busca, campo, deslizante. `compacto`
+    /// vem no modo simples (uma linha só); no clássico há três linhas de altura.
+    fn desenhar_controle_ribbon(&mut self, ui: &mut egui::Ui, id: &str, compacto: bool) {
+        let _ = (ui, id, compacto);
+    }
+
     /// Os segmentos da barra de status.
     fn status(&self) -> Vec<SegmentoStatus> {
         Vec::new()
@@ -206,8 +214,21 @@ pub trait AppCasca {
         let _ = preferencias;
     }
 
+    /// A rota gravada na sessão anterior ainda existe? Só é perguntado com
+    /// `ConfigCasca::restaurar_rota` ligado; `false` abre a `rota_inicial`.
+    fn pode_restaurar_rota(&self, rota: &Rota) -> bool {
+        let _ = rota;
+        true
+    }
+
     /// Um segmento clicável da barra de status foi clicado.
     fn ao_clicar_status(&mut self, ctx: &egui::Context, id: &str) {
         let _ = (ctx, id);
+    }
+
+    /// Uma Notificação emitida com [`crate::notificar`] teve Resposta: um Botão clicado, foi
+    /// Dispensada ou Expirou. As Notificações da própria casca não chegam aqui.
+    fn ao_responder_notificacao(&mut self, ctx: &egui::Context, resposta: Resposta) {
+        let _ = (ctx, resposta);
     }
 }
