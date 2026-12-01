@@ -160,6 +160,18 @@ fn todo_tema_cumpre_o_contraste_minimo() {
 ```
 
 `verificar_contraste(&Paleta) -> Vec<FalhaDeContraste>` confere uma paleta só (`TemaAtivo::paleta`).
+O catálogo de exemplo tem 20 Temas: Padrão (Sálvia, Noite), Claros (Ocre, Azul, Linho, Menta,
+Papel, Lavanda, Pêssego, Neblina), Escuros (Grafite, Oceano, Floresta, Vinho, Ameixa, Carvão,
+Café) e Alto contraste (claro, escuro e âmbar). O campo `contrast` do Tema (`"aa"` por padrão,
+ou `"aaa"`; `DescricaoTema::nivel_de_contraste() -> NivelDeContraste`) escolhe o nível que
+`verificar_catalogo` aplica. `verificar_contraste_aaa(&Paleta)` e
+`verificar_contraste_nivel(&Paleta, NivelDeContraste)` conferem um nível à escolha; o AAA exige
+`tinta`, `tinta_suave` e `sobre_destaque` a 7:1 e `tinta_desabilitada`, `borda`, `borda_forte`,
+`anel_de_foco` e `destaque` a 4,5:1 nas superfícies 1 e 2. As cores de Tom (`info`, `success`,
+`warning`, `danger` e `gold-ink`, cada uma sobre o `-subtle` e sobre `surface-1`, 4,5:1 no AA e
+7:1 no AAA) têm `verificar_tons(&TemaResolvido, NivelDeContraste)` e
+`verificar_tons_do_catalogo(&CatalogoDeTemas)`. A demonstração abre qualquer Tema com
+`BANCADA_CENA=tema:<id>`.
 Cada `FalhaDeContraste` traz `papel`, `fundo`, `razao` e `minimo`. Os mínimos: texto (`tinta`,
 `tinta_suave`) 4,5:1 nas superfícies 1 a 3; `sobre_destaque` 4,5:1 sobre `destaque`;
 `tinta_desabilitada`, `anel_de_foco` e `destaque` 3:1; `borda` 1,5:1.
@@ -257,7 +269,7 @@ fn desenhar_controles_da_trilha(&mut self, ui: &mut egui::Ui, rota: &Rota, _loca
 
 Regras:
 
-- **Profundidade**: até 3 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
+- **Profundidade**: até 4 níveis de itens, contando o de topo (`PROFUNDIDADE_MAXIMA`). O que passa
   disso não aparece e a barra de status avisa.
 - **Item com filhos e rota**: o toque abre a página; no Acordeão a seta alterna sem navegar e o
   toque no corpo, estando fechado, também abre; nos Submenus o toque entra e abre a página. A
@@ -398,7 +410,7 @@ Abra os dois PNG lado a lado. Cenas novas entram no `match` do app; o exemplo es
 
 `cargo test -p bancada-casca`: modelos puros (Ações, atalhos, Ribbon e modos, KeyTips,
 Paleta, histórico, flutuantes, temas) e a janela sem janela (`tests/janela.rs`, com
-`egui::Context::run_ui` e entrada sintética), incluindo a carga dos 7 temas a partir do
+`egui::Context::run_ui` e entrada sintética), incluindo a carga dos 20 temas a partir do
 `temas.json` real do SBF (cópia em `dados-de-exemplo/`).
 
 ## Ícones

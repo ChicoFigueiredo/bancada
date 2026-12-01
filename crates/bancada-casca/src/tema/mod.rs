@@ -12,7 +12,10 @@ pub use tokens::{
     Base, CatalogoDeTemas, DescricaoTema, ErroTokens, EstiloTexto, TemaResolvido, Tokens,
 };
 pub use tons::{CoresDoTom, faixa_de_tom, selo_de_tom};
-pub use verificacao::{FalhaDeContraste, verificar_catalogo, verificar_contraste};
+pub use verificacao::{
+    FalhaDeContraste, NivelDeContraste, verificar_catalogo, verificar_contraste,
+    verificar_contraste_aaa, verificar_contraste_nivel, verificar_tons, verificar_tons_do_catalogo,
+};
 
 /// Densidade da interface.
 #[derive(

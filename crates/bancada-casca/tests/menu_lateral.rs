@@ -468,7 +468,7 @@ fn o_app_define_o_padrao_e_preferencia_antiga_nao_o_apaga() {
 }
 
 #[test]
-fn mais_de_tres_niveis_viram_erro_na_barra_de_status_sem_derrubar_a_janela() {
+fn mais_de_quatro_niveis_viram_erro_na_barra_de_status_sem_derrubar_a_janela() {
     struct Fundo(AppExemplo);
     impl AppCasca for Fundo {
         fn acoes(&self) -> Vec<Acao> {
@@ -481,7 +481,9 @@ fn mais_de_tres_niveis_viram_erro_na_barra_de_status_sem_derrubar_a_janela() {
             let n = |r: &str| ItemNavegacao::novo(r, r, "");
             vec![GrupoNavegacao::novo(
                 "Fundo",
-                vec![n("a").filhos(vec![n("b").filhos(vec![n("c").filhos(vec![n("d")])])])],
+                vec![n("a").filhos(vec![
+                    n("b").filhos(vec![n("c").filhos(vec![n("d").filhos(vec![n("e")])])]),
+                ])],
             )]
         }
         fn rota_inicial(&self) -> Rota {
@@ -508,6 +510,6 @@ fn mais_de_tres_niveis_viram_erro_na_barra_de_status_sem_derrubar_a_janela() {
         c.estado.erros
     );
     let r = rotulos(&c);
-    assert!(r.contains(&"c".to_owned()));
-    assert!(!r.contains(&"d".to_owned()), "o quarto nível não aparece");
+    assert!(r.contains(&"d".to_owned()));
+    assert!(!r.contains(&"e".to_owned()), "o quinto nível não aparece");
 }

@@ -206,6 +206,9 @@ pub struct DescricaoTema {
     pub base: Base,
     #[serde(rename = "family", default)]
     pub familia: String,
+    /// `"aa"` (padrão) ou `"aaa"`: o nível de contraste que o Tema promete cumprir.
+    #[serde(rename = "contrast", default)]
+    pub contraste: String,
     #[serde(rename = "inspiration", default)]
     pub inspiracao: String,
     #[serde(rename = "colors", default)]
@@ -215,6 +218,13 @@ pub struct DescricaoTema {
 #[derive(Deserialize)]
 struct ArquivoTemas {
     themes: Vec<DescricaoTema>,
+}
+
+impl DescricaoTema {
+    /// O nível de contraste declarado (`contrast` no JSON); ausente ou desconhecido é AA.
+    pub fn nivel_de_contraste(&self) -> super::verificacao::NivelDeContraste {
+        super::verificacao::NivelDeContraste::do_texto(&self.contraste)
+    }
 }
 
 /// Um Tema resolvido: a base com as cores do Tema por cima.
