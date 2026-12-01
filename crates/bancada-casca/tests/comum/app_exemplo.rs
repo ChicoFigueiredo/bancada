@@ -6,9 +6,9 @@
 use bancada_casca::egui::{self, RichText};
 use bancada_casca::vista::{AbaDePagina, abas_de_pagina};
 use bancada_casca::{
-    Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, FamiliaDeIcones, Grupo, GrupoNavegacao,
-    ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores, SegmentoStatus,
-    Textos, Tom, ids, link_item, notificar,
+    Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones, Grupo,
+    GrupoNavegacao, ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores,
+    SegmentoStatus, Textos, Tom, ids, link_item, notificar,
 };
 
 pub const TOKENS: &str = include_str!("../../dados-de-exemplo/tokens.json");
@@ -66,6 +66,10 @@ pub struct AppExemplo {
     pub respostas: Vec<Resposta>,
     /// Quantas vezes a Ação de demonstração das Notificações rodou.
     pub demo_notificacoes: u32,
+    /// Estado das Chaves e alternâncias de exemplo (quem manda é o app).
+    pub vigia: bool,
+    pub negrito: bool,
+    pub italico: bool,
 }
 
 impl AppExemplo {
@@ -76,6 +80,8 @@ impl AppExemplo {
         Self {
             textos,
             filtro: "todos".into(),
+            vigia: true,
+            negrito: true,
             ..Default::default()
         }
     }
@@ -88,38 +94,10 @@ impl AppExemplo {
     }
 }
 
-/// Glifos que existem nas fontes padrão do egui (a casca não embute fonte de ícones).
+/// A família de ícones do app de exemplo: nenhum glifo próprio. Todos os nomes vêm do
+/// conjunto-base da casca (a reserva embutida), para a demonstração mostrar os ícones reais.
 pub fn icones() -> FamiliaDeIcones {
-    FamiliaDeIcones::sem_fonte().glifos([
-        ("voltar", "⏴"),
-        ("avancar", "⏵"),
-        ("paleta", "🔍"),
-        ("atalhos", "⌨"),
-        ("recolher", "⏶"),
-        ("ribbon-classico", "☰"),
-        ("ribbon-simples", "▬"),
-        ("densidade", "↕"),
-        ("novo", "➕"),
-        ("excluir", "🗑"),
-        ("concluir", "✔"),
-        ("duvida", "❓"),
-        ("atualizar", "🔄"),
-        ("desfazer", "⟲"),
-        ("enviar", "📤"),
-        ("abrir", "📂"),
-        ("copiar", "📋"),
-        ("contato", "👤"),
-        ("projeto", "📁"),
-        ("tarefa", "📄"),
-        ("inicio", "🏠"),
-        ("relatorio", "📊"),
-        ("detalhe", "ℹ"),
-        ("historico", "🕓"),
-        ("aviso", "⚠"),
-        ("cadeado", "🔒"),
-        ("opcoes", "⚙"),
-        ("filtro", "⛃"),
-    ])
+    FamiliaDeIcones::sem_fonte()
 }
 
 fn nome_do_contato(id: &str) -> &'static str {
@@ -147,17 +125,20 @@ impl AppCasca for AppExemplo {
         let sel = self.selecionado.is_some();
         let motivo = "Selecione um item primeiro";
         vec![
+            // Sem ícone de propósito: exercita o marcador neutro do botão Grande e a regra de que
+            // uma Ação sem ícone nunca vira "só ícone" na redução.
+            Acao::nova("item.rotular", "Rotular").keytip("R"),
             Acao::nova("item.novo", "Novo item")
                 .icone("novo")
                 .atalho(Atalho::ctrl(egui::Key::N))
                 .keytip("N")
                 .dica("Cria um item de exemplo"),
             Acao::nova("item.concluir", "Concluir")
-                .icone("concluir")
+                .icone("aceitar")
                 .keytip("C")
                 .habilitada_se(sel, motivo),
             Acao::nova("item.duvida", "Em dúvida")
-                .icone("duvida")
+                .icone("ajuda")
                 .keytip("UD")
                 .habilitada_se(sel, motivo),
             Acao::nova("item.excluir", "Excluir")
@@ -174,7 +155,7 @@ impl AppCasca for AppExemplo {
                 .atalho(Atalho::ctrl(egui::Key::Z))
                 .keytip("D"),
             Acao::nova("lote.enviar", "Enviar ao servidor")
-                .icone("enviar")
+                .icone("exportar")
                 .keytip("E")
                 .desabilitada("Chega numa fatia futura (exemplo de Ação desabilitada com motivo)"),
             Acao::nova("item.abrir", "Abrir original")
@@ -182,14 +163,52 @@ impl AppCasca for AppExemplo {
                 .keytip("O")
                 .habilitada_se(sel, motivo),
             Acao::nova("filtro.estado", "Estado")
-                .icone("filtro")
+                .icone("filtrar")
                 .keytip("F")
                 .menu(&["filtro.todos", "filtro.abertos", "filtro.concluidos"]),
             Acao::nova("filtro.todos", "Todos").alternancia(self.filtro == "todos"),
             Acao::nova("filtro.abertos", "Abertos").alternancia(self.filtro == "abertos"),
             Acao::nova("filtro.concluidos", "Concluídos").alternancia(self.filtro == "concluidos"),
+            Acao::nova("estado.vigia", "Vigia")
+                .icone("atualizar")
+                .keytip("VG")
+                .dica("Chave ligada: o app decide o estado")
+                .chave(if self.vigia {
+                    EstadoChave::Ligada
+                } else {
+                    EstadoChave::Desligada
+                }),
+            Acao::nova("estado.sincroniza", "Sincroniza")
+                .icone("atualizar")
+                .keytip("VS")
+                .chave(EstadoChave::Mudando),
+            Acao::nova("estado.autopausa", "Autopausa")
+                .icone("alerta")
+                .keytip("VA")
+                .chave(EstadoChave::Atencao(
+                    "Pausada sozinha: pouco espaço em disco".into(),
+                )),
+            Acao::nova("estado.falha", "Origem")
+                .icone("abrir")
+                .keytip("VF")
+                .chave(EstadoChave::Erro("Não consegui ler a pasta".into())),
+            Acao::nova("estado.negrito", "Negrito")
+                .icone("copiar")
+                .keytip("VN")
+                .alternancia(self.negrito),
+            Acao::nova("estado.italico", "Itálico")
+                .icone("ajuda")
+                .keytip("VI")
+                .alternancia(self.italico),
+            Acao::nova("estado.salvar", "Salvar")
+                .icone("exportar")
+                .keytip("VV")
+                .dica("Salva agora; a seta oferece outras formas")
+                .dividida(&["estado.salvar-como", "estado.salvar-copia"]),
+            Acao::nova("estado.salvar-como", "Salvar como…"),
+            Acao::nova("estado.salvar-copia", "Salvar uma cópia"),
             Acao::nova("notif.demo", "Notificar")
-                .icone("aviso")
+                .icone("alerta")
                 .keytip("Z")
                 .dica("Dispara Notificações de vários Tons e Assuntos"),
             Acao::nova("item.copiar", "Copiar id")
@@ -202,23 +221,55 @@ impl AppCasca for AppExemplo {
     fn abas(&self) -> Vec<Aba> {
         vec![
             Aba::nova("inicio", "Início", "I")
-                .grupo(Grupo::novo(
-                    "geral",
-                    "Geral",
-                    &["geral.atualizar", "geral.desfazer", ids::PALETA],
-                ))
-                .grupo(Grupo::novo("itens", "Itens", &["item.novo"]))
-                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]))
-                .grupo(Grupo::novo(
-                    "notificacoes",
-                    "Notificações",
-                    &[
-                        "notif.demo",
-                        ids::NOTIFICACOES_JANELA,
-                        ids::NOTIFICACOES_MONITOR,
-                        ids::NOTIFICACOES_EXPIRACAO,
-                    ],
-                )),
+                .grupo(
+                    Grupo::novo("geral", "Geral", &[])
+                        .grande("geral.atualizar")
+                        .media("geral.desfazer")
+                        .media(ids::PALETA)
+                        .prioridade(3),
+                )
+                .grupo(
+                    Grupo::novo("itens", "Itens", &[])
+                        .grande("item.novo")
+                        .grande("item.rotular")
+                        .prioridade(2),
+                )
+                .grupo(Grupo::novo("filtros", "Filtros", &["filtro.estado"]).prioridade(1))
+                .grupo(
+                    Grupo::novo("notificacoes", "Notificações", &[])
+                        .icone("alerta")
+                        .grande("notif.demo")
+                        .media(ids::NOTIFICACOES_JANELA)
+                        .media(ids::NOTIFICACOES_MONITOR)
+                        .media(ids::NOTIFICACOES_EXPIRACAO),
+                )
+                .grupo(
+                    Grupo::novo("exibicao", "Exibição", &[])
+                        .icone("paleta")
+                        .grande(ids::MODO_FOCO)
+                        .grande(ids::TELA_CHEIA)
+                        .media(ids::DENSIDADE_COMPACTA)
+                        .media(ids::MAPA_DE_ATALHOS)
+                        .pequena(ids::RIBBON_CLASSICO)
+                        .pequena(ids::RIBBON_SIMPLES)
+                        .pequena(ids::RIBBON_RECOLHER),
+                ),
+            Aba::nova("estados", "Estados", "E")
+                .grupo(
+                    Grupo::novo("chaves", "Chaves", &[])
+                        .grande("estado.vigia")
+                        .grande("estado.sincroniza")
+                        .grande("estado.autopausa")
+                        .grande("estado.falha")
+                        .prioridade(1),
+                )
+                .grupo(
+                    Grupo::novo("estados", "Alternância e divisão", &[])
+                        .grande("estado.salvar")
+                        .media("estado.negrito")
+                        .media("estado.italico")
+                        .prioridade(1),
+                ),
             Aba::nova("triagem", "Triagem", "T")
                 .grupo(Grupo::novo(
                     "triagem",
@@ -282,12 +333,12 @@ impl AppCasca for AppExemplo {
                 "Acervo",
                 vec![
                     ItemNavegacao::novo("inicio", "Início", "inicio"),
-                    ItemNavegacao::novo("projetos", "Projetos", "projeto")
+                    ItemNavegacao::novo("projetos", "Projetos", "pasta")
                         .contagem(PROJETOS.len() as u64),
-                    ItemNavegacao::novo("contatos", "Contatos", "contato")
+                    ItemNavegacao::novo("contatos", "Contatos", "usuario")
                         .contagem(CONTATOS.len() as u64),
-                    ItemNavegacao::novo("tarefas", "Tarefas", "tarefa").contagem(tarefas as u64),
-                    ItemNavegacao::novo("tarefas:concluidas", "Concluídas", "concluir")
+                    ItemNavegacao::novo("tarefas", "Tarefas", "documento").contagem(tarefas as u64),
+                    ItemNavegacao::novo("tarefas:concluidas", "Concluídas", "aceitar")
                         .contagem(0)
                         .subitem(),
                 ],
@@ -304,19 +355,23 @@ impl AppCasca for AppExemplo {
             GrupoNavegacao::novo(
                 "Documentos",
                 vec![
-                    ItemNavegacao::pasta("Arquivo", "projeto").filhos(vec![
-                        ItemNavegacao::novo("docs:recebidos", "Recebidos", "contato")
+                    ItemNavegacao::pasta("Arquivo", "pasta").filhos(vec![
+                        ItemNavegacao::novo("docs:recebidos", "Recebidos", "baixar")
                             .contagem(7)
                             .filhos(vec![
-                                ItemNavegacao::novo("docs:recebidos:fiscais", "Fiscais", "tarefa")
-                                    .contagem(2),
+                                ItemNavegacao::novo(
+                                    "docs:recebidos:fiscais",
+                                    "Fiscais",
+                                    "documento",
+                                )
+                                .contagem(2),
                                 ItemNavegacao::novo(
                                     "docs:recebidos:contratos",
                                     "Contratos",
-                                    "tarefa",
+                                    "documento",
                                 ),
                             ]),
-                        ItemNavegacao::novo("docs:enviados", "Enviados", "enviar").contagem(4),
+                        ItemNavegacao::novo("docs:enviados", "Enviados", "exportar").contagem(4),
                     ]),
                     ItemNavegacao::novo("docs:modelos", "Modelos", "relatorio"),
                 ],
@@ -325,7 +380,7 @@ impl AppCasca for AppExemplo {
             GrupoNavegacao::novo(
                 "Ajuda",
                 vec![
-                    ItemNavegacao::novo("ajuda:primeiros-passos", "Primeiros passos", "duvida")
+                    ItemNavegacao::novo("ajuda:primeiros-passos", "Primeiros passos", "ajuda")
                         .contagem(3),
                     ItemNavegacao::novo("ajuda:atalhos", "Atalhos", "atalhos").contagem(1),
                 ],
@@ -495,9 +550,9 @@ impl AppCasca for AppExemplo {
 
     fn paineis(&self) -> Vec<PainelDock> {
         vec![
-            PainelDock::novo("detalhe", "Detalhe", 0).icone("detalhe"),
-            PainelDock::novo("origens", "Origens", 0).icone("projeto"),
-            PainelDock::novo("historico", "Histórico", 1).icone("historico"),
+            PainelDock::novo("detalhe", "Detalhe", 0).icone("info"),
+            PainelDock::novo("origens", "Origens", 0).icone("pasta"),
+            PainelDock::novo("historico", "Histórico", 1).icone("relogio"),
         ]
     }
 
@@ -531,13 +586,13 @@ impl AppCasca for AppExemplo {
 
     fn status(&self) -> Vec<SegmentoStatus> {
         vec![
-            SegmentoStatus::novo("acervo", format!("{} projetos", PROJETOS.len())).icone("projeto"),
+            SegmentoStatus::novo("acervo", format!("{} projetos", PROJETOS.len())).icone("pasta"),
             SegmentoStatus::novo("cofre", "Cofre fechado")
                 .icone("cadeado")
                 .dica("Exemplo de segmento clicável")
                 .clicavel(),
             SegmentoStatus::novo("aviso", "Aviso de exemplo")
-                .icone("aviso")
+                .icone("alerta")
                 .tom(Tom::Aviso)
                 .a_direita(),
         ]
@@ -545,9 +600,9 @@ impl AppCasca for AppExemplo {
 
     fn secoes_bastidores(&self) -> Vec<SecaoBastidores> {
         vec![
-            SecaoBastidores::nova("acervo", "Acervo", "projeto"),
-            SecaoBastidores::nova("opcoes", "Opções", "opcoes"),
-            SecaoBastidores::nova("sobre", "Sobre", "detalhe"),
+            SecaoBastidores::nova("acervo", "Acervo", "pasta"),
+            SecaoBastidores::nova("opcoes", "Opções", "ajustes"),
+            SecaoBastidores::nova("sobre", "Sobre", "info"),
         ]
     }
 
@@ -568,6 +623,12 @@ impl AppCasca for AppExemplo {
     fn ao_executar(&mut self, ctx: &egui::Context, id: &str) {
         if let Some(f) = id.strip_prefix("filtro.") {
             self.filtro = f.to_owned();
+        }
+        match id {
+            "estado.vigia" => self.vigia = !self.vigia,
+            "estado.negrito" => self.negrito = !self.negrito,
+            "estado.italico" => self.italico = !self.italico,
+            _ => {}
         }
         if id == "notif.demo" {
             self.demo_notificacoes += 1;

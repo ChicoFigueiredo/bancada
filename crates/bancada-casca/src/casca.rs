@@ -68,6 +68,9 @@ pub struct ConfigCasca {
     pub tema_inicial: String,
     pub densidade: Densidade,
     pub escala: f32,
+    /// Os ícones do app. A casca sempre acrescenta embaixo o conjunto-base
+    /// ([`FamiliaDeIcones::com_base`]) como reserva: o glifo do app vence quando o nome existe
+    /// nos dois; o que o app não define cai no conjunto-base em vez de ficar sem ícone.
     pub icones: FamiliaDeIcones,
     /// Textos (pt-BR da casca + os do app, acrescentados antes).
     pub textos: Textos,
@@ -413,7 +416,7 @@ impl<A: AppCasca> Casca<A> {
                 tema,
                 tema_aplicado: false,
                 textos: config.textos,
-                icones: config.icones,
+                icones: config.icones.com_base(),
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
@@ -894,6 +897,12 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Voltar(local) => self.mover_no_historico(ctx, local, true),
             Pedido::Avancar(local) => self.mover_no_historico(ctx, local, false),
             Pedido::Executar(id) => self.executar_acao(ctx, quadro, &id),
+            Pedido::AbrirMenu(id) => {
+                if quadro.acoes.get(&id).is_some_and(|a| a.esta_habilitada()) {
+                    let ja_aberto = self.estado.menu_aberto.as_deref() == Some(id.as_str());
+                    self.estado.menu_aberto = (!ja_aberto).then_some(id);
+                }
+            }
             Pedido::Tema(id) => self.definir_aparencia(Some(&id), None, None),
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),
@@ -1280,7 +1289,7 @@ impl<A: AppCasca> Casca<A> {
                     }],
                 ));
             }
-            if let Some(insercao) = self.estado.icones.insercao() {
+            for insercao in self.estado.icones.insercoes() {
                 ctx.add_font(insercao);
             }
             self.estado.fontes_instaladas = true;

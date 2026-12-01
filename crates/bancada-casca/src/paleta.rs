@@ -155,6 +155,19 @@ pub fn classificar<S: AsRef<str>>(busca: &str, rotulos: &[S]) -> Vec<usize> {
     notas.into_iter().map(|(_, i)| i).collect()
 }
 
+/// O texto à direita de uma Ação na Paleta: o atalho e, numa Chave, o estado ("Ligada · Ctrl+L").
+fn detalhe_da_acao(a: &crate::acoes::Acao) -> String {
+    let atalho = a.atalho.map(|t| t.to_string());
+    if a.tipo == crate::acoes::TipoAcao::Chave {
+        let estado = a.estado_chave.texto();
+        return match atalho {
+            Some(t) => format!("{estado} · {t}"),
+            None => estado.to_owned(),
+        };
+    }
+    atalho.unwrap_or_default()
+}
+
 /// As linhas da Paleta: as Ações (menos as marcadas `fora_da_paleta`), depois os itens do
 /// painel de navegação, depois os destinos extras do app. Destino repetido (mesma rota) entra
 /// uma vez só.
@@ -171,7 +184,7 @@ pub fn entradas(
             alvo: Alvo::Acao(a.id.clone()),
             rotulo: a.rotulo.clone(),
             icone: a.icone.clone(),
-            detalhe: a.atalho.map(|t| t.to_string()).unwrap_or_default(),
+            detalhe: detalhe_da_acao(a),
             motivo: a.motivo().map(str::to_owned),
         })
         .collect();
@@ -218,6 +231,19 @@ mod testes {
     use super::*;
     use crate::acoes::Acao;
     use crate::navegacao::ItemNavegacao;
+
+    #[test]
+    fn chave_na_paleta_mostra_o_estado() {
+        use crate::acoes::{Acao, EstadoChave};
+        let acoes = ListaDeAcoes::nova(vec![
+            Acao::nova("a", "Vigia").chave(EstadoChave::Erro("sem disco".into())),
+            Acao::nova("b", "Outra").chave(EstadoChave::Ligada),
+        ])
+        .unwrap();
+        let e = entradas(&acoes, &[], &[], "Área");
+        assert_eq!(e[0].detalhe, "Erro");
+        assert_eq!(e[1].detalhe, "Ligada");
+    }
 
     #[test]
     fn normaliza_caixa_e_acentos() {

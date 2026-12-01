@@ -29,9 +29,10 @@ pub mod pedidos;
 pub mod persistencia;
 pub mod ribbon;
 pub mod tema;
+pub mod teste;
 pub mod vista;
 
-pub use acoes::{Acao, Disponibilidade, IdAcao, ListaDeAcoes, TipoAcao};
+pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAcao};
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
 pub use casca::{Casca, ConfigCasca, Estado, Preferencias, ids};
@@ -48,7 +49,7 @@ pub use notificacoes::{
 pub use paleta::Destino;
 pub use pedidos::{Pedido, abrir, abrir_flutuante, executar, link_item, mostrar_painel, pedir};
 pub use persistencia::JanelaSalva;
-pub use ribbon::{Aba, Grupo, ModoRibbon};
+pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};
 
 // Reexportados para o app usar as mesmas versões.

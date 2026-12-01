@@ -4,14 +4,16 @@
 
 use super::kwin::app_id_do_monitor;
 use super::{
-    ALTURA_BOTAO, ALTURA_CABECALHO_FOLHA, Alvo, Ancora, Bloco, BotaoNotificacao, DestinoBotao,
-    Folha, Notificacao, Notificacoes, PropriaDaCasca, RESPIRO, Resposta, TAMANHO_MONITOR,
-    TipoResposta, VAO_INTERNO, altura_da_folha, drenar, notificar, quebrar_botoes,
+    ALTURA_BOTAO, ALTURA_CABECALHO_FOLHA, ALTURA_LINK_TEXTO, Alvo, Ancora, Bloco, BotaoNotificacao,
+    DestinoBotao, Folha, Notificacao, Notificacoes, PropriaDaCasca, RESPIRO, Resposta,
+    TAMANHO_MONITOR, TipoResposta, VAO_INTERNO, altura_da_folha, drenar, notificar, quebrar_botoes,
+    recorte_do_texto,
 };
 use crate::app::{AppCasca, Tom};
 use crate::casca::{Casca, Estado};
 use crate::i18n::Textos;
 use crate::pedidos;
+use crate::vista::glifos::{self, Glifo};
 use egui::epaint::{CornerRadius, StrokeKind};
 use egui::{
     Align2, Area, Color32, Context, FontId, Id, Order, Rect, ScrollArea, Sense, Stroke,
@@ -25,6 +27,8 @@ const BOTAO_INSTALAR_REGRA: &str = "instalar-regra-kwin";
 const COLUNA_DO_GLIFO: f32 = 20.0;
 const LINHAS_MAXIMAS: usize = 8;
 const TAMANHO_ICONE: f32 = 16.0;
+/// Lado do X vetorial dentro do botão "Dispensar tudo".
+const LADO_GLIFO_BOTAO: f32 = 12.0;
 
 /// A cor de um Tom. É o único lugar que escolhe cor: trocar por tokens da paleta semântica
 /// do tema é mexer só aqui. Sem token próprio, deriva de [`Visuals`].
@@ -70,6 +74,8 @@ enum Evento {
     AbrirLeque(String),
     FecharLeque,
     AlternarMais,
+    /// "Mostrar mais" / "Mostrar menos" do texto de uma folha.
+    AlternarTexto(u64),
 }
 
 #[derive(Default)]
@@ -84,6 +90,8 @@ struct Quem<'a> {
     textos: &'a Textos,
     nome_do_app: &'a str,
     icone: Option<&'a TextureHandle>,
+    /// O modelo, só para saber quais textos estão expandidos.
+    modelo: &'a Notificacoes,
 }
 
 /// O id do app para o gerenciador de janelas; sem `id_app`, deriva do título.
@@ -143,6 +151,7 @@ pub(crate) fn desenhar<A: AppCasca>(casca: &mut Casca<A>, ctx: &Context) {
             textos: &e.textos,
             nome_do_app: &e.titulo,
             icone: icone.as_ref(),
+            modelo: &e.notificacoes,
         };
         let saida = if e.notificacoes.ancora() == Ancora::Monitor && !ctx.embed_viewports() {
             desenhar_no_monitor(ctx, &e.notificacoes, &quem, &id_do_app(e))
@@ -206,6 +215,7 @@ fn aplicar(
         Evento::AbrirLeque(a) => n.abrir_leque(&a),
         Evento::FecharLeque => n.fechar_leque(),
         Evento::AlternarMais => n.alternar_mais(),
+        Evento::AlternarTexto(id) => n.alternar_texto(id),
     }
 }
 
@@ -310,15 +320,40 @@ fn largura_do_texto(largura_da_folha: f32) -> f32 {
     largura_da_folha - 2.0 * RESPIRO - 2.0 - COLUNA_DO_GLIFO
 }
 
-fn galley_do_texto(ctx: &Context, texto: &str, largura_da_folha: f32) -> Arc<egui::Galley> {
+fn galley_com_linhas(
+    ctx: &Context,
+    texto: &str,
+    largura_da_folha: f32,
+    linhas: usize,
+) -> Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple(
         texto.to_owned(),
         fonte_do_texto(),
         Color32::PLACEHOLDER,
         largura_do_texto(largura_da_folha),
     );
-    job.wrap.max_rows = LINHAS_MAXIMAS;
+    job.wrap.max_rows = linhas;
     ctx.fonts_mut(|f| f.layout_job(job))
+}
+
+/// O texto da folha já recortado em 3 linhas (a menos que esteja expandido) e se ela leva o
+/// link "Mostrar mais" / "Mostrar menos".
+fn texto_da_folha(
+    ctx: &Context,
+    texto: &str,
+    largura_da_folha: f32,
+    expandido: bool,
+) -> (Arc<egui::Galley>, bool) {
+    let inteiro = galley_com_linhas(ctx, texto, largura_da_folha, LINHAS_MAXIMAS);
+    let (linhas, tem_link) = recorte_do_texto(inteiro.rows.len(), expandido);
+    if linhas < inteiro.rows.len() {
+        (
+            galley_com_linhas(ctx, texto, largura_da_folha, linhas),
+            tem_link,
+        )
+    } else {
+        (inteiro, tem_link)
+    }
 }
 
 fn larguras_dos_botoes(ctx: &Context, botoes: &[BotaoNotificacao]) -> Vec<f32> {
@@ -333,19 +368,22 @@ fn larguras_dos_botoes(ctx: &Context, botoes: &[BotaoNotificacao]) -> Vec<f32> {
         .collect()
 }
 
-fn altura_da_folha_medida(ctx: &Context, folha: &Folha, largura: f32) -> f32 {
-    let texto = galley_do_texto(ctx, &folha.notificacao.texto, largura);
+fn altura_da_folha_medida(ctx: &Context, folha: &Folha, largura: f32, expandido: bool) -> f32 {
+    let (texto, tem_link) = texto_da_folha(ctx, &folha.notificacao.texto, largura, expandido);
     let (_, linhas) = quebrar_botoes(
         &larguras_dos_botoes(ctx, &folha.notificacao.botoes),
         largura - 2.0 * RESPIRO - 2.0,
         VAO_INTERNO,
     );
-    altura_da_folha(texto.size().y.max(16.0), linhas)
+    let link = if tem_link { ALTURA_LINK_TEXTO } else { 0.0 };
+    altura_da_folha(texto.size().y.max(16.0) + link, linhas)
 }
 
 /// Desenha a coluna de blocos na `area` e devolve o que o usuário fez.
 fn desenhar_blocos(ctx: &Context, area: Rect, n: &Notificacoes, quem: &Quem) -> Saida {
-    let blocos = n.disposicao(area, &|f, l| altura_da_folha_medida(ctx, f, l));
+    let blocos = n.disposicao(area, &|f, l| {
+        altura_da_folha_medida(ctx, f, l, n.texto_expandido(f.id))
+    });
     let hover = ctx.pointer_hover_pos();
     let mut saida = Saida::default();
     let mut leque_total = None;
@@ -510,12 +548,13 @@ fn bloco_leque(
         let g = ui
             .painter()
             .layout_no_wrap(rotulo.clone(), fonte_pequena(), v.text_color());
+        let largura_botao = g.size().x + 16.0 + LADO_GLIFO_BOTAO + 4.0;
         let botao = Rect::from_center_size(
             pos2(
-                cabecalho.right() - 6.0 - (g.size().x + 16.0) / 2.0,
+                cabecalho.right() - 6.0 - largura_botao / 2.0,
                 cabecalho.center().y,
             ),
-            vec2(g.size().x + 16.0, ALTURA_BOTAO - 4.0),
+            vec2(largura_botao, ALTURA_BOTAO - 4.0),
         );
         let resp = ui
             .interact(
@@ -525,8 +564,19 @@ fn bloco_leque(
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         pintar_botao(ui, botao, &resp, v.error_fg_color.gamma_multiply(0.8));
-        ui.painter()
-            .galley(botao.center() - g.size() / 2.0, g, v.text_color());
+        let x_glifo = Rect::from_center_size(
+            pos2(
+                botao.left() + 8.0 + LADO_GLIFO_BOTAO / 2.0,
+                botao.center().y,
+            ),
+            vec2(LADO_GLIFO_BOTAO, LADO_GLIFO_BOTAO),
+        );
+        glifos::fechar(ui.painter(), x_glifo, v.text_color());
+        ui.painter().galley(
+            pos2(x_glifo.right() + 4.0, botao.center().y - g.size().y / 2.0),
+            g,
+            v.text_color(),
+        );
         saida
             .alvos
             .push((Alvo::DispensarTudo(assunto.to_owned()), botao));
@@ -579,7 +629,7 @@ fn bloco_mais(
             StrokeKind::Inside,
         );
         let texto = if expandido {
-            quem.textos.t("casca-notificacoes-mostrar-menos")
+            quem.textos.t("casca-notificacoes-texto-mostrar-menos")
         } else if ocultas == 1 {
             quem.textos.t("casca-notificacoes-mais-um")
         } else {
@@ -679,15 +729,8 @@ fn desenhar_folha(ui: &mut Ui, rect: Rect, folha: &Folha, quem: &Quem, saida: &m
             );
         }
     }
-    pintor.text(
-        pos2(icone.right() + 6.0, cab.center().y),
-        Align2::LEFT_CENTER,
-        quem.nome_do_app,
-        fonte_pequena(),
-        v.weak_text_color(),
-    );
 
-    // ✕ (Dispensar) e contador.
+    // Fechar (Dispensar), vetorial, e contador.
     let x = Rect::from_center_size(pos2(cab.right() - 10.0, cab.center().y), vec2(20.0, 20.0));
     let resp_x = ui
         .interact(
@@ -700,26 +743,46 @@ fn desenhar_folha(ui: &mut Ui, rect: Rect, folha: &Folha, quem: &Quem, saida: &m
     if resp_x.hovered() {
         pintor.rect_filled(x, CornerRadius::same(4), v.widgets.hovered.bg_fill);
     }
-    pintor.text(
-        x.center(),
-        Align2::CENTER_CENTER,
-        "✕",
-        FontId::proportional(12.0),
-        v.text_color(),
-    );
+    resp_x.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            quem.textos.t("casca-notificacoes-dispensar"),
+        )
+    });
+    glifos::pintar_botao_glifo(ui, &resp_x, x, Glifo::Fechar);
     saida.alvos.push((Alvo::Dispensar(folha.id), x));
     if resp_x.clicked() {
         saida.eventos.push(Evento::Dispensar(folha.id));
     }
+    let mut limite_do_titulo = x.left() - 4.0;
     if folha.contagem > 1 {
-        pintor.text(
+        let r = pintor.text(
             pos2(x.left() - 4.0, cab.center().y),
             Align2::RIGHT_CENTER,
             format!("×{}", folha.contagem),
             FontId::proportional(12.0),
             cor,
         );
+        limite_do_titulo = r.left() - 6.0;
     }
+    // "Nome do app · Assunto", numa linha só, com reticências se não couber.
+    let inicio_do_titulo = icone.right() + 6.0;
+    let titulo = format!("{} · {}", quem.nome_do_app, n.assunto);
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        titulo.clone(),
+        fonte_pequena(),
+        v.weak_text_color(),
+    );
+    job.wrap.max_width = (limite_do_titulo - inicio_do_titulo).max(20.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let g_titulo = pintor.ctx().fonts_mut(|f| f.layout_job(job));
+    pintor.galley(
+        pos2(inicio_do_titulo, cab.center().y - g_titulo.size().y / 2.0),
+        g_titulo,
+        v.weak_text_color(),
+    );
 
     // Texto, com o glifo do Tom na coluna da esquerda.
     let topo_texto = cab.bottom() + VAO_INTERNO;
@@ -730,13 +793,49 @@ fn desenhar_folha(ui: &mut Ui, rect: Rect, folha: &Folha, quem: &Quem, saida: &m
         FontId::proportional(14.0),
         cor,
     );
-    let galley = galley_do_texto(ui.ctx(), &n.texto, rect.width());
-    let altura_texto = galley.size().y.max(16.0);
+    let expandido = quem.modelo.texto_expandido(folha.id);
+    let (galley, tem_link) = texto_da_folha(ui.ctx(), &n.texto, rect.width(), expandido);
+    let altura_galley = galley.size().y.max(16.0);
     pintor.galley(
         pos2(esq + COLUNA_DO_GLIFO, topo_texto),
         galley,
         v.text_color(),
     );
+    let mut altura_texto = altura_galley;
+    if tem_link {
+        // "Mostrar mais" / "Mostrar menos": só muda o recorte, não mexe na Expiração.
+        let rotulo = quem.textos.t(if expandido {
+            "casca-notificacoes-texto-mostrar-menos"
+        } else {
+            "casca-notificacoes-texto-mostrar-mais"
+        });
+        let g = pintor.layout_no_wrap(rotulo.clone(), fonte_pequena(), v.hyperlink_color);
+        let r = Rect::from_min_size(
+            pos2(esq + COLUNA_DO_GLIFO, topo_texto + altura_galley),
+            vec2(g.size().x + 4.0, ALTURA_LINK_TEXTO),
+        );
+        let resp = ui
+            .interact(
+                r,
+                Id::new(("casca.notificacoes.texto", folha.id)),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &rotulo));
+        let pos = pos2(r.left(), r.center().y - g.size().y / 2.0);
+        pintor.galley(pos, g.clone(), v.hyperlink_color);
+        if resp.hovered() {
+            pintor.hline(
+                r.left()..=r.left() + g.size().x,
+                pos.y + g.size().y,
+                Stroke::new(1.0, v.hyperlink_color),
+            );
+        }
+        if resp.clicked() {
+            saida.eventos.push(Evento::AlternarTexto(folha.id));
+        }
+        altura_texto += ALTURA_LINK_TEXTO;
+    }
 
     // Botões da Notificação.
     if !n.botoes.is_empty() {
