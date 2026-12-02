@@ -104,6 +104,9 @@ pub struct Acao {
     /// Botão dividido: o clique principal executa a Ação (chega ao app) e a seta abre o menu
     /// com estas Ações da lista. O KeyTip e o atalho executam a principal.
     pub divisao: Vec<IdAcao>,
+    /// O atalho dispara mesmo com um campo de texto em foco (opt-in; ver
+    /// [`Acao::dispara_digitando`]).
+    pub dispara_digitando: bool,
 }
 
 impl Acao {
@@ -123,6 +126,7 @@ impl Acao {
             menu: Vec::new(),
             estado_chave: EstadoChave::Desligada,
             divisao: Vec::new(),
+            dispara_digitando: false,
         }
     }
 
@@ -166,6 +170,15 @@ impl Acao {
 
     pub fn atalho(mut self, atalho: Atalho) -> Self {
         self.atalho = Some(atalho);
+        self
+    }
+
+    /// Opt-in: o atalho desta Ação dispara mesmo com um campo de texto em foco, e a tecla é
+    /// consumida antes de o campo vê-la. Sem isto, com um campo em foco só disparam atalhos com
+    /// Ctrl ou Alt (F5, F6, Esc e teclas soltas ficam para o campo). Serve a "executar a célula"
+    /// (F5) de um caderno, que precisa funcionar de dentro do editor.
+    pub fn dispara_digitando(mut self) -> Self {
+        self.dispara_digitando = true;
         self
     }
 

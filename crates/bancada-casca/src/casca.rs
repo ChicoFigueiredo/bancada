@@ -1086,7 +1086,8 @@ impl<A: AppCasca> Casca<A> {
             self.estado.ribbon.bastidores_abertos = false;
         }
 
-        // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt.
+        // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt,
+        // ou os de Ações que pediram `dispara_digitando`.
         let digitando = ctx.egui_wants_keyboard_input();
         let disparadas: Vec<IdAcao> = ctx.input_mut(|i| {
             let mut ids = Vec::new();
@@ -1104,7 +1105,7 @@ impl<A: AppCasca> Casca<A> {
                     return true;
                 };
                 let forte = acao.atalho.is_some_and(|a| a.tem_modificador_forte());
-                if digitando && !forte {
+                if digitando && !forte && !acao.dispara_digitando {
                     return true;
                 }
                 // Com a Paleta aberta só o próprio Ctrl+K (fecha) passa.
