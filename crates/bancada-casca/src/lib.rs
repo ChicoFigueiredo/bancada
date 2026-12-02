@@ -48,7 +48,10 @@ pub use notificacoes::{
     notificar,
 };
 pub use paleta::Destino;
-pub use pedidos::{Pedido, abrir, abrir_flutuante, executar, link_item, mostrar_painel, pedir};
+pub use pedidos::{
+    Pedido, abrir, abrir_flutuante, executar, link_item, maximizado, maximizar, mostrar_painel,
+    pedir, restaurar,
+};
 pub use persistencia::JanelaSalva;
 pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};

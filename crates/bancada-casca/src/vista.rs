@@ -607,7 +607,7 @@ pub(crate) fn desenhar_janela<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q:
     barra_de_titulo(casca, ui, q);
     if casca.estado.modo_foco {
         // Modo Foco: só o centro, com o botão discreto de saída.
-        centro(casca, ui);
+        centro_ou_maximizado(casca, ui);
         sair_do_foco(casca, ui.ctx());
         flutuantes(casca, ui.ctx());
         desenhar_paleta(casca, ui.ctx(), q);
@@ -619,9 +619,13 @@ pub(crate) fn desenhar_janela<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q:
     if casca.estado.ribbon.bastidores_abertos {
         bastidores(casca, ui);
     } else {
-        menu_lateral::painel_de_navegacao(casca, ui);
-        dock(casca, ui);
-        centro(casca, ui);
+        if casca.estado.maximizado.is_some() {
+            maximizado(casca, ui);
+        } else {
+            menu_lateral::painel_de_navegacao(casca, ui);
+            dock(casca, ui);
+            centro(casca, ui);
+        }
     }
     corpo_recolhido(casca, ui.ctx(), q, area_abas);
     flutuantes(casca, ui.ctx());
@@ -1310,6 +1314,57 @@ fn centro<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
             );
             ui.separator();
             casca.app.desenhar_pagina(ui, &rota, Local::Centro);
+        });
+}
+
+fn centro_ou_maximizado<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
+    if casca.estado.maximizado.is_some() {
+        maximizado(casca, ui);
+    } else {
+        centro(casca, ui);
+    }
+}
+
+/// O painel do dock ou a região do app maximizada: um cabeçalho (título e Restaurar) e o
+/// conteúdo ocupando todo o centro. Ribbon e barra de status continuam.
+fn maximizado<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
+    let Some(id) = casca.estado.maximizado.clone() else {
+        return;
+    };
+    let tema = std::sync::Arc::clone(&casca.estado.tema);
+    let p = tema.paleta;
+    let painel = casca.app.paineis().into_iter().find(|x| x.id == id);
+    let titulo = match &painel {
+        Some(x) => x.titulo.clone(),
+        None => casca.app.titulo_da_regiao(&id),
+    };
+    let restaurar = casca.estado.textos.t("casca-restaurar");
+    let dica = casca.estado.textos.t("casca-restaurar-dica");
+    egui::CentralPanel::default()
+        .frame(
+            Frame::new()
+                .fill(p.superficie_0)
+                .inner_margin(Margin::symmetric(12, 6)),
+        )
+        .show(ui, |ui| {
+            pedidos::definir_local(ui.ctx(), Local::Centro);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(titulo).strong().color(p.tinta));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(restaurar).on_hover_text(dica).clicked() {
+                        pedidos::restaurar(ui.ctx());
+                    }
+                });
+            });
+            ui.separator();
+            if painel.is_some() {
+                egui::ScrollArea::vertical()
+                    .id_salt(("casca.maximizado", id.as_str()))
+                    .auto_shrink(false)
+                    .show(ui, |ui| casca.app.desenhar_painel(ui, &id));
+            } else {
+                casca.app.desenhar_regiao(ui, &id);
+            }
         });
 }
 

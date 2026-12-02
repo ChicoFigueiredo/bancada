@@ -192,6 +192,19 @@ pub trait AppCasca {
         let _ = (ui, id);
     }
 
+    /// Desenha uma região do app maximizada ([`crate::Pedido::Maximizar`] com um id que não é de
+    /// painel do dock): ela ocupa o centro da janela, no lugar da página, da navegação e do
+    /// dock. A casca desenha o cabeçalho com o título e o botão Restaurar; o resto é do app.
+    fn desenhar_regiao(&mut self, ui: &mut egui::Ui, id: &str) {
+        let _ = (ui, id);
+    }
+
+    /// Título da região maximizada no cabeçalho (o padrão é o próprio id). Painéis do dock usam
+    /// o título de [`PainelDock`].
+    fn titulo_da_regiao(&self, id: &str) -> String {
+        id.to_owned()
+    }
+
     /// Desenha um controle do app dentro de um grupo do Ribbon (ver
     /// [`crate::ribbon::Grupo::com_controle`]): seletor com busca, campo, deslizante. `compacto`
     /// vem no modo simples (uma linha só); no clássico há três linhas de altura.

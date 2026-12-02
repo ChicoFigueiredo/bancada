@@ -320,6 +320,8 @@ pub struct Estado {
     pub modo_foco: bool,
     /// Tela cheia (F11).
     pub tela_cheia: bool,
+    /// O painel do dock ou a região do app maximizada no centro (Esc restaura).
+    pub(crate) maximizado: Option<String>,
     pub(crate) tela_cheia_aplicada: bool,
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
@@ -437,6 +439,7 @@ impl<A: AppCasca> Casca<A> {
                 menu_aberto: None,
                 modo_foco: false,
                 tela_cheia: false,
+                maximizado: None,
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
@@ -489,6 +492,21 @@ impl<A: AppCasca> Casca<A> {
             ..Default::default()
         };
         eframe::run_native(&titulo, opcoes, Box::new(move |_cc| Ok(Box::new(self))))
+    }
+
+    /// O painel do dock ou a região do app maximizada, se há.
+    pub fn maximizado(&self) -> Option<&str> {
+        self.estado.maximizado.as_deref()
+    }
+
+    /// Maximiza um painel do dock ou uma região do app (o mesmo que [`Pedido::Maximizar`]).
+    pub fn maximizar(&mut self, id: impl Into<String>) {
+        self.estado.maximizado = Some(id.into());
+    }
+
+    /// Desfaz o maximizado.
+    pub fn restaurar(&mut self) {
+        self.estado.maximizado = None;
     }
 
     /// Liga os KeyTips no nível das abas, como o toque de Alt.
@@ -907,6 +925,8 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),
             Pedido::AbrirPaleta => self.estado.paleta.abrir(),
+            Pedido::Maximizar(id) => self.maximizar(id),
+            Pedido::Restaurar => self.restaurar(),
             Pedido::FecharBastidores => self.estado.ribbon.bastidores_abertos = false,
             Pedido::MostrarPainel(id) => self.mostrar_painel(&id),
             Pedido::AbrirAba(id) => {
@@ -1086,6 +1106,16 @@ impl<A: AppCasca> Casca<A> {
             self.estado.ribbon.bastidores_abertos = false;
         }
 
+        // Esc restaura o maximizado, se nada mais aberto quer o Esc (Paleta, Mapa, menus, Leque,
+        // painel do Ribbon, popups). Consumido mesmo com um campo de texto em foco.
+        if self.estado.maximizado.is_some()
+            && !modal_aberto
+            && !self.ha_sobreposicao_com_esc(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            self.estado.maximizado = None;
+        }
+
         // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt,
         // ou os de Ações que pediram `dispara_digitando`.
         let digitando = ctx.egui_wants_keyboard_input();
@@ -1122,6 +1152,16 @@ impl<A: AppCasca> Casca<A> {
         }
     }
 
+    /// Há algo aberto que fecha com Esc e tem preferência sobre restaurar o maximizado.
+    fn ha_sobreposicao_com_esc(&self, ctx: &egui::Context) -> bool {
+        let r = &self.estado.ribbon;
+        self.estado.menu_aberto.is_some()
+            || self.estado.notificacoes.leque_aberto().is_some()
+            || r.grupo_aberto.is_some()
+            || (r.modo == ModoRibbon::Recolhido && r.corpo_aberto)
+            || egui::Popup::is_any_open(ctx)
+    }
+
     fn aplicar_keytip(&mut self, ctx: &egui::Context, quadro: &Quadro, r: ResultadoKeyTip) {
         match r {
             ResultadoKeyTip::Nada => {}
@@ -1153,7 +1193,9 @@ impl<A: AppCasca> Casca<A> {
         crate::i18n::TextosFixos::de(&self.estado.textos).guardar(&ctx);
         self.abrir_rota_restaurada(&ctx);
         let quadro = self.montar_quadro();
+        pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
         self.tratar_entrada(&ctx, &quadro);
+        pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
         self.estado.pontos_keytip.clear();
         // No primeiro quadro a fonte de ícones ainda não entrou (`add_font` vale na passada
         // seguinte): desenha só com rótulos e pede outro quadro.

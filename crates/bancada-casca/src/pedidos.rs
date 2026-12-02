@@ -31,10 +31,20 @@ pub enum Pedido {
     AbrirAba(String),
     /// Mostra um painel do dock e o torna a aba ativa da pilha dele.
     MostrarPainel(String),
+    /// Maximiza um painel do dock (pelo id dele) ou uma região do app (qualquer outro id, que a
+    /// casca desenha com [`crate::AppCasca::desenhar_regiao`]) no centro da janela. O Esc
+    /// restaura. Maximizar outro id troca o maximizado.
+    Maximizar(String),
+    /// Desfaz o maximizado (sem efeito se não há nada maximizado).
+    Restaurar,
 }
 
 fn id_fila() -> egui::Id {
     egui::Id::new("bancada-casca.pedidos")
+}
+
+fn id_maximizado() -> egui::Id {
+    egui::Id::new("bancada-casca.maximizado")
 }
 
 fn id_local() -> egui::Id {
@@ -69,6 +79,28 @@ pub fn abrir_flutuante(ctx: &egui::Context, rota: impl Into<Rota>) {
 /// Mostra o painel do dock (por id) e o torna a aba ativa da pilha dele.
 pub fn mostrar_painel(ctx: &egui::Context, id: impl Into<String>) {
     pedir(ctx, Pedido::MostrarPainel(id.into()));
+}
+
+/// Maximiza um painel do dock ou uma região do app no centro da janela (ver
+/// [`Pedido::Maximizar`]).
+pub fn maximizar(ctx: &egui::Context, id: impl Into<String>) {
+    pedir(ctx, Pedido::Maximizar(id.into()));
+}
+
+/// Restaura o que está maximizado.
+pub fn restaurar(ctx: &egui::Context) {
+    pedir(ctx, Pedido::Restaurar);
+}
+
+/// O id do painel ou da região maximizada neste quadro, se há.
+pub fn maximizado(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<Option<String>>(id_maximizado()))
+        .flatten()
+}
+
+pub(crate) fn publicar_maximizado(ctx: &egui::Context, id: Option<&str>) {
+    let valor = id.map(str::to_owned);
+    ctx.data_mut(|d| d.insert_temp(id_maximizado(), valor));
 }
 
 /// Executa uma Ação da lista única.
