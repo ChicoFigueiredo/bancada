@@ -94,17 +94,19 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Parte | Tipos e funções | Observações |
 |---|---|---|
 | App | `AppCasca` | obrigatórios: `acoes`, `abas`, `navegacao`, `rota_inicial`, `trilha`, `desenhar_pagina`, `ao_executar`. O resto tem padrão. |
-| Janela | `Casca::nova(app, ConfigCasca)`, `.executar()`, `.desenhar(ui)` | `desenhar` é o quadro inteiro (testes headless usam `Context::run_ui`). `casca.app` e `casca.estado` são públicos. |
+| Janela | `Casca::nova(app, ConfigCasca)`, `.executar()` (só desktop), `.executar_web(canvas_id)` (só wasm), `.desenhar(ui)` | `desenhar` é o quadro inteiro (testes headless usam `Context::run_ui`). `casca.app` e `casca.estado` são públicos. |
 | Ações | `Acao` (builder: `icone`, `atalho`, `dica`, `keytip`, `alternancia(marcada)`, `desabilitada(motivo)`, `habilitada_se`, `fora_da_paleta`), `ListaDeAcoes` | lista única: ids únicos e atalho sem conflito (validados a cada quadro; erro vai para a barra de status, sem derrubar a janela). |
 | Ação com menu | `Acao::nova("filtro.estado", "Estado").menu(&["filtro.todos", "filtro.abertos"])` | executar a Ação abre o menu com as Ações dadas (da lista única); o app recebe só a escolhida. |
 | Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO, MENU_PLANO, MENU_ACORDEAO, MENU_SUBMENUS}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
-| Atalhos | `Atalho::{tecla, ctrl, alt}`, `.com_shift()`, `Atalho::ler("Ctrl+Shift+K")` | modificadores comparados com exatidão. Com um campo de texto em foco, só disparam os com Ctrl ou Alt. |
+| Atalhos | `Atalho::{tecla, ctrl, alt}`, `.com_shift()`, `Atalho::ler("Ctrl+Shift+K")` | modificadores comparados com exatidão. Com um campo de texto em foco, só disparam os com Ctrl ou Alt, ou os de Ações com `.dispara_digitando()` (seção abaixo). |
 | Ribbon | `Aba::nova(id, rótulo, keytip).contextual(visível).grupo(Grupo::novo(id, rótulo, &[ids]))`, `ModoRibbon` | por padrão a primeira Ação do grupo é Grande e o resto Médio; `Grupo::novo(..,&[]).grande(id).media(id).pequena(id)` declara o tamanho de cada Ação (Grande: ícone 32 e rótulo em 2 linhas; Médio: ícone 16 e rótulo ao lado; Pequeno: só o ícone, rótulo na dica), `.icone(nome)` e `.prioridade(n)` guiam a redução: sem largura, o clássico reduz os grupos de menor prioridade (Grandes viram Médios, tudo vira Pequeno, por fim o grupo recolhe num botão que abre um painel). A aba Arquivo (KeyTip `A`) aparece quando `secoes_bastidores()` não é vazio. |
 | Bastidores | `SecaoBastidores`, `desenhar_bastidores`, `vista::opcoes_de_aparencia(ui, &textos)` | `opcoes_de_aparencia` desenha Tema (por família), Densidade e Escala. |
 | Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo`, `id`, `recolhivel()`, `recolhido_por_padrao()`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `filhos(vec![…])`, `ItemNavegacao::pasta(rótulo, ícone)`, `id`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`), inclusive nos filhos. Veja "Menu lateral em níveis" abaixo. |
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
-| Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba}`. |
+| Pedidos | `pedir(ctx, Pedido::…)`, `abrir`, `abrir_flutuante`, `executar`, `pedidos::local_atual(ctx)` | `Pedido::{Abrir, AbrirFlutuante, Voltar, Avancar, Executar, Tema, Densidade, Escala, AbrirPaleta, FecharBastidores, AbrirAba, MostrarPainel, Maximizar, Restaurar}`. |
+| Maximizar | `Pedido::{Maximizar, Restaurar}`, `maximizar(ctx, id)`, `restaurar(ctx)`, `maximizado(ctx)`, `casca.maximizado()`, `AppCasca::{desenhar_regiao, titulo_da_regiao}` | seção Maximizar abaixo. |
+| Plataforma | `Plataforma`, `ConfigCasca::plataforma(..)`, `plataforma(ctx)`, `FiltroArquivo`, `PlataformaNativa`/`PlataformaEmMemoria`/`PlataformaNula`/`PlataformaWeb` | área de transferência e diálogos de arquivo; seção Plataforma abaixo. |
 | Notificações | `notificar(ctx, Notificacao::nova(assunto, Tom, texto).botao(id, rótulo).acao(id_acao).link_externo(rótulo, url).link_rota(rótulo, rota))` → id `u64`; `AppCasca::ao_responder_notificacao(ctx, Resposta)`; `ids::{NOTIFICACOES_JANELA, NOTIFICACOES_MONITOR, NOTIFICACOES_EXPIRACAO}`, `ids::expiracao(s)` | veja a seção Notificações abaixo. |
 | Preferências | `casca.preferencias()`, `casca.aplicar_preferencias(&p)`, `AppCasca::ao_mudar_preferencias` | `Preferencias` (serde/JSON): Tema, Densidade, Escala, modo do Ribbon, painéis visíveis, tela cheia, modo Foco, estilo do menu lateral e o que o usuário abriu ou recolheu nele e, opt-in, `ultima_rota` e `janela` Âncora e Expiração das Notificações (campos novos com `#[serde(default)]`: arquivo antigo carrega). O app grava onde quiser, ou liga o arquivo da casca (seção abaixo). `Preferencias::default()` serve para `..Default::default()`. |
 | Paleta | `Destino` (via `AppCasca::destinos`) | busca sem caixa nem acento: prefixo > início de palavra > trecho > subsequência. Itens indisponíveis e Ações desabilitadas aparecem com o motivo e não executam. |
@@ -344,9 +346,136 @@ fn ao_responder_notificacao(&mut self, _ctx: &egui::Context, r: Resposta) {
   (`avancar(agora, ...)`); nos testes de janela o tempo anda por `RawInput.time` e
   `Casca::usar_kwin` troca o KWin por um falso, para nada tocar o sistema.
 
+## Atalhos que valem dentro de um campo de texto
+
+Com um `TextEdit` em foco, a casca só dispara atalhos com Ctrl ou Alt (F5, F6, Esc e teclas
+soltas ficam para o campo). Uma Ação pede o contrário com `.dispara_digitando()`: o atalho
+dispara mesmo com o campo em foco e a tecla é consumida **antes** de o campo vê-la.
+
+```rust
+Acao::nova("celula.executar", "Executar célula")
+    .atalho(Atalho::tecla(egui::Key::F5))
+    .dispara_digitando()   // F5 funciona de dentro do editor da célula
+```
+
+A Paleta e o Mapa de atalhos abertos continuam tendo prioridade sobre qualquer atalho.
+
+**Ctrl+Alt+V e Ctrl+Shift+V.** O egui-winit troca todo Ctrl+V por `Event::Paste` e não manda a
+tecla, então um atalho com V e Alt ou Shift nunca chegaria como `Event::Key`. A casca trata o
+`Event::Paste` recebido com Ctrl e Alt (ou Shift) segurados como o atalho `Ctrl+Alt+V` (ou
+`Ctrl+Shift+V`): se há uma Ação com esse atalho, ela dispara e o Paste é consumido (o campo não
+cola); sem a Ação, o Paste segue como sempre. O app lê a área de transferência sob demanda com a
+Plataforma (seção abaixo). Ctrl+V simples não muda.
+
+## Maximizar
+
+Mostra o conteúdo de um **painel do dock** ou de uma **região do app** ocupando o centro da
+janela, no lugar do menu lateral, do dock e da página. Ribbon e barra de status ficam (combine
+com o Modo Foco, F10, para esconder também). Um cabeçalho traz o título e o botão Restaurar.
+
+```rust
+use bancada_casca::{maximizado, maximizar, restaurar};
+
+// Em qualquer lugar do desenho, só com o `ctx`:
+if ui.button("Maximizar célula").clicked() {
+    maximizar(ui.ctx(), "celula:3");    // = pedir(ctx, Pedido::Maximizar("celula:3".into()))
+}
+if maximizado(ui.ctx()).as_deref() == Some("celula:3") { /* ajusta o desenho */ }
+
+// No impl AppCasca: ids que NÃO são de painel do dock chegam aqui.
+fn desenhar_regiao(&mut self, ui: &mut egui::Ui, id: &str) { self.desenhar_celula(ui, id); }
+fn titulo_da_regiao(&self, id: &str) -> String { format!("Célula {id}") }
+```
+
+- Id de um painel do dock (`AppCasca::paineis`): a casca desenha com `desenhar_painel` e o título
+  do painel. Qualquer outro id é uma região: `desenhar_regiao` e `titulo_da_regiao`.
+- **Esc restaura**, consumido pela casca, mesmo com um campo de texto em foco. Quando há algo
+  aberto que também fecha com Esc (Paleta, Mapa de atalhos, menu de Ação, Leque de Notificações,
+  painel de grupo do Ribbon recolhido, popups do egui, bastidores), o Esc fecha isso primeiro e
+  o maximizado fica; um segundo Esc restaura. Sem nada maximizado, o Esc não é tocado.
+- Estado: `casca.maximizado() -> Option<&str>`, `casca.maximizar(id)`, `casca.restaurar()` e,
+  para o app de dentro do desenho, `maximizado(ctx)`. Não vai para as `Preferencias`.
+- O pedido vale no fim do quadro em que foi feito (a página ainda é desenhada nele).
+
+## Plataforma: área de transferência e diálogos de arquivo
+
+`trait Plataforma` (`bancada_casca::plataforma`), síncrono, `Send + Sync`:
+
+| Método | O que faz |
+|---|---|
+| `copiar_texto(&str) -> bool` | copia para a área de transferência |
+| `ler_texto() -> Option<String>` | lê a área de transferência **agora**, sob demanda |
+| `abrir_arquivo(&[FiltroArquivo]) -> Option<(String, Vec<u8>)>` | diálogo de abrir; devolve nome e bytes |
+| `salvar_arquivo(nome, &[u8], &[FiltroArquivo]) -> Option<String>` | diálogo de salvar e grava; devolve o caminho |
+
+`false`/`None` = cancelou, não há suporte ou falhou (a Plataforma não distingue). Diálogos
+bloqueiam o quadro enquanto abertos. Implementações:
+
+- `PlataformaNativa`: `arboard` (só texto) e `rfd` (portal XDG no Linux). Feature
+  **`plataforma-nativa`, ligada por padrão**; `--no-default-features --features glow` a tira.
+- `PlataformaEmMemoria`: para testes (`com_texto`, `com_arquivo_para_abrir`, `texto()`,
+  `salvos()`, `filtros_vistos()`).
+- `PlataformaNula`: nada disponível. `PlataformaWeb` (wasm): só `salvar_arquivo`, por download.
+- Sem configurar, vale `plataforma::plataforma_padrao()` (a nativa no desktop, uma instância por
+  processo; a área de transferência do X11 precisa de um dono vivo).
+
+```rust
+// main / teste:
+let mem = Arc::new(PlataformaEmMemoria::nova().com_texto("colado"));
+let config = ConfigCasca::nova("Meu App", TOKENS, TEMAS).plataforma(mem.clone());
+
+// No app, só com o `egui::Context` (desenho ou ao_executar):
+fn ao_executar(&mut self, ctx: &egui::Context, id: &str) {
+    let p = bancada_casca::plataforma(ctx);
+    match id {
+        // Ação com atalho Ctrl+Alt+V
+        "editar.colar-especial" => if let Some(t) = p.ler_texto() { self.inserir(&t) },
+        "arquivo.abrir" => self.aberto = p.abrir_arquivo(&[FiltroArquivo::novo("Caderno", &["json"])]),
+        "arquivo.salvar" => { p.salvar_arquivo("caderno.json", &self.bytes(), &[]); }
+        _ => {}
+    }
+}
+```
+
+`casca.plataforma()` e `casca.usar_plataforma(p)` dão o mesmo fora do desenho. A casca publica a
+Plataforma no `Context` a cada quadro; antes do primeiro quadro `plataforma(ctx)` devolve a padrão.
+
+## Web (`wasm32-unknown-unknown`)
+
+`cargo check -p bancada-casca --target wasm32-unknown-unknown` passa (a toolchain do repo, 1.98,
+não traz o alvo: use `cargo +stable` ou `rustup target add wasm32-unknown-unknown --toolchain 1.98`).
+
+- Dependências por alvo: no desktop, `eframe` com `accesskit`, `links`, `wayland` e `x11`, mais
+  `arboard` e `rfd`; no wasm, `eframe` com `web_screen_reader`, `web-sys`, `wasm-bindgen` e
+  `js-sys`. O renderizador glow serve aos dois.
+- `Casca::executar()` existe **só no desktop** e `captura` também. No wasm use
+  `casca.executar_web("id-do-canvas").await` (devolve o `eframe::WebRunner`), de uma tarefa
+  async (`wasm_bindgen_futures::spawn_local`, dependência do app):
+
+```rust
+#[wasm_bindgen(start)]
+pub fn iniciar() {
+    wasm_bindgen_futures::spawn_local(async {
+        let casca = Casca::nova(MeuApp::novo(), MeuApp::config()).expect("temas");
+        if let Err(e) = casca.executar_web("canvas-do-app").await {
+            web_sys::console::error_1(&e);
+        }
+    });
+}
+```
+
+- Preferências: `arquivo_de_preferencias(caminho)` e `preferencias_no_caminho_padrao()` valem no
+  web e o "caminho" vira a chave do `localStorage` (`<id_app>/casca.json` no padrão). Sem
+  `localStorage`, a gravação falha e o erro volta em `casca.gravar_preferencias_agora()`, como em
+  disco. `lembrar_janela` não tem sentido no web.
+- Notificações: `KwinNulo` no lugar do KWin. Sem janelas do sistema no web, o Monitor e os
+  painéis flutuantes destacados ficam dentro do canvas.
+- Não verificado: a casca nunca rodou num navegador (só `cargo check`); o `index.html`, o
+  `trunk`/`wasm-bindgen` e o comportamento de fontes, foco e Ctrl+V no navegador são do app.
+
 ## Capturas de referência
 
-`bancada_casca::captura` grava capturas PNG de qualquer app da casca, para comparar o desenho
+`bancada_casca::captura` (só no desktop) grava capturas PNG de qualquer app da casca, para comparar o desenho
 antes e depois de uma mudança (contraste, ícones, tamanhos). O app liga o mecanismo em três
 linhas no `main` e descreve as suas cenas num fechamento:
 
