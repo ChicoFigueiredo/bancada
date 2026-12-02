@@ -220,6 +220,24 @@ pub trait Kwin: std::fmt::Debug + Send + Sync {
     fn instalar(&self, id_app: &str, monitor: (f32, f32)) -> Result<(), String>;
 }
 
+/// Sem KWin (web e qualquer lugar sem regras de janela): nunca oferece a regra.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct KwinNulo;
+
+impl Kwin for KwinNulo {
+    fn aplicavel(&self) -> bool {
+        false
+    }
+
+    fn regra_existe(&self, _id_app: &str) -> bool {
+        false
+    }
+
+    fn instalar(&self, _id_app: &str, _monitor: (f32, f32)) -> Result<(), String> {
+        Err("sem KWin neste ambiente".to_owned())
+    }
+}
+
 /// O KWin de verdade: lê e grava o `kwinrulesrc` do usuário.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KwinDoSistema;

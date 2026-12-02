@@ -470,11 +470,14 @@ dependencies = [
  "egui",
  "egui_tiles",
  "fluent-bundle",
+ "js-sys",
  "png",
  "rfd",
  "serde",
  "serde_json",
  "unic-langid",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

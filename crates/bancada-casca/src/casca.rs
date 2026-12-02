@@ -481,7 +481,8 @@ impl<A: AppCasca> Casca<A> {
         Ok(casca)
     }
 
-    /// Abre a janela com eframe e roda até fechar.
+    /// Abre a janela com eframe e roda até fechar. Só no desktop; no web use `executar_web`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn executar(self) -> eframe::Result
     where
         A: 'static,
@@ -515,6 +516,48 @@ impl<A: AppCasca> Casca<A> {
     /// Troca a Plataforma depois de criada a casca (valem a partir do próximo quadro).
     pub fn usar_plataforma(&mut self, plataforma: Arc<dyn Plataforma>) {
         self.estado.plataforma = plataforma;
+    }
+
+    /// Roda a casca num `<canvas>` da página (só no `wasm32-unknown-unknown`). Devolve o
+    /// `WebRunner`, que o app guarda se quiser `destroy()`. Chame de uma tarefa async, por
+    /// exemplo com `wasm_bindgen_futures::spawn_local`:
+    ///
+    /// ```ignore
+    /// wasm_bindgen_futures::spawn_local(async {
+    ///     let casca = Casca::nova(MeuApp::novo(), MeuApp::config()).expect("temas");
+    ///     if let Err(e) = casca.executar_web("canvas-do-app").await {
+    ///         web_sys::console::error_1(&e);
+    ///     }
+    /// });
+    /// ```
+    ///
+    /// Sem janelas do sistema no web: os painéis flutuantes e o Monitor das Notificações ficam
+    /// dentro do canvas. Preferências: `arquivo_de_preferencias` vira uma chave do
+    /// `localStorage`; `PlataformaWeb` é a Plataforma padrão.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn executar_web(
+        self,
+        id_do_canvas: &str,
+    ) -> Result<eframe::WebRunner, eframe::wasm_bindgen::JsValue>
+    where
+        A: 'static,
+    {
+        use eframe::wasm_bindgen::{JsCast as _, JsValue};
+        let canvas = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id(id_do_canvas))
+            .ok_or_else(|| JsValue::from_str(&format!("canvas #{id_do_canvas} não encontrado")))?
+            .dyn_into::<web_sys::HtmlCanvasElement>()
+            .map_err(|_| JsValue::from_str(&format!("#{id_do_canvas} não é um <canvas>")))?;
+        let runner = eframe::WebRunner::new();
+        runner
+            .start(
+                canvas,
+                eframe::WebOptions::default(),
+                Box::new(move |_cc| Ok(Box::new(self))),
+            )
+            .await?;
+        Ok(runner)
     }
 
     /// O painel do dock ou a região do app maximizada, se há.

@@ -14,11 +14,16 @@
 //! As Notificações empilháveis (Pilha por Assunto, Leque, Expiração por Tom) saem de
 //! [`notificar`] e voltam em [`AppCasca::ao_responder_notificacao`].
 //!
+//! No desktop, [`Casca::executar`] abre a janela; no web (`wasm32-unknown-unknown`),
+//! `Casca::executar_web` ocupa um canvas. Área de transferência e diálogos de arquivo ficam
+//! atrás de [`Plataforma`].
+//!
 //! Veja o `README.md` do crate para o exemplo mínimo e `examples/demonstracao.rs`.
 
 pub mod acoes;
 pub mod app;
 pub mod atalhos;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod captura;
 pub mod casca;
 pub mod i18n;
@@ -43,7 +48,7 @@ pub use icones::FamiliaDeIcones;
 pub use navegacao::{
     Elo, EstiloMenu, GrupoNavegacao, Historico, ItemNavegacao, Local, PROFUNDIDADE_MAXIMA, Rota,
 };
-pub use notificacoes::kwin::{Kwin, KwinDoSistema, instalar_regra_kwin, regra_kwin};
+pub use notificacoes::kwin::{Kwin, KwinDoSistema, KwinNulo, instalar_regra_kwin, regra_kwin};
 pub use notificacoes::{
     Ancora, BotaoNotificacao, DestinoBotao, Notificacao, Notificacoes, Resposta, TipoResposta,
     notificar,
@@ -56,6 +61,8 @@ pub use pedidos::{
 pub use persistencia::JanelaSalva;
 #[cfg(all(feature = "plataforma-nativa", not(target_arch = "wasm32")))]
 pub use plataforma::PlataformaNativa;
+#[cfg(target_arch = "wasm32")]
+pub use plataforma::PlataformaWeb;
 pub use plataforma::{FiltroArquivo, Plataforma, PlataformaEmMemoria, PlataformaNula, plataforma};
 pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};

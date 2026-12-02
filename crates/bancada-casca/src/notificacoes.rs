@@ -335,7 +335,10 @@ impl Default for Notificacoes {
             alvos: Vec::new(),
             proprias: Vec::new(),
             regra_oferecida: false,
+            #[cfg(not(target_arch = "wasm32"))]
             kwin: Box::new(kwin::KwinDoSistema),
+            #[cfg(target_arch = "wasm32")]
+            kwin: Box::new(kwin::KwinNulo),
         }
     }
 }

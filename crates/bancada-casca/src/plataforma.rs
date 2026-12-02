@@ -4,8 +4,8 @@
 //! [`PlataformaEmMemoria`].
 //!
 //! Quem não configura nada recebe [`plataforma_padrao`]: a [`PlataformaNativa`] (arboard e rfd)
-//! no desktop com a feature `plataforma-nativa` (ligada por padrão) e a [`PlataformaNula`] nos
-//! demais casos.
+//! no desktop com a feature `plataforma-nativa` (ligada por padrão), a [`PlataformaWeb`] no
+//! wasm e a [`PlataformaNula`] nos demais casos.
 //!
 //! Os métodos são **síncronos** e podem bloquear o quadro (um diálogo de arquivo é modal). Em
 //! todos, "não deu" (cancelado pelo usuário, sem suporte ou erro de E/S) é `false` ou `None`;
@@ -183,7 +183,11 @@ pub fn plataforma_padrao() -> Arc<dyn Plataforma> {
         {
             Arc::new(PlataformaNativa::nova())
         }
-        #[cfg(not(all(feature = "plataforma-nativa", not(target_arch = "wasm32"))))]
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(PlataformaWeb)
+        }
+        #[cfg(all(not(feature = "plataforma-nativa"), not(target_arch = "wasm32")))]
         {
             Arc::new(PlataformaNula)
         }
@@ -292,6 +296,65 @@ mod nativa {
             let caminho = dialogo(filtros).set_file_name(nome_sugerido).save_file()?;
             std::fs::write(&caminho, bytes).ok()?;
             Some(caminho.to_string_lossy().into_owned())
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use web::PlataformaWeb;
+
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use super::{FiltroArquivo, Plataforma};
+    use eframe::wasm_bindgen::JsCast as _;
+
+    /// A Plataforma do navegador. Só `salvar_arquivo` funciona: baixa o arquivo (o navegador
+    /// escolhe a pasta e devolve o nome sugerido). A área de transferência e o diálogo de abrir
+    /// arquivo do navegador são assíncronos e pedem permissão, então a leitura devolve `None` e
+    /// a cópia `false`; Ctrl+C e Ctrl+V dos campos de texto continuam sendo do egui.
+    #[derive(Debug, Default, Clone, Copy)]
+    pub struct PlataformaWeb;
+
+    fn baixar(nome: &str, bytes: &[u8]) -> Option<()> {
+        let partes = js_sys::Array::new();
+        partes.push(&js_sys::Uint8Array::from(bytes));
+        let opcoes = web_sys::BlobPropertyBag::new();
+        opcoes.set_type("application/octet-stream");
+        let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&partes, &opcoes).ok()?;
+        let url = web_sys::Url::create_object_url_with_blob(&blob).ok()?;
+        let documento = web_sys::window()?.document()?;
+        let ancora = documento
+            .create_element("a")
+            .ok()?
+            .dyn_into::<web_sys::HtmlAnchorElement>()
+            .ok()?;
+        ancora.set_href(&url);
+        ancora.set_download(nome);
+        ancora.click();
+        let _ = web_sys::Url::revoke_object_url(&url);
+        Some(())
+    }
+
+    impl Plataforma for PlataformaWeb {
+        fn copiar_texto(&self, _texto: &str) -> bool {
+            false
+        }
+
+        fn ler_texto(&self) -> Option<String> {
+            None
+        }
+
+        fn abrir_arquivo(&self, _filtros: &[FiltroArquivo]) -> Option<(String, Vec<u8>)> {
+            None
+        }
+
+        fn salvar_arquivo(
+            &self,
+            nome_sugerido: &str,
+            bytes: &[u8],
+            _filtros: &[FiltroArquivo],
+        ) -> Option<String> {
+            baixar(nome_sugerido, bytes).map(|()| nome_sugerido.to_owned())
         }
     }
 }

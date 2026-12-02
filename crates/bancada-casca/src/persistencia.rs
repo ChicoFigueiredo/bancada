@@ -123,6 +123,15 @@ pub fn caminho_padrao(id_app: &str) -> Option<PathBuf> {
     if id_app.is_empty() || id_app.contains(['/', '\\']) || id_app.starts_with('.') {
         return None;
     }
+    // No web não há pasta de configuração: o "caminho" é a chave do `localStorage`.
+    #[cfg(target_arch = "wasm32")]
+    return Some(Path::new(id_app).join("casca.json"));
+    #[cfg(not(target_arch = "wasm32"))]
+    caminho_padrao_do_sistema(id_app)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn caminho_padrao_do_sistema(id_app: &str) -> Option<PathBuf> {
     let var = |n: &str| {
         std::env::var_os(n)
             .filter(|v| !v.is_empty())
@@ -135,18 +144,30 @@ pub fn caminho_padrao(id_app: &str) -> Option<PathBuf> {
 }
 
 /// Lê o arquivo. Ausente, ilegível ou corrompido vale `None` (a janela abre com o padrão);
-/// campos que faltam (arquivo de versão antiga) ficam no padrão.
+/// campos que faltam (arquivo de versão antiga) ficam no padrão. No web, o "arquivo" é a
+/// chave do `localStorage` com este nome.
 pub fn ler_arquivo(caminho: &Path) -> Option<Preferencias> {
-    let texto = std::fs::read_to_string(caminho).ok()?;
+    let texto = ler_texto(caminho)?;
     serde_json::from_str(&texto).ok()
 }
 
-/// Grava de forma atômica (arquivo temporário ao lado e `rename`), criando a pasta.
+/// Grava de forma atômica (arquivo temporário ao lado e `rename`), criando a pasta. No web,
+/// grava no `localStorage`.
 pub fn gravar_arquivo(caminho: &Path, preferencias: &Preferencias) -> io::Result<()> {
+    let texto = serde_json::to_string_pretty(preferencias).map_err(io::Error::other)?;
+    gravar_texto(caminho, &texto)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn ler_texto(caminho: &Path) -> Option<String> {
+    std::fs::read_to_string(caminho).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn gravar_texto(caminho: &Path, texto: &str) -> io::Result<()> {
     if let Some(pasta) = caminho.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(pasta)?;
     }
-    let texto = serde_json::to_string_pretty(preferencias).map_err(io::Error::other)?;
     let mut tmp = caminho.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
@@ -154,6 +175,28 @@ pub fn gravar_arquivo(caminho: &Path, preferencias: &Preferencias) -> io::Result
     std::fs::rename(&tmp, caminho).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn armazenamento_local() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn ler_texto(caminho: &Path) -> Option<String> {
+    armazenamento_local()?
+        .get_item(&caminho.to_string_lossy())
+        .ok()
+        .flatten()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn gravar_texto(caminho: &Path, texto: &str) -> io::Result<()> {
+    let armazenamento = armazenamento_local()
+        .ok_or_else(|| io::Error::other("localStorage indisponível neste navegador"))?;
+    armazenamento
+        .set_item(&caminho.to_string_lossy(), texto)
+        .map_err(|_| io::Error::other("o navegador recusou gravar no localStorage"))
 }
 
 /// O que a casca guarda para as preferências opt-in.

@@ -11,7 +11,8 @@ publish.workspace = true
 egui = "0.36.2"
 # Renderizador glow (OpenGL) por padrão: compila bem mais rápido que wgpu e suporta viewports
 # múltiplos. A feature `wgpu` troca o renderizador (ver [features]).
-eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "default_fonts", "links", "wayland", "x11"] }
+# O que muda por alvo (desktop com winit; web com canvas) está nas tabelas `[target...]` abaixo.
+eframe = { version = "0.36.2", default-features = false, features = ["default_fonts"] }
 egui_tiles = { version = "0.17.1", features = ["serde"] }
 fluent-bundle = "0.16.0"
 unic-langid = { version = "0.9.6", features = ["macros"] }
@@ -20,12 +21,25 @@ serde_json = "1"
 # Só para gravar as capturas de referência (já está na árvore via eframe/image).
 png = "0.18"
 
-# Serviços da plataforma (ver `plataforma.rs`): só no desktop, nunca no wasm.
+# Desktop: janela por winit (Wayland e X11), acessibilidade e links; serviços da Plataforma
+# (ver `plataforma.rs`), que não existem no wasm.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "links", "wayland", "x11"] }
 # Só texto (sem `image-data`): a área de transferência da Plataforma nativa.
 arboard = { version = "3.7", default-features = false, optional = true }
 # Diálogos de abrir e salvar arquivo (no Linux, pelo portal XDG, sem GTK).
 rfd = { version = "0.18", optional = true }
+
+# Web (`wasm32-unknown-unknown`): `Casca::executar_web` sobre o canvas, `PlataformaWeb`
+# (download de arquivo) e preferências no `localStorage`.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.36.2", default-features = false, features = ["web_screen_reader"] }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement",
+    "Node", "Storage", "Blob", "BlobPropertyBag", "Url",
+] }
+js-sys = "0.3"
 
 [features]
 default = ["glow", "plataforma-nativa"]
