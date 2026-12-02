@@ -11,6 +11,7 @@ use crate::notificacoes::{Ancora, EXPIRACAO_PADRAO_S, EXPIRACOES_S, Notificacoes
 use crate::paleta::EstadoPaleta;
 use crate::pedidos::{self, Pedido};
 use crate::persistencia::{self, JanelaSalva, Persistencia};
+use crate::plataforma::{Plataforma, plataforma_padrao};
 use crate::ribbon::{self, EstadoRibbon, KeyTips, ModoRibbon, ResultadoKeyTip};
 use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, TemaAtivo};
 use egui::{Key, PointerButton};
@@ -99,6 +100,9 @@ pub struct ConfigCasca {
     pub acompanhar_zoom: bool,
     /// O estilo do menu lateral enquanto o usuário não escolher outro (padrão: `Plano`).
     pub estilo_menu: EstiloMenu,
+    /// Área de transferência e diálogos de arquivo, que o app usa por
+    /// [`crate::plataforma`]. Padrão: [`crate::plataforma::plataforma_padrao`].
+    pub plataforma: Arc<dyn Plataforma>,
 }
 
 impl ConfigCasca {
@@ -121,7 +125,14 @@ impl ConfigCasca {
             lembrar_janela: false,
             acompanhar_zoom: true,
             estilo_menu: EstiloMenu::Plano,
+            plataforma: plataforma_padrao(),
         }
+    }
+
+    /// Troca a Plataforma (por exemplo, a [`crate::PlataformaEmMemoria`] nos testes).
+    pub fn plataforma(mut self, plataforma: Arc<dyn Plataforma>) -> Self {
+        self.plataforma = plataforma;
+        self
     }
 
     /// A casca lê e grava as Preferências neste arquivo JSON (gravação com debounce quando algo
@@ -322,6 +333,7 @@ pub struct Estado {
     pub tela_cheia: bool,
     /// O painel do dock ou a região do app maximizada no centro (Esc restaura).
     pub(crate) maximizado: Option<String>,
+    pub(crate) plataforma: Arc<dyn Plataforma>,
     pub(crate) tela_cheia_aplicada: bool,
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
@@ -440,6 +452,7 @@ impl<A: AppCasca> Casca<A> {
                 modo_foco: false,
                 tela_cheia: false,
                 maximizado: None,
+                plataforma: config.plataforma,
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
@@ -492,6 +505,16 @@ impl<A: AppCasca> Casca<A> {
             ..Default::default()
         };
         eframe::run_native(&titulo, opcoes, Box::new(move |_cc| Ok(Box::new(self))))
+    }
+
+    /// A Plataforma em uso (área de transferência e diálogos de arquivo).
+    pub fn plataforma(&self) -> &Arc<dyn Plataforma> {
+        &self.estado.plataforma
+    }
+
+    /// Troca a Plataforma depois de criada a casca (valem a partir do próximo quadro).
+    pub fn usar_plataforma(&mut self, plataforma: Arc<dyn Plataforma>) {
+        self.estado.plataforma = plataforma;
     }
 
     /// O painel do dock ou a região do app maximizada, se há.
@@ -1119,17 +1142,28 @@ impl<A: AppCasca> Casca<A> {
         // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt,
         // ou os de Ações que pediram `dispara_digitando`.
         let digitando = ctx.egui_wants_keyboard_input();
-        let disparadas: Vec<IdAcao> = ctx.input_mut(|i| {
+        let modificadores = ctx.input(|i| i.modifiers);
+        let disparadas: Vec<(IdAcao, bool)> = ctx.input_mut(|i| {
             let mut ids = Vec::new();
             i.events.retain(|e| {
-                let egui::Event::Key {
-                    key,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } = e
-                else {
-                    return true;
+                let veio_do_paste = matches!(e, egui::Event::Paste(_));
+                let (key, modifiers) = match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => (key, modifiers),
+                    // O egui-winit troca Ctrl+V por `Event::Paste` e não manda a tecla. Com Alt
+                    // ou Shift junto, o Paste vira o atalho Ctrl+Alt+V (ou Ctrl+Shift+V), que o
+                    // app trata lendo a área de transferência sob demanda (`plataforma`). Sem
+                    // Ação com esse atalho, o Paste segue para o campo de texto como sempre.
+                    egui::Event::Paste(_)
+                        if modificadores.command && (modificadores.alt || modificadores.shift) =>
+                    {
+                        (&egui::Key::V, &modificadores)
+                    }
+                    _ => return true,
                 };
                 let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers) else {
                     return true;
@@ -1142,12 +1176,18 @@ impl<A: AppCasca> Casca<A> {
                 if modal_aberto && acao.id != ids::PALETA && acao.id != ids::MAPA_DE_ATALHOS {
                     return true;
                 }
-                ids.push(acao.id.clone());
+                ids.push((acao.id.clone(), veio_do_paste));
                 false
             });
             ids
         });
-        for id in disparadas {
+        // Um backend que manda a tecla e o Paste (web) não dispara a Ação duas vezes.
+        let disparadas: Vec<&IdAcao> = disparadas
+            .iter()
+            .filter(|(id, paste)| !*paste || !disparadas.iter().any(|(o, p)| o == id && !*p))
+            .map(|(id, _)| id)
+            .collect();
+        for id in disparadas.into_iter().cloned().collect::<Vec<_>>() {
             self.executar_acao(ctx, quadro, &id);
         }
     }
@@ -1192,6 +1232,7 @@ impl<A: AppCasca> Casca<A> {
         self.preparar_contexto(&ctx);
         crate::i18n::TextosFixos::de(&self.estado.textos).guardar(&ctx);
         self.abrir_rota_restaurada(&ctx);
+        crate::plataforma::publicar(&ctx, &self.estado.plataforma);
         let quadro = self.montar_quadro();
         pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
         self.tratar_entrada(&ctx, &quadro);

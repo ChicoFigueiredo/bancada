@@ -20,8 +20,18 @@ serde_json = "1"
 # Só para gravar as capturas de referência (já está na árvore via eframe/image).
 png = "0.18"
 
+# Serviços da plataforma (ver `plataforma.rs`): só no desktop, nunca no wasm.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Só texto (sem `image-data`): a área de transferência da Plataforma nativa.
+arboard = { version = "3.7", default-features = false, optional = true }
+# Diálogos de abrir e salvar arquivo (no Linux, pelo portal XDG, sem GTK).
+rfd = { version = "0.18", optional = true }
+
 [features]
-default = ["glow"]
+default = ["glow", "plataforma-nativa"]
+# `PlataformaNativa`: área de transferência (arboard) e diálogos de arquivo (rfd). Sem ela, a
+# Plataforma padrão é a `PlataformaNula`.
+plataforma-nativa = ["dep:arboard", "dep:rfd"]
 glow = ["eframe/glow"]
 wgpu = ["eframe/wgpu"]
 

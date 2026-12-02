@@ -28,6 +28,7 @@ pub mod notificacoes;
 pub mod paleta;
 pub mod pedidos;
 pub mod persistencia;
+pub mod plataforma;
 pub mod ribbon;
 pub mod tema;
 pub mod teste;
@@ -53,6 +54,9 @@ pub use pedidos::{
     pedir, restaurar,
 };
 pub use persistencia::JanelaSalva;
+#[cfg(all(feature = "plataforma-nativa", not(target_arch = "wasm32")))]
+pub use plataforma::PlataformaNativa;
+pub use plataforma::{FiltroArquivo, Plataforma, PlataformaEmMemoria, PlataformaNula, plataforma};
 pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};
 
