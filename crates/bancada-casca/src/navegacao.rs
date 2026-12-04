@@ -1,6 +1,7 @@
 //! Navegação relacional: a `Rota` opaca do app, o histórico Voltar/Avançar, a trilha, os
 //! painéis flutuantes e o painel de navegação à esquerda. Tudo puro, testável sem janela.
 
+use crate::acoes::IdAcao;
 use std::fmt;
 
 /// Endereço de uma página do app, opaco para a casca (`"fornecedor:energia"`). O app decide o
@@ -269,6 +270,13 @@ pub struct ItemNavegacao {
     /// linha do item; Submenus: no alto do painel enquanto se está dentro do item). Chega em
     /// `AppCasca::desenhar_topo_do_grupo`.
     pub topo: Option<String>,
+    /// Bolinha de estado (por exemplo "alterado") com o Tom e a dica.
+    pub marca: Option<(crate::app::Tom, String)>,
+    /// Ação do fim da linha (fechar), que aparece com o ponteiro ou o foco no item e executa a
+    /// Ação com este id (ela precisa estar na lista de Ações do app).
+    pub acao_final: Option<(String, IdAcao)>,
+    /// Rótulo em fonte monoespaçada (linhas de célula, nomes de arquivo).
+    pub monoespacado: bool,
 }
 
 impl ItemNavegacao {
@@ -284,6 +292,9 @@ impl ItemNavegacao {
             pasta: false,
             id: None,
             topo: None,
+            marca: None,
+            acao_final: None,
+            monoespacado: false,
         }
     }
 
@@ -321,6 +332,27 @@ impl ItemNavegacao {
 
     pub fn contagem(mut self, n: u64) -> Self {
         self.contagem = Some(n);
+        self
+    }
+
+    /// Bolinha de estado ("alterado") com o `tom` e a `dica`; a cor nunca é o único sinal, então
+    /// a dica diz o que a bolinha quer dizer (e vai ao nome acessível da linha).
+    pub fn marca(mut self, tom: crate::app::Tom, dica: impl Into<String>) -> Self {
+        self.marca = Some((tom, dica.into()));
+        self
+    }
+
+    /// Ação do fim da linha, mostrada com o ponteiro ou o foco no item (por exemplo `"fechar"`
+    /// para fechar um documento aberto). O clique executa a Ação `id`, que precisa estar na
+    /// lista de Ações do app, e não abre a rota do item.
+    pub fn acao_final(mut self, icone: &str, id: impl Into<IdAcao>) -> Self {
+        self.acao_final = Some((icone.to_owned(), id.into()));
+        self
+    }
+
+    /// Rótulo em fonte monoespaçada (linhas de célula).
+    pub fn monoespacado(mut self) -> Self {
+        self.monoespacado = true;
         self
     }
 
