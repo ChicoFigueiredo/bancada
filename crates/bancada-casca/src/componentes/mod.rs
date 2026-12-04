@@ -17,7 +17,14 @@
 //! | [`seletor_unicode`] | [`abrir_seletor_unicode`], [`seletor_unicode`](seletor_unicode::seletor_unicode), [`inserir_no_campo`] |
 
 pub mod abas;
+pub mod acoes;
+pub mod dados;
+pub mod entrada;
 pub mod estilo;
+pub mod feedback;
+pub mod midia;
+pub mod navegacao;
+pub mod selecao;
 pub mod janelas;
 pub mod numerico;
 pub mod ordem;
