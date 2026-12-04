@@ -466,6 +466,7 @@ name = "bancada-casca"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "bancada-design",
  "bancada-unicode",
  "eframe",
  "egui",
@@ -479,6 +480,14 @@ dependencies = [
  "unic-langid",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "bancada-design"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

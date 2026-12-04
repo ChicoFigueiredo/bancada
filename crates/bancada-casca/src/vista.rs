@@ -1854,11 +1854,12 @@ pub fn opcoes_de_aparencia(ui: &mut Ui, textos: &crate::i18n::Textos) {
     ui.heading(textos.t("casca-aparencia-densidade"));
     ui.horizontal(|ui| {
         for (d, rotulo) in [
+            (Densidade::Compacta, textos.t("casca-aparencia-compacta")),
+            (Densidade::Padrao, textos.t("casca-aparencia-padrao")),
             (
                 Densidade::Confortavel,
                 textos.t("casca-aparencia-confortavel"),
             ),
-            (Densidade::Compacta, textos.t("casca-aparencia-compacta")),
         ] {
             if ui
                 .add(egui::Button::selectable(ativo.densidade == d, rotulo))

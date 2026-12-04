@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 bancada-armazem = { path = "crates/bancada-armazem" }
+bancada-design = { path = "crates/bancada-design" }
 bancada-segredos = { path = "crates/bancada-segredos" }
 bancada-navegador = { path = "crates/bancada-navegador" }
 bancada-preferencias = { path = "crates/bancada-preferencias" }

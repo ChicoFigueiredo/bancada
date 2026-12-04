@@ -114,13 +114,20 @@ pub struct ConfigCasca {
 }
 
 impl ConfigCasca {
+    /// Bancada 2.0: só o Design System (cinco famílias × claro/escuro), tema `bancada-claro`.
+    pub fn padrao(titulo: impl Into<String>) -> Self {
+        Self::nova(titulo, "", "")
+    }
+
+    /// Modo de compatibilidade: os temas do Design System mais os do `tokens.json`/`temas.json`
+    /// do app (formato 1.x). Com os dois textos vazios equivale a [`ConfigCasca::padrao`].
     pub fn nova(titulo: impl Into<String>, tokens_json: &str, temas_json: &str) -> Self {
         Self {
             titulo: titulo.into(),
             tokens_json: tokens_json.to_owned(),
             temas_json: temas_json.to_owned(),
             tema_inicial: String::new(),
-            densidade: Densidade::Confortavel,
+            densidade: Densidade::Padrao,
             escala: 1.0,
             icones: FamiliaDeIcones::sem_fonte(),
             textos: Textos::pt_br(),
@@ -190,9 +197,18 @@ impl ConfigCasca {
     }
 }
 
+/// Formato atual das [`Preferencias`]. 2 = Bancada 2.0 (Densidade em três níveis). Arquivo sem
+/// `formato` é do 1.x: a `densidade` `confortavel` de lá vira [`Densidade::Padrao`].
+pub const FORMATO_DAS_PREFERENCIAS: u32 = 2;
+
 /// O que a janela lembra entre sessões. Serializável (JSON) para o app gravar onde quiser.
+/// Ler um JSON do Bancada 1.x migra sozinho (ver [`FORMATO_DAS_PREFERENCIAS`]).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Self")]
 pub struct Preferencias {
+    /// Versão do formato; ausente = 1.x.
+    #[serde(default)]
+    pub formato: u32,
     pub tema: String,
     pub densidade: Densidade,
     pub escala: f32,
@@ -227,11 +243,37 @@ pub struct Preferencias {
     pub menu_aberto: BTreeMap<String, bool>,
 }
 
+impl serde::Serialize for Preferencias {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Preferencias::serialize(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Preferencias {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut p = Preferencias::deserialize(d)?;
+        p.migrar();
+        Ok(p)
+    }
+}
+
+impl Preferencias {
+    /// Leva preferências de um formato antigo ao atual. Idempotente.
+    pub fn migrar(&mut self) {
+        if self.formato < 2 && self.densidade == Densidade::Confortavel {
+            // O "confortável" do 1.x tinha controles de 32 px: é o Padrão do 2.0.
+            self.densidade = Densidade::Padrao;
+        }
+        self.formato = FORMATO_DAS_PREFERENCIAS;
+    }
+}
+
 impl Default for Preferencias {
     /// Tema vazio (cai no primeiro do catálogo), Densidade e modo do Ribbon padrão, Escala 1.
     /// Serve para `Preferencias { campo, ..Default::default() }` em testes e migrações.
     fn default() -> Self {
         Self {
+            formato: FORMATO_DAS_PREFERENCIAS,
             tema: String::new(),
             densidade: Densidade::default(),
             escala: 1.0,
@@ -325,6 +367,11 @@ pub struct Estado {
     pub(crate) fonte_interface: Option<Vec<u8>>,
     pub(crate) definicoes_de_fontes: Option<egui::FontDefinitions>,
     pub(crate) fontes_instaladas: bool,
+    /// Passo do egui em que as fontes do app entraram (as do Design System vêm no passo seguinte,
+    /// lendo as definições já aplicadas).
+    pub(crate) passo_das_fontes: u64,
+    /// Família de fonte do Design System e traço de ícone em vigor (`None` = fontes do app).
+    pub(crate) fontes_do_tema: Option<(Option<String>, crate::icones::TracoDeIcone)>,
     pub(crate) icone_janela: Option<egui::IconData>,
     pub(crate) id_app: Option<String>,
     pub ribbon: EstadoRibbon,
@@ -418,13 +465,24 @@ pub struct Casca<A: AppCasca> {
 
 impl<A: AppCasca> Casca<A> {
     pub fn nova(app: A, config: ConfigCasca) -> Result<Self, ErroTokens> {
-        let catalogo = Arc::new(CatalogoDeTemas::ler(
-            &config.tokens_json,
-            &config.temas_json,
-        )?);
+        // Bancada 2.0: o catálogo nasce do Design System. Tokens do app (1.x) entram em modo de
+        // compatibilidade, somando os temas dele aos dez do Design System.
+        let catalogo = Arc::new(if config.tokens_json.trim().is_empty() {
+            CatalogoDeTemas::design_system()
+        } else {
+            CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(
+                &config.tokens_json,
+                &config.temas_json,
+            )?)
+        });
+        let tema_inicial = if config.tema_inicial.is_empty() {
+            crate::tema::ds::TEMA_PADRAO
+        } else {
+            config.tema_inicial.as_str()
+        };
         let tema = Arc::new(TemaAtivo::novo(
             &catalogo,
-            &config.tema_inicial,
+            tema_inicial,
             config.densidade,
             config.escala,
         )?);
@@ -451,6 +509,8 @@ impl<A: AppCasca> Casca<A> {
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
+                passo_das_fontes: 0,
+                fontes_do_tema: None,
                 icone_janela: config.icone_janela,
                 id_app: config.id_app,
                 ribbon: EstadoRibbon::default(),
@@ -865,8 +925,8 @@ impl<A: AppCasca> Casca<A> {
             ids::MENU_SUBMENUS => self.definir_estilo_menu(EstiloMenu::Submenus),
             ids::DENSIDADE_COMPACTA => {
                 let nova = match e.tema.densidade {
-                    Densidade::Compacta => Densidade::Confortavel,
-                    Densidade::Confortavel => Densidade::Compacta,
+                    Densidade::Compacta => Densidade::Padrao,
+                    Densidade::Padrao | Densidade::Confortavel => Densidade::Compacta,
                 };
                 pedidos::pedir(ctx, Pedido::Densidade(nova));
             }
@@ -891,6 +951,7 @@ impl<A: AppCasca> Casca<A> {
         // Recolhido também é preferência (o Office lembra).
         let modo = self.estado.ribbon.modo;
         Preferencias {
+            formato: FORMATO_DAS_PREFERENCIAS,
             tema: t.tema.id.clone(),
             densidade: t.densidade,
             escala: t.escala,
@@ -1495,9 +1556,13 @@ impl<A: AppCasca> Casca<A> {
                 ctx.add_font(insercao);
             }
             self.estado.fontes_instaladas = true;
+            self.estado.passo_das_fontes = ctx.cumulative_pass_nr();
+        } else if ctx.cumulative_pass_nr() > self.estado.passo_das_fontes {
+            self.aplicar_fontes_do_tema(ctx);
         }
         if !self.estado.tema_aplicado {
             self.estado.tema.aplicar(ctx);
+            self.aplicar_cromo_do_tema(ctx);
             ctx.data_mut(|d| {
                 d.insert_temp(
                     egui::Id::new("bancada-casca.catalogo"),
@@ -1506,6 +1571,51 @@ impl<A: AppCasca> Casca<A> {
             });
             self.estado.tema_aplicado = true;
         }
+    }
+}
+
+impl<A: AppCasca> Casca<A> {
+    /// Fonte da família e traço dos ícones do tema em vigor (Bancada-exclusivo no 2.0: num tema
+    /// do Design System a tipografia e o traço são da família, não do app). Só chama
+    /// `set_fonts` quando a família ou o traço mudam.
+    fn aplicar_fontes_do_tema(&mut self, ctx: &egui::Context) {
+        let tema = &self.estado.tema.tema;
+        let traco = crate::icones::TracoDeIcone::da_familia(&tema.familia);
+        let familia = tema.ds.as_ref().map(|d| d.familia.clone());
+        let alvo = (familia, traco);
+        if self.estado.fontes_do_tema.as_ref() == Some(&alvo) {
+            return;
+        }
+        let atuais = ctx.fonts(|f| f.definitions().clone());
+        let defs = match &alvo.0 {
+            Some(f) => crate::fontes::definicoes_com_familia(f, atuais),
+            None => crate::fontes::definicoes_sem_familia(atuais),
+        };
+        ctx.set_fonts(crate::icones::definicoes_com_traco(defs, traco));
+        self.estado.fontes_do_tema = Some(alvo);
+    }
+
+    /// Barra de título e tempos de dica do tema em vigor.
+    fn aplicar_cromo_do_tema(&self, ctx: &egui::Context) {
+        let tema = &self.estado.tema;
+        let lado = crate::janela::lado_da_familia(&tema.tema.familia);
+        crate::janela::definir_aparencia_da_barra(
+            ctx,
+            crate::janela::AparenciaDaBarra {
+                lado,
+                altura: tema.medidas.altura_titulo,
+            },
+        );
+        let i = &bancada_design::fonte_embutida().interacao;
+        crate::overlays::definir_tempos(
+            ctx,
+            crate::overlays::TemposDeDica {
+                hover_s: f64::from(i.dica_hover_ms) / 1000.0,
+                foco_s: f64::from(i.dica_foco_ms) / 1000.0,
+                troca_s: f64::from(i.dica_troca_ms) / 1000.0,
+                fechar_s: f64::from(i.dica_fechar_ms) / 1000.0,
+            },
+        );
     }
 }
 

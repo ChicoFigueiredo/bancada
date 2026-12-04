@@ -22,6 +22,8 @@ serde_json = "1"
 png = "0.18"
 # Catálogo, busca e memória do seletor de caracteres (sem interface).
 bancada-unicode = { path = "../bancada-unicode" }
+# Fonte única do Design System: famílias, tokens, versões e contraste (sem egui).
+bancada-design = { path = "../bancada-design" }
 
 # Desktop: janela por winit (Wayland e X11), acessibilidade e links; serviços da Plataforma
 # (ver `plataforma.rs`), que não existem no wasm.
@@ -44,7 +46,10 @@ web-sys = { version = "0.3", features = [
 js-sys = "0.3"
 
 [features]
-default = ["glow", "plataforma-nativa"]
+default = ["glow", "plataforma-nativa", "fontes-embutidas"]
+# As fontes tipográficas das cinco famílias do Design System (OFL, ~1,1 MB). Sem ela, a
+# interface usa as fontes padrão do egui.
+fontes-embutidas = []
 # `PlataformaNativa`: área de transferência (arboard) e diálogos de arquivo (rfd). Sem ela, a
 # Plataforma padrão é a `PlataformaNula`.
 plataforma-nativa = ["dep:arboard", "dep:rfd"]

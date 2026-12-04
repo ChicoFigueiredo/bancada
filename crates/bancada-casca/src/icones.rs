@@ -102,6 +102,22 @@ pub fn instalar_traco(ctx: &egui::Context, traco: TracoDeIcone) {
     }
 }
 
+/// Troca o traço dentro de `defs` (sem tocar o `Context`): para quem monta as definições de
+/// fonte inteiras de uma vez, como a casca ao trocar de família. Sem a família base em `defs`,
+/// devolve `defs` intacta.
+pub fn definicoes_com_traco(
+    mut defs: egui::FontDefinitions,
+    traco: TracoDeIcone,
+) -> egui::FontDefinitions {
+    if defs.font_data.contains_key(FAMILIA_ICONES_BASE) {
+        defs.font_data.insert(
+            FAMILIA_ICONES_BASE.to_owned(),
+            Arc::new(FontData::from_static(traco.fonte())),
+        );
+    }
+    defs
+}
+
 /// O JSON do catálogo do Design System (ids, domínio, origem, variante, rtl, apelidos).
 pub fn catalogo_json() -> &'static str {
     CATALOGO_JSON

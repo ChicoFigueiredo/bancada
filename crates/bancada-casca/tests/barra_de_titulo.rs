@@ -7,9 +7,9 @@ use bancada_casca::egui::{
 };
 use bancada_casca::tema::CatalogoDeTemas;
 use bancada_casca::{
-    Aba, Acao, AparenciaDaBarra, AppCasca, CapacidadesDaJanela, Casca, ConfigCasca, Decisao, Elo,
+    Aba, Acao, AppCasca, CapacidadesDaJanela, Casca, ConfigCasca, Decisao, Elo,
     FechamentoPedido, GrupoNavegacao, HostDeJanela, ItemNavegacao, LadoDosControles, Local,
-    Moldura, Rota, definir_aparencia_da_barra,
+    Moldura, Rota,
 };
 
 const TOKENS: &str = include_str!("../dados-de-exemplo/tokens.json");
@@ -362,10 +362,15 @@ fn moldura_nativa_nao_desenha_os_controles() {
 
 #[test]
 fn lado_inicio_inverte_a_ordem() {
+    // O lado vem da família do tema (Bruma põe os controles no início, spec §4).
     let x = |lado: LadoDosControles| {
         let ctx = egui::Context::default();
-        definir_aparencia_da_barra(&ctx, AparenciaDaBarra { lado, altura: 36.0 });
         let mut c = casca(false, Moldura::Propria);
+        let tema = match lado {
+            LadoDosControles::Inicio => "bruma-claro",
+            LadoDosControles::Fim => "bancada-claro",
+        };
+        c.definir_aparencia(Some(tema), None, None);
         assentar(&mut c, &ctx, Host::default());
         let pos = |i: &str| controle(&ctx, i).expect(i).rect.min.x;
         (pos("minimizar"), pos("maximizar"), pos("fechar-janela"))

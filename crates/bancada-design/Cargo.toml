@@ -1,0 +1,15 @@
+[package]
+name = "bancada-design"
+description = "Fonte única do Design System do Bancada: paletas, famílias, tokens em três níveis, manifesto e versões de tema, verificação de contraste e exportação para CSS e DTCG. Sem egui."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

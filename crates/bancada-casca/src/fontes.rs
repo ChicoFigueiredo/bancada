@@ -107,6 +107,25 @@ pub fn definicoes_com_familia(
     base
 }
 
+/// Tira de `base` as fontes do Design System (`bancada-ui-*`), para um tema de compatibilidade
+/// voltar às fontes do app. Idempotente.
+pub fn definicoes_sem_familia(mut base: egui::FontDefinitions) -> egui::FontDefinitions {
+    base.font_data.retain(|k, _| !k.starts_with(PREFIXO));
+    for lista in base.families.values_mut() {
+        lista.retain(|k| !k.starts_with(PREFIXO));
+    }
+    // A família forte continua existindo (quem a usa não pode entrar em pânico): cai na
+    // proporcional do app.
+    let proporcional = base
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    base.families
+        .insert(egui::FontFamily::Name(FAMILIA_FORTE.into()), proporcional);
+    base
+}
+
 /// Sem a feature `fontes-embutidas`: devolve `base` intacta.
 #[cfg(not(feature = "fontes-embutidas"))]
 pub fn definicoes_com_familia(
@@ -117,6 +136,7 @@ pub fn definicoes_com_familia(
 }
 
 #[cfg(all(test, feature = "fontes-embutidas"))]
+#[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
     use egui::{FontData, FontDefinitions, FontFamily};

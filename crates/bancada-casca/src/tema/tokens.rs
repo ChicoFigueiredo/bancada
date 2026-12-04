@@ -119,10 +119,10 @@ pub struct EstiloTexto {
 /// Os valores do `tokens.json`, pelo nome do token.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tokens {
-    cores: BTreeMap<String, (Color32, Color32)>,
-    medidas: HashMap<String, f32>,
-    sombras: HashMap<String, (egui::Shadow, egui::Shadow)>,
-    textos: HashMap<String, EstiloTexto>,
+    pub(crate) cores: BTreeMap<String, (Color32, Color32)>,
+    pub(crate) medidas: HashMap<String, f32>,
+    pub(crate) sombras: HashMap<String, (egui::Shadow, egui::Shadow)>,
+    pub(crate) textos: HashMap<String, EstiloTexto>,
 }
 
 impl Tokens {
@@ -212,7 +212,7 @@ pub struct DescricaoTema {
     #[serde(rename = "inspiration", default)]
     pub inspiracao: String,
     #[serde(rename = "colors", default)]
-    cores: BTreeMap<String, String>,
+    pub(crate) cores: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -233,7 +233,13 @@ pub struct TemaResolvido {
     pub id: String,
     pub nome: String,
     pub base: Base,
-    cores: BTreeMap<String, Color32>,
+    /// Família do catálogo (`bancada`, `bruma`… nos temas do Design System; a `family` do JSON
+    /// nos temas de compatibilidade).
+    pub familia: String,
+    pub(crate) cores: BTreeMap<String, Color32>,
+    /// O tema do Design System por trás deste (métricas da família e tokens em três níveis).
+    /// `None` nos temas de compatibilidade (`temas.json` do app).
+    pub ds: Option<std::sync::Arc<bancada_design::TemaDs>>,
 }
 
 impl TemaResolvido {
@@ -246,9 +252,9 @@ impl TemaResolvido {
 /// `tokens.json` + `temas.json`: os Temas que o usuário pode escolher.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogoDeTemas {
-    tokens: Tokens,
-    temas: Vec<TemaResolvido>,
-    descricoes: Vec<DescricaoTema>,
+    pub(crate) tokens: Tokens,
+    pub(crate) temas: Vec<TemaResolvido>,
+    pub(crate) descricoes: Vec<DescricaoTema>,
 }
 
 impl CatalogoDeTemas {
@@ -278,7 +284,9 @@ impl CatalogoDeTemas {
                 id: d.id.clone(),
                 nome: d.nome.clone(),
                 base: d.base,
+                familia: d.familia.clone(),
                 cores,
+                ds: None,
             });
         }
         Ok(Self {

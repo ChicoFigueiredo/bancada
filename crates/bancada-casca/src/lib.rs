@@ -28,6 +28,7 @@ pub mod captura;
 pub mod casca;
 pub mod comandos_comuns;
 pub mod componentes;
+pub mod fontes;
 pub mod i18n;
 pub mod icones;
 pub mod janela;
@@ -46,7 +47,7 @@ pub mod vista;
 pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAcao};
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
-pub use casca::{Casca, ConfigCasca, Estado, Preferencias, ids};
+pub use casca::{Casca, ConfigCasca, Estado, FORMATO_DAS_PREFERENCIAS, Preferencias, ids};
 pub use comandos_comuns::EstadoEdicao;
 pub use i18n::Textos;
 pub use icones::FamiliaDeIcones;
@@ -78,6 +79,9 @@ pub use tema::{
     CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, faixa_de_tom_com_acoes, selo_de_estado,
     selo_de_tom,
 };
+
+pub use bancada_design;
+pub use icones::{TracoDeIcone, catalogo_json, ids_do_catalogo, instalar_traco, resolver_alias};
 
 // Reexportados para o app usar as mesmas versões.
 pub use eframe;
