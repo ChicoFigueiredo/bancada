@@ -12,10 +12,12 @@
 //! | [`numerico`] | [`passo_numerico`], [`segmentado`], [`CampoComSlider`] |
 //! | [`ordem`] | [`lista_ordenavel`], [`linha_de_arvore`] |
 //! | [`janelas`] | [`DialogoDeConfirmacao`], [`janela_de_ferramentas`] |
+//! | [`estilo`] | [`EstiloDs`]: tokens do Design System (semânticos e por componente) para pintar |
 //! | [`abas`] | [`AbaDeDocumento`], [`EventoDeAbas`], [`abas_de_documento`] |
 //! | [`seletor_unicode`] | [`abrir_seletor_unicode`], [`seletor_unicode`](seletor_unicode::seletor_unicode), [`inserir_no_campo`] |
 
 pub mod abas;
+pub mod estilo;
 pub mod janelas;
 pub mod numerico;
 pub mod ordem;
@@ -30,6 +32,7 @@ pub use abas::{
     AbaDeDocumento, EventoDeAbas, GeometriaDasAbas, abas_de_documento,
     abas_de_documento_com_icones, geometria_das_abas,
 };
+pub use estilo::EstiloDs;
 pub use janelas::{
     BotaoDoDialogo, DialogoDeConfirmacao, JanelaDeFerramentas, ancora_da_janela,
     janela_de_ferramentas,

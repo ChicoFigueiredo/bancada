@@ -126,6 +126,16 @@ pub struct Tokens {
 }
 
 impl Tokens {
+    /// Sem nenhum token (as medidas caem nas reservas).
+    pub fn vazio() -> Self {
+        Self {
+            cores: BTreeMap::new(),
+            medidas: HashMap::new(),
+            sombras: HashMap::new(),
+            textos: HashMap::new(),
+        }
+    }
+
     pub fn ler(json: &str) -> Result<Self, ErroTokens> {
         let bruto: ArquivoTokens =
             serde_json::from_str(json).map_err(|e| ErroTokens::Json(e.to_string()))?;
