@@ -11,7 +11,7 @@ use std::sync::Arc;
 pub use tokens::{
     Base, CatalogoDeTemas, DescricaoTema, ErroTokens, EstiloTexto, TemaResolvido, Tokens,
 };
-pub use tons::{CoresDoTom, faixa_de_tom, selo_de_tom};
+pub use tons::{CoresDoTom, faixa_de_tom, faixa_de_tom_com_acoes, selo_de_estado, selo_de_tom};
 pub use verificacao::{
     FalhaDeContraste, NivelDeContraste, verificar_catalogo, verificar_contraste,
     verificar_contraste_aaa, verificar_contraste_nivel, verificar_tons, verificar_tons_do_catalogo,

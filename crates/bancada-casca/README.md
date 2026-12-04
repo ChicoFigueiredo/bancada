@@ -547,3 +547,7 @@ Paleta, histórico, flutuantes, temas) e a janela sem janela (`tests/janela.rs`,
 A casca traz um conjunto-base de ~80 ícones genéricos em português (`assets/icones/svg`, traço 1,5 em grade 24×24, desenhos próprios; fonte e `mapa.txt` gerados por `python3 scripts/gerar-icones.py`). Ele é sempre acrescentado embaixo da família do app (`FamiliaDeIcones::com_base`, aplicado por `Casca::nova`): o glifo do app vence quando o nome existe nos dois. As duas fontes usam a área de uso privado (U+E000…), então cada glifo é desenhado na própria família: use `glifo_e_familia(nome)`, não `get` + `familia`. Folha de contato: `cargo run -p bancada-casca --example icones`.
 
 Nos testes do app: `bancada_casca::teste::acoes_sem_icone(&acoes, &abas, &icones)` lista as Ações da Ribbon sem ícone. Um botão Grande sem ícone mostra um círculo vazado neutro no lugar dele.
+
+## Componentes genéricos (`componentes`)
+
+Sem domínio, só com os tokens do Tema: `botao_de_texto` (`EstiloBotao`: Padrão, Quieto, Primário), `botao_de_valor` com a `Origem` do valor (herdada em tinta suave, própria com ponto e tinta de destaque), `popover` e `secao`, `passo_numerico`, `segmentado`, `CampoComSlider` (slider, caixa livre, atalhos e patamar), `lista_ordenavel` (botões e arrasto), `linha_de_arvore`, `DialogoDeConfirmacao` e `janela_de_ferramentas`. Em `tema`: `selo_de_estado` (sem contorno) e `faixa_de_tom_com_acoes`. O app guarda o estado; o componente desenha e devolve o evento.
