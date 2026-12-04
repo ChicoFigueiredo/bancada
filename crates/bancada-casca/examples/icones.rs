@@ -1,12 +1,37 @@
-//! Folha de contato do conjunto-base de ícones: todos os nomes em 16 e 32 px, nos temas claro e
-//! escuro. `cargo run -p bancada-casca --example icones`.
+//! Folha de contato do catálogo de ícones: cada nome em 32 px nos quatro traços (r15, r175, q15,
+//! q2) lado a lado, e em 16 px no traço 1,5 redondo, nos temas claro e escuro. `cargo run -p bancada-casca --example icones`.
 //!
 //! Para conferência visual: `BANCADA_CAPTURA=/caminho/folha.ppm` grava a captura e fecha;
 //! `BANCADA_TEMA=escuro` escolhe o tema (padrão: claro).
 
 use bancada_casca::icones::nomes_base;
 use bancada_casca::{FamiliaDeIcones, eframe, egui};
-use egui::{Color32, FontId, RichText};
+use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+use egui::{Color32, FontData, FontFamily, FontId, RichText};
+
+/// Os quatro traços: (família do egui só deste exemplo, rótulo, fonte).
+const TRACOS: [(&str, &str, &[u8]); 4] = [
+    (
+        "traco-r15",
+        "1,5 redondo",
+        include_bytes!("../assets/icones/bancada-icones-r15.ttf"),
+    ),
+    (
+        "traco-r175",
+        "1,75 redondo",
+        include_bytes!("../assets/icones/bancada-icones-r175.ttf"),
+    ),
+    (
+        "traco-q15",
+        "1,5 reto",
+        include_bytes!("../assets/icones/bancada-icones-q15.ttf"),
+    ),
+    (
+        "traco-q2",
+        "2 reto",
+        include_bytes!("../assets/icones/bancada-icones-q2.ttf"),
+    ),
+];
 
 struct Folha {
     icones: FamiliaDeIcones,
@@ -22,13 +47,30 @@ impl eframe::App for Folha {
             for ins in self.icones.insercoes() {
                 ctx.add_font(ins);
             }
+            for (nome, _, bytes) in TRACOS {
+                ctx.add_font(FontInsert::new(
+                    nome,
+                    FontData::from_static(bytes),
+                    vec![InsertFontFamily {
+                        family: FontFamily::Name(nome.into()),
+                        priority: FontPriority::Highest,
+                    }],
+                ));
+            }
             ctx.set_visuals(if self.escuro {
                 egui::Visuals::dark()
             } else {
                 egui::Visuals::light()
             });
         }
-        let pronta = self.icones.pronta(&ctx);
+        let pronta = self.icones.pronta(&ctx)
+            && ctx.fonts(|f| {
+                TRACOS.iter().all(|(n, _, _)| {
+                    f.definitions()
+                        .families
+                        .contains_key(&FontFamily::Name((*n).into()))
+                })
+            });
         let (fundo, tinta, suave) = if self.escuro {
             (
                 Color32::from_rgb(0x1e, 0x20, 0x24),
@@ -52,21 +94,25 @@ impl eframe::App for Folha {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                     for nome in &nomes {
-                        let Some((g, fam)) = self.icones.glifo_e_familia(nome) else {
+                        let Some((g, _)) = self.icones.glifo_e_familia(nome) else {
                             continue;
                         };
-                        ui.allocate_ui(egui::vec2(104.0, 78.0), |ui| {
+                        ui.allocate_ui(egui::vec2(228.0, 78.0), |ui| {
                             ui.vertical_centered(|ui| {
                                 ui.horizontal(|ui| {
-                                    ui.add_space(24.0);
+                                    for (fam, rotulo, _) in TRACOS {
+                                        let f = FontFamily::Name(fam.into());
+                                        ui.label(
+                                            RichText::new(g)
+                                                .font(FontId::new(32.0, f))
+                                                .color(tinta),
+                                        )
+                                        .on_hover_text(rotulo);
+                                    }
+                                    ui.add_space(4.0);
+                                    let f16 = FontFamily::Name(TRACOS[0].0.into());
                                     ui.label(
-                                        RichText::new(g)
-                                            .font(FontId::new(32.0, fam.clone()))
-                                            .color(tinta),
-                                    );
-                                    ui.add_space(8.0);
-                                    ui.label(
-                                        RichText::new(g).font(FontId::new(16.0, fam)).color(tinta),
+                                        RichText::new(g).font(FontId::new(16.0, f16)).color(tinta),
                                     );
                                 });
                                 ui.label(RichText::new(*nome).size(11.0).color(suave));

@@ -1,0 +1,1590 @@
+{
+ "versao": "1.1.0",
+ "grade": "24x24",
+ "zona_segura": 2,
+ "tamanhos": [
+  16,
+  20,
+  24,
+  32
+ ],
+ "licenca": "a mesma do repositório bancada (MIT ou Apache-2.0)",
+ "resumo": {
+  "ids_minimos": 156,
+  "desenhos": 163,
+  "da_familia_base": 84,
+  "propostos": 79,
+  "aliases": 14
+ },
+ "icones": [
+  {
+   "id": "abrir",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "aceitar",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "confirmar"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "acessibilidade",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "acoplar-painel",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "adiantar",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "aguardando",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ajuda",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ajustar-tela",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ajustes",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "config",
+    "configuracoes",
+    "configurar"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "alca-arraste",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "alerta",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "aviso"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "alinhar-centro",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "alinhar-direita",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "alinhar-esquerda",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "alto-contraste",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço com preenchimento semântico",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "tema"
+   ]
+  },
+  {
+   "id": "anexar",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "anterior",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "app",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "arquivo",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "arvore",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "atalhos",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "teclado"
+   ]
+  },
+  {
+   "id": "atividade",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "atualizar",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "audio",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "avancar",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "backup",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "baixar",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "breadcrumb",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "buscar",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "pesquisar"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "cadeado",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "calendario",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "camadas",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "cancelar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "limpar-busca"
+   ]
+  },
+  {
+   "id": "chave",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "chevron-baixo",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "expandir"
+   ]
+  },
+  {
+   "id": "chevron-cima",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "recolher"
+   ]
+  },
+  {
+   "id": "chevron-direita",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "chevron-esquerda",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "colar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "compartilhar",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "computador",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "conectado",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "config",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "sol"
+   ]
+  },
+  {
+   "id": "copiar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "duplicar"
+   ]
+  },
+  {
+   "id": "densidade",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "desbloquear",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "desfazer",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "desfixar",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "desmarcar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "destacar-painel",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "disco",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "dispositivo",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "dividir",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "documento",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "documento-ok",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "duplicar",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "copiar"
+   ]
+  },
+  {
+   "id": "editar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "emoji",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "enviar",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "erro",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "estrela",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "etiqueta",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "excluir",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "lixeira"
+   ]
+  },
+  {
+   "id": "expandir",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "chevron-baixo"
+   ]
+  },
+  {
+   "id": "exportar",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "externo"
+   ]
+  },
+  {
+   "id": "externo",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": [
+    "exportar"
+   ]
+  },
+  {
+   "id": "fechar",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "fechar-janela"
+   ],
+   "semelhantes": [
+    "fechar-janela"
+   ]
+  },
+  {
+   "id": "fechar-janela",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "fechar"
+   ]
+  },
+  {
+   "id": "filtrar",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "fixar",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "foco",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "fone",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "grade",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "grafico",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "grafico-pizza",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "gravar",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço com preenchimento semântico",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "historico",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "restaurar"
+   ]
+  },
+  {
+   "id": "ia",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "imagem",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "importar",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "imprimir",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "info",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "sobre"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "iniciar",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "tocar"
+   ]
+  },
+  {
+   "id": "inicio",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "italico",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "janela",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "limpar-busca",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "cancelar"
+   ]
+  },
+  {
+   "id": "linha-do-tempo",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "link",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "lista",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": [
+    "lista-marcadores"
+   ]
+  },
+  {
+   "id": "lista-marcadores",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": [
+    "lista"
+   ]
+  },
+  {
+   "id": "lista-numerada",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "livro",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "lixeira",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "excluir"
+   ]
+  },
+  {
+   "id": "lua",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "mais",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "adicionar"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "mais-opcoes",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "marcar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "maximizar",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "menos",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "remover"
+   ],
+   "semelhantes": [
+    "minimizar"
+   ]
+  },
+  {
+   "id": "menu",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "menu-sistema",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "microfone",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "minimizar",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "menos"
+   ]
+  },
+  {
+   "id": "monitor",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "mudo",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "negrito",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "notificacao",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "alertas"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "nova-janela",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "nova-pasta",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "novo",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "nuvem",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "oculto",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "olho",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ordem-crescente",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ordem-decrescente",
+   "dominio": "Navegar e localizar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": [
+    "ordenar"
+   ]
+  },
+  {
+   "id": "ordenar",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": [
+    "ordem-decrescente"
+   ]
+  },
+  {
+   "id": "painel-direito",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "painel-esquerdo",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "paleta",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "paleta-comandos"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "parar",
+   "dominio": "Transporte e dispositivos",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "pasta",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "pausar",
+   "dominio": "Transporte e dispositivos",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "pdf",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "propriedades",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "proximo",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "recolher",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "chevron-cima"
+   ]
+  },
+  {
+   "id": "recortar",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "recuperar-da-lixeira",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "refazer",
+   "dominio": "Editar e selecionar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "relatorio",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "relogio",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "tempo"
+   ],
+   "semelhantes": []
+  },
+  {
+   "id": "repetir",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "restaurar",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [
+    "restaurar-janela"
+   ],
+   "semelhantes": [
+    "historico"
+   ]
+  },
+  {
+   "id": "restaurar-janela",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "retomar",
+   "dominio": "Legado da família-base",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "retroceder",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ribbon-classico",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ribbon-recolher",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "ribbon-simples",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "sair-tela-cheia",
+   "dominio": "Janela e superfícies",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "salvar",
+   "dominio": "Arquivo e coleção",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "salvar-como",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "selecao-multipla",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "sem-conexao",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "simbolo-unicode",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "sincronizar",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "sol",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "config"
+   ]
+  },
+  {
+   "id": "sublinhado",
+   "dominio": "Editar e selecionar",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "sucesso",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "tabela",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "teclado",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "atalhos"
+   ]
+  },
+  {
+   "id": "tela-cheia",
+   "dominio": "Janela e superfícies",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "tema",
+   "dominio": "Visualização e organização",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "alto-contraste"
+   ]
+  },
+  {
+   "id": "tocar",
+   "dominio": "Transporte e dispositivos",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": [
+    "iniciar"
+   ]
+  },
+  {
+   "id": "usuario",
+   "dominio": "Estado, ajuda e identidade",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "velocidade",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "video",
+   "dominio": "Arquivo e coleção",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "voltar",
+   "dominio": "Navegar e localizar",
+   "origem": "família-base do repositório",
+   "variante": "traço",
+   "rtl": "espelha",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "volume",
+   "dominio": "Transporte e dispositivos",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "zoom-100",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "zoom-mais",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  },
+  {
+   "id": "zoom-menos",
+   "dominio": "Visualização e organização",
+   "origem": "proposto nesta entrega, aguarda aprovação",
+   "variante": "traço",
+   "rtl": "preserva",
+   "aliases": [],
+   "semelhantes": []
+  }
+ ],
+ "aliases": {
+  "pesquisar": "buscar",
+  "config": "ajustes",
+  "configuracoes": "ajustes",
+  "configurar": "ajustes",
+  "sobre": "info",
+  "tempo": "relogio",
+  "alertas": "notificacao",
+  "confirmar": "aceitar",
+  "adicionar": "mais",
+  "remover": "menos",
+  "aviso": "alerta",
+  "fechar-janela": "fechar",
+  "restaurar-janela": "restaurar",
+  "paleta-comandos": "paleta"
+ }
+}

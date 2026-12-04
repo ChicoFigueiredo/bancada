@@ -2,8 +2,9 @@
 //! casca desenha os ícones por nome. O SBF usa Material Symbols Rounded, o Chess usa Phosphor;
 //! a casca não embute nenhuma das duas. Sem glifo para um nome, o botão mostra só o rótulo.
 //!
-//! A casca também traz um conjunto-base de ícones genéricos (traço de 1,5 em grade 24×24,
-//! desenhos próprios; fonte gerada por `scripts/gerar-icones.py`), em [`FamiliaDeIcones::base`].
+//! A casca também traz o catálogo de ícones do Design System (163 desenhos em grade 24×24, só
+//! traço em `currentColor`; quatro fontes, uma por traço, geradas por `scripts/gerar-icones.py`
+//! com os mesmos códigos), em [`FamiliaDeIcones::base`]. [`instalar_traco`] troca o desenho.
 //! Ele entra só como reserva ([`FamiliaDeIcones::com_base`]): o glifo do app vence quando o
 //! nome existe nos dois. As duas fontes usam a área de uso privado (U+E000…), então os códigos
 //! colidem; por isso cada glifo é desenhado na família de fonte dele (use
@@ -20,8 +21,133 @@ pub const FAMILIA_ICONES: &str = "bancada-icones";
 /// Nome da família do egui onde a fonte do conjunto-base da casca é registrada.
 pub const FAMILIA_ICONES_BASE: &str = "bancada-icones-base";
 
-static FONTE_BASE: &[u8] = include_bytes!("../assets/icones/bancada-icones-base.ttf");
+static FONTE_R15: &[u8] = include_bytes!("../assets/icones/bancada-icones-r15.ttf");
+static FONTE_R175: &[u8] = include_bytes!("../assets/icones/bancada-icones-r175.ttf");
+static FONTE_Q15: &[u8] = include_bytes!("../assets/icones/bancada-icones-q15.ttf");
+static FONTE_Q2: &[u8] = include_bytes!("../assets/icones/bancada-icones-q2.ttf");
+const CATALOGO_JSON: &str = include_str!("../assets/icones/catalogo.json");
 const MAPA_BASE: &str = include_str!("../assets/icones/mapa.txt");
+
+/// O traço do Design System: espessura e pontas do desenho dos ícones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TracoDeIcone {
+    /// 1,5 redondo (famílias bancada e estudio).
+    #[default]
+    Redondo15,
+    /// 1,75 redondo (bruma).
+    Redondo175,
+    /// 1,5 square/miter (oficina).
+    Reto15,
+    /// 2 square/miter (alto-contraste).
+    Reto2,
+}
+
+impl TracoDeIcone {
+    /// O traço de uma família do Design System ("bruma", "oficina", "alto-contraste"; o resto
+    /// usa o redondo 1,5).
+    pub fn da_familia(familia: &str) -> Self {
+        match familia {
+            "bruma" => Self::Redondo175,
+            "oficina" => Self::Reto15,
+            "alto-contraste" => Self::Reto2,
+            _ => Self::Redondo15,
+        }
+    }
+
+    fn fonte(self) -> &'static [u8] {
+        match self {
+            Self::Redondo15 => FONTE_R15,
+            Self::Redondo175 => FONTE_R175,
+            Self::Reto15 => FONTE_Q15,
+            Self::Reto2 => FONTE_Q2,
+        }
+    }
+}
+
+fn insercao_base(traco: TracoDeIcone) -> FontInsert {
+    // Só na família própria: na proporcional ela colidiria com a fonte do app.
+    FontInsert::new(
+        FAMILIA_ICONES_BASE,
+        FontData::from_static(traco.fonte()),
+        vec![InsertFontFamily {
+            family: FontFamily::Name(FAMILIA_ICONES_BASE.into()),
+            priority: FontPriority::Highest,
+        }],
+    )
+}
+
+/// (Re)registra a fonte do traço sob a família `bancada-icones-base`: o desenho troca na hora,
+/// o código do glifo é o mesmo. Chame de dentro de um quadro (`ui`/`update`); é barato repetir a
+/// chamada a cada quadro (não faz nada se o traço já está instalado). Se a família ainda não
+/// existe, instala-a com este traço.
+pub fn instalar_traco(ctx: &egui::Context, traco: TracoDeIcone) {
+    let alvo = traco.fonte();
+    let defs = ctx.fonts(|f| f.definitions().clone());
+    let familia = FontFamily::Name(FAMILIA_ICONES_BASE.into());
+    match defs.font_data.get(FAMILIA_ICONES_BASE) {
+        Some(d) if d.font.as_ptr() == alvo.as_ptr() && d.font.len() == alvo.len() => {}
+        Some(_) => {
+            let mut defs = defs;
+            defs.font_data.insert(
+                FAMILIA_ICONES_BASE.to_owned(),
+                Arc::new(FontData::from_static(alvo)),
+            );
+            let lista = defs.families.entry(familia).or_default();
+            if !lista.iter().any(|n| n == FAMILIA_ICONES_BASE) {
+                lista.insert(0, FAMILIA_ICONES_BASE.to_owned());
+            }
+            ctx.set_fonts(defs);
+        }
+        None => ctx.add_font(insercao_base(traco)),
+    }
+}
+
+/// O JSON do catálogo do Design System (ids, domínio, origem, variante, rtl, apelidos).
+pub fn catalogo_json() -> &'static str {
+    CATALOGO_JSON
+}
+
+/// Os ids dos desenhos do catálogo (sem apelidos), em ordem alfabética.
+pub fn ids_do_catalogo() -> Vec<&'static str> {
+    static IDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        let v: serde_json::Value = serde_json::from_str(CATALOGO_JSON).expect("catalogo.json");
+        let mut ids: Vec<&'static str> = Vec::new();
+        for ic in v["icones"].as_array().expect("icones") {
+            let id = ic["id"].as_str().expect("id").to_owned();
+            ids.push(Box::leak(id.into_boxed_str()));
+        }
+        ids.sort_unstable();
+        ids
+    })
+    .clone()
+}
+
+/// Resolve um apelido para o id do desenho (um id com desenho próprio volta como veio, assim
+/// como um nome desconhecido). A resolução usa os códigos do `mapa.txt`: apelidos e id
+/// compartilham o mesmo glifo.
+pub fn resolver_alias(nome: &str) -> &str {
+    static ALVOS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    let alvos = ALVOS.get_or_init(|| {
+        let mut por_codigo: HashMap<&str, Vec<&'static str>> = HashMap::new();
+        for l in MAPA_BASE.lines() {
+            if let Some((n, c)) = l.split_once('\t') {
+                por_codigo.entry(c.trim()).or_default().push(n);
+            }
+        }
+        let ids = ids_do_catalogo();
+        let mut m = HashMap::new();
+        for nomes in por_codigo.values() {
+            if let Some(id) = nomes.iter().find(|n| ids.binary_search(n).is_ok()) {
+                for n in nomes {
+                    m.insert(*n, *id);
+                }
+            }
+        }
+        m
+    });
+    alvos.get(nome).copied().unwrap_or(nome)
+}
 
 /// nome → glifo do conjunto-base (lido do `mapa.txt` gerado junto com a fonte).
 fn mapa_base() -> &'static HashMap<&'static str, String> {
@@ -174,15 +300,7 @@ impl FamiliaDeIcones {
     pub fn insercoes(&self) -> Vec<FontInsert> {
         let mut v: Vec<FontInsert> = self.insercao().into_iter().collect();
         if self.base {
-            // Só na família própria: na proporcional ela colidiria com a fonte do app.
-            v.push(FontInsert::new(
-                FAMILIA_ICONES_BASE,
-                FontData::from_static(FONTE_BASE),
-                vec![InsertFontFamily {
-                    family: FontFamily::Name(FAMILIA_ICONES_BASE.into()),
-                    priority: FontPriority::Highest,
-                }],
-            ));
+            v.push(insercao_base(TracoDeIcone::default()));
         }
         v
     }
@@ -258,10 +376,10 @@ mod testes {
     #[test]
     fn mapa_do_conjunto_base_e_consistente() {
         let nomes = nomes_base();
-        assert!(nomes.len() >= 70, "só {} nomes", nomes.len());
+        assert!(nomes.len() >= 170, "só {} nomes", nomes.len());
         for n in &nomes {
             assert!(
-                n.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+                n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
                 "nome fora do padrão: {n}"
             );
         }
