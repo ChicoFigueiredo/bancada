@@ -109,7 +109,7 @@ impl Demonstracao {
             }
             "dica" | "dica-escuro" => {
                 // Ação comum com atalho e KeyTip: "Novo item" (Ctrl+N), na aba Início.
-                e.ribbon.aba_ativa = Some("inicio".into());
+                e.ribbon.aba_ativa = Some(bancada_casca::ids::ABA_INICIO.into());
                 fixar_ponteiro(ctx, egui::pos2(243.0, 92.0));
                 if cena == "dica-escuro" {
                     casca.definir_aparencia(Some("noite"), None, None);
@@ -126,7 +126,7 @@ impl Demonstracao {
                 fixar_ponteiro(ctx, egui::pos2(233.0, 92.0));
             }
             "lancador" | "lancador-escuro" => {
-                e.ribbon.aba_ativa = Some("inicio".into());
+                e.ribbon.aba_ativa = Some(bancada_casca::ids::ABA_INICIO.into());
                 if cena == "lancador-escuro" {
                     casca.definir_aparencia(Some("noite"), None, None);
                 }

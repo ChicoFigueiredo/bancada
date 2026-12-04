@@ -1,0 +1,303 @@
+# Aliases curados do Bancada (pt-BR e en) para símbolos recorrentes.
+# Colunas separadas por TAB:
+#   1 alvos      graficos (ou U+XXXX[ U+YYYY]) separados por espaço; vale o mesmo para todos
+#   2 categoria  categoria primária (snake_case) ou "-" para manter a calculada
+#   3 tambem     outras abas onde o item aparece (vírgula) ou "-"
+#   4 nome_pt    nome localizado pt-BR (substitui o do CLDR) ou "-"
+#   5 nome_en    nome localizado en ou "-"
+#   6 aliases    sinônimos pesquisáveis separados por "|" (qualquer idioma)
+# Linhas iniciadas por # e linhas em branco são ignoradas.
+# Hebraico e letterlike: aleph/alef/álef devem achar ℵ e א (spec 7.1).
+א	-	-	letra hebraica alef	Hebrew letter alef	aleph|alef|álef|alefe|alef hebraico
+ℵ	matematica	conjuntos	símbolo alef (cardinal transfinito)	alef symbol	aleph|alef|álef|alefe|aleph zero|aleph null|cardinal infinito|cardinalidade
+ℶ	matematica	conjuntos	-	-	beth|bet|cardinal beth
+ℷ	matematica	conjuntos	-	-	gimel|guímel
+ℸ	matematica	conjuntos	-	-	daleth|dálet
+# Conjuntos
+∅	conjuntos	matematica	conjunto vazio	empty set	vazio|conjunto vazio|empty set|null set|nulo|vazio matemático
+∈	conjuntos	algebra	pertence a	element of	pertence|elemento de|pertinência|belongs to|in|element of|member of
+∉	conjuntos	algebra	não pertence a	not an element of	não pertence|nao pertence|não é elemento de|not in|not element of
+∋	conjuntos	-	contém como elemento	contains as member	contém|contem|tem como elemento|ni|contains
+∌	conjuntos	-	não contém como elemento	does not contain as member	não contém|nao contem
+∩	conjuntos	matematica	interseção	intersection	interseção|intersecção|interseccao|intersecao|intersection|cap|e de conjuntos|meet
+∪	conjuntos	matematica	união	union	união|uniao|union|cup|ou de conjuntos|join
+⋂	conjuntos	matematica	interseção grande	n-ary intersection	interseção grande|interseção n-ária|big cap|n-ary intersection
+⋃	conjuntos	matematica	união grande	n-ary union	união grande|união n-ária|big cup|n-ary union
+⊂	conjuntos	matematica	subconjunto próprio	subset	subconjunto|contido|está contido|subset|proper subset|contido propriamente
+⊃	conjuntos	matematica	superconjunto próprio	superset	superconjunto|contém|contem|superset|proper superset
+⊄	conjuntos	-	não é subconjunto	not a subset	não contido|nao contido|não subconjunto|not subset
+⊅	conjuntos	-	não é superconjunto	not a superset	não superconjunto|not superset
+⊆	conjuntos	matematica	subconjunto ou igual	subset or equal	subconjunto ou igual|contido ou igual|subseteq|subset or equal
+⊇	conjuntos	matematica	superconjunto ou igual	superset or equal	superconjunto ou igual|contém ou igual|supseteq|superset or equal
+⊈	conjuntos	-	não é subconjunto nem igual	not subset or equal	não contido nem igual|nsubseteq
+⊉	conjuntos	-	não é superconjunto nem igual	not superset or equal	nsupseteq
+⊊	conjuntos	-	subconjunto estrito	subset of with not equal to	subconjunto estrito|subsetneq
+⊋	conjuntos	-	superconjunto estrito	superset of with not equal to	superconjunto estrito|supsetneq
+∖	conjuntos	-	diferença de conjuntos	set minus	diferença|diferença de conjuntos|menos de conjunto|set minus|set difference|complemento relativo
+∁	conjuntos	-	complemento	complement	complemento|complemento de conjunto|complement
+△	conjuntos	-	-	-	diferença simétrica|symmetric difference|triangulo
+⊎	conjuntos	matematica	união de multiconjuntos	multiset union	união disjunta|multiset union|uplus
+⊔	conjuntos	matematica	-	-	união disjunta|square cup|sqcup
+⊓	conjuntos	matematica	-	-	square cap|sqcap
+ℕ	conjuntos	matematica	números naturais	natural numbers	naturais|números naturais|numeros naturais|conjunto dos naturais|natural numbers|naturals|N dupla
+ℤ	conjuntos	matematica	números inteiros	integers	inteiros|números inteiros|numeros inteiros|conjunto dos inteiros|integers|Z dupla
+ℚ	conjuntos	matematica	números racionais	rational numbers	racionais|números racionais|numeros racionais|conjunto dos racionais|rationals|Q dupla
+ℝ	conjuntos	matematica	números reais	real numbers	reais|números reais|numeros reais|conjunto dos reais|real numbers|reals|R dupla
+ℂ	conjuntos	matematica	números complexos	complex numbers	complexos|números complexos|numeros complexos|conjunto dos complexos|complex numbers|C dupla
+ℙ	conjuntos	matematica	números primos	prime numbers	primos|números primos|numeros primos|conjunto dos primos|primes|probabilidade|P dupla
+ℍ	conjuntos	matematica	quatérnios	quaternions	quatérnios|quaternios|quaternions|H dupla
+𝔽	conjuntos	matematica	-	-	corpo|campo|field|F dupla
+# Álgebra e operadores
++	algebra	-	mais	plus sign	mais|soma|adição|adicao|plus|add|addition
+−	algebra	-	menos (sinal matemático)	minus sign	menos|subtração|subtracao|minus|subtract|subtraction|negativo
+×	algebra	-	vezes	multiplication sign	vezes|multiplicação|multiplicacao|times|multiply|multiplication|produto cartesiano|cruz
+÷	algebra	-	dividido por	division sign	dividido|divisão|divisao|dividir|obelus|divide|division
+±	algebra	-	mais ou menos	plus-minus sign	mais ou menos|plus minus|plus or minus|pm
+∓	algebra	-	menos ou mais	minus-or-plus sign	menos ou mais|minus plus|mp
+=	algebra	-	igual	equals sign	igual|igualdade|equals|equal
+≠	algebra	-	diferente de	not equal to	diferente|não igual|nao igual|different|not equal|neq|ne
+≈	algebra	-	aproximadamente igual	almost equal to	aproximadamente igual|aproximado|approx|approximately equal|almost equal
+≃	algebra	-	-	-	assintoticamente igual|asymptotically equal
+≅	algebra	-	congruente	congruent to	congruente|congruência|isomorfo|congruent|isomorphic
+≡	algebra	-	idêntico a (equivalente)	identical to	idêntico|equivalente|congruente módulo|identical|equivalent|triple bar|três barras
+≢	algebra	-	-	-	não idêntico|not identical|nequiv
+≤	algebra	-	menor ou igual	less-than or equal to	menor ou igual|menor igual|less or equal|leq|le|less than or equal
+≥	algebra	-	maior ou igual	greater-than or equal to	maior ou igual|maior igual|greater or equal|geq|ge|greater than or equal
+<	algebra	-	menor que	less-than sign	menor que|menor|less than|less
+>	algebra	-	maior que	greater-than sign	maior que|maior|greater than|greater
+≪	algebra	-	muito menor que	much less-than	muito menor|much less than|ll
+≫	algebra	-	muito maior que	much greater-than	muito maior|much greater than|gg
+∝	algebra	-	proporcional a	proportional to	proporcional|proportional|varia diretamente
+∞	algebra	-	infinito	infinity	infinito|infinity|infinite|lemniscata
+∑	algebra	-	somatório	n-ary summation	somatório|somatorio|soma|sigma grande|sum|summation|sigma maiúsculo operador
+∏	algebra	-	produtório	n-ary product	produtório|produtorio|produto|pi grande|product|big pi
+∐	algebra	-	coproduto	n-ary coproduct	coproduto|coproduct
+√	algebra	-	raiz quadrada	square root	raiz quadrada|raiz|radical|square root|root|sqrt
+∛	algebra	-	raiz cúbica	cube root	raiz cúbica|raiz cubica|cube root|cbrt
+∜	algebra	-	raiz quarta	fourth root	raiz quarta|fourth root
+∫	algebra	-	integral	integral	integral|integral indefinida|integral definida|integrate
+∬	algebra	-	integral dupla	double integral	integral dupla|double integral
+∭	algebra	-	integral tripla	triple integral	integral tripla|triple integral
+∮	algebra	-	integral de linha	contour integral	integral de linha|integral de contorno|contour integral|line integral
+∂	algebra	-	derivada parcial	partial differential	derivada parcial|parcial|partial|partial derivative|del
+∇	algebra	-	nabla (gradiente)	nabla	nabla|gradiente|del|gradient|divergente|rotacional
+∆	algebra	-	incremento	increment	delta maiúsculo|incremento|laplaciano|increment|laplacian
+∀	algebra	-	para todo	for all	para todo|qualquer que seja|quantificador universal|for all|forall|universal quantifier
+∃	algebra	-	existe	there exists	existe|existe pelo menos um|quantificador existencial|there exists|exists|existential quantifier
+∄	algebra	-	não existe	there does not exist	não existe|nao existe|nenhum|does not exist|nexists
+¬	algebra	-	negação	not sign	negação|negacao|não lógico|not|negation|logical not
+∧	algebra	-	e lógico	logical and	e lógico|conjunção|and|logical and|wedge|conjunction
+∨	algebra	-	ou lógico	logical or	ou lógico|disjunção|or|logical or|vee|disjunction
+⊕	algebra	-	soma direta (ou exclusivo)	circled plus	soma direta|ou exclusivo|xor|direct sum|circled plus|circle plus
+⊗	algebra	-	produto tensorial	circled times	produto tensorial|tensor|tensor product|circled times|circle times
+⊖	algebra	-	-	-	circled minus|circle minus
+⊙	algebra	-	-	-	produto de Hadamard|circled dot|circle dot|hadamard
+⊥	algebra	-	perpendicular (falso)	up tack	perpendicular|ortogonal|falso|contradição|bottom|up tack|orthogonal|falsum
+⊤	algebra	-	verdadeiro (topo)	down tack	verdadeiro|topo|tautologia|top|down tack|verum
+⊢	algebra	-	prova (derivável)	right tack	prova|deriva|demonstra|turnstile|proves|entails|derives
+⊨	algebra	-	modela (verdadeiro em)	true	modela|satisfaz|consequência semântica|models|satisfies|double turnstile
+∥	algebra	-	paralelo a	parallel to	paralelo|paralelas|parallel|norma
+∠	algebra	-	ângulo	angle	ângulo|angulo|angle
+∟	algebra	-	ângulo reto	right angle	ângulo reto|angulo reto|right angle
+∴	algebra	-	portanto	therefore	portanto|logo|therefore
+∵	algebra	-	porque	because	porque|pois|because
+∘	algebra	-	composição	ring operator	composição|composicao|composta|círculo pequeno|compose|composition|ring operator|compose function
+⋅	algebra	-	ponto operador	dot operator	ponto|produto escalar|dot|dot operator|dot product
+∙	algebra	-	marcador pequeno	bullet operator	bullet operator|marcador
+∗	algebra	-	operador asterisco	asterisk operator	asterisco|convolução|asterisk|convolution
+⌊	algebra	-	piso (esquerda)	left floor	piso|chão|floor|floor left|left floor
+⌋	algebra	-	piso (direita)	right floor	piso|chão|floor|floor right|right floor
+⌈	algebra	-	teto (esquerda)	left ceiling	teto|ceiling|ceil left|left ceiling
+⌉	algebra	-	teto (direita)	right ceiling	teto|ceiling|ceil right|right ceiling
+‖	algebra	-	barra dupla (norma)	double vertical line	norma|barra dupla|double bar|norm|double vertical bar
+⟨	algebra	-	-	-	produto interno|bra|angle bracket|chevron|langle
+⟩	algebra	-	-	-	produto interno|ket|angle bracket|chevron|rangle
+ℓ	algebra	matematica	ele minúsculo cursivo	script small l	ele cursivo|script l|ell|litro
+ℏ	algebra	matematica	h cortado (constante de Planck reduzida)	planck constant over two pi	constante de Planck reduzida|h cortado|h barra|hbar|planck
+ℎ	algebra	matematica	constante de Planck	planck constant	constante de Planck|planck
+°	algebra	-	grau	degree sign	grau|graus|temperatura|ângulo em graus|degree|degrees
+′	algebra	pontuacao	primo	prime	primo|minuto|pés|derivada|prime|minute|feet
+″	algebra	pontuacao	segundo (duplo primo)	double prime	duplo primo|segundo|polegadas|double prime|second|inches
+‰	algebra	pontuacao	por mil	per mille sign	por mil|permil|per mille|permille
+%	algebra	pontuacao	por cento	percent sign	por cento|porcentagem|percentual|percent|percentage
+½	algebra	-	um meio	vulgar fraction one half	meio|um meio|metade|um sobre dois|half|one half|1/2
+¼	algebra	-	um quarto	vulgar fraction one quarter	um quarto|quarto|quarter|one quarter|1/4
+¾	algebra	-	três quartos	vulgar fraction three quarters	três quartos|tres quartos|three quarters|3/4
+²	algebra	-	elevado ao quadrado	superscript two	ao quadrado|quadrado|elevado a dois|expoente 2|squared|superscript 2|square
+³	algebra	-	elevado ao cubo	superscript three	ao cubo|cubo|elevado a três|expoente 3|cubed|superscript 3|cube
+¹	algebra	-	-	-	expoente 1|superscript 1
+ⁿ	algebra	-	-	-	expoente n|enésima potência|superscript n|nth power
+⁻	algebra	-	-	-	expoente menos|superscript minus
+⁺	algebra	-	-	-	expoente mais|superscript plus
+↦	setas	algebra	-	-	mapeia para|função|maps to|mapsto
+⇒	setas	algebra	implica	rightwards double arrow	implica|então|se então|implies|double arrow right|rightarrow implies
+⇐	setas	algebra	é implicado por	leftwards double arrow	implicado por|implied by|double arrow left
+⇔	setas	algebra	se e somente se	left right double arrow	se e somente se|sse|equivalência|bicondicional|iff|if and only if|biconditional|double arrow both
+⟹	setas	algebra	implica (longo)	long rightwards double arrow	implica longo|long implies|implies
+⟺	setas	algebra	se e somente se (longo)	long left right double arrow	se e somente se longo|iff|long iff
+# Setas
+←	setas	-	seta para a esquerda	leftwards arrow	seta esquerda|esquerda|left arrow|leftwards arrow|arrow left
+→	setas	-	seta para a direita	rightwards arrow	seta direita|direita|right arrow|rightwards arrow|arrow right|tende a|limite
+↑	setas	-	seta para cima	upwards arrow	seta cima|para cima|up arrow|upwards arrow|arrow up
+↓	setas	-	seta para baixo	downwards arrow	seta baixo|para baixo|down arrow|downwards arrow|arrow down
+↔	setas	-	seta nos dois sentidos	left right arrow	seta dupla|esquerda direita|left right arrow|both ways|bidirectional
+↕	setas	-	seta vertical nos dois sentidos	up down arrow	seta vertical|cima baixo|up down arrow
+↩	setas	-	seta com retorno à esquerda	leftwards arrow with hook	retorno|desfazer|undo|return|hook arrow
+⟶	setas	algebra	seta longa para a direita	long rightwards arrow	seta longa|long arrow right|long right arrow
+↪	setas	-	seta com gancho à direita	rightwards arrow with hook	gancho|inclusão|hook arrow|inclusion
+⏎	setas	-	tecla Enter	return symbol	enter|retorno de carro|return|carriage return
+# Moedas
+€	moedas	-	euro	euro sign	euro|eur|moeda europeia
+£	moedas	-	libra esterlina	pound sign	libra|libra esterlina|gbp|pound|sterling
+¥	moedas	-	iene ou yuan	yen sign	iene|yen|yuan|renminbi|jpy|cny
+¢	moedas	-	centavo	cent sign	centavo|centavos|cent|cents
+$	moedas	-	cifrão (dólar)	dollar sign	cifrão|cifrao|dólar|dolar|dollar|peso|usd
+₿	moedas	-	bitcoin	bitcoin sign	bitcoin|btc|criptomoeda
+₹	moedas	-	rupia indiana	indian rupee sign	rupia|rúpia|rupee|inr
+₩	moedas	-	won	won sign	won|krw|coreia
+₽	moedas	-	rublo	ruble sign	rublo|ruble|rouble|rub
+₺	moedas	-	lira turca	turkish lira sign	lira turca|turkish lira|try
+₪	moedas	-	novo shekel	new sheqel sign	shekel|sheqel|novo shekel|ils|israel
+₫	moedas	-	dong	dong sign	dong|vnd|vietnã
+₱	moedas	-	peso filipino	peso sign	peso|peso filipino|php
+¤	moedas	-	moeda genérica	currency sign	moeda|moeda genérica|currency|generic currency
+# Pontuação e tipografia
+…	pontuacao	-	reticências	horizontal ellipsis	reticências|reticencias|três pontos|ellipsis|dot dot dot
+—	pontuacao	-	travessão	em dash	travessão|travessao|travessão longo|em dash|dash|long dash
+–	pontuacao	-	meia-risca	en dash	meia risca|meia-risca|travessão curto|en dash|intervalo
+‐	pontuacao	-	hífen	hyphen	hífen|hifen|hyphen
+‑	pontuacao	-	hífen não separável	non-breaking hyphen	hífen rígido|hifen rigido|non breaking hyphen|nb hyphen
+«	pontuacao	-	aspas angulares de abertura	left-pointing double angle quotation mark	aspas|aspas francesas|guillemets|aspas angulares|left guillemet
+»	pontuacao	-	aspas angulares de fechamento	right-pointing double angle quotation mark	aspas|aspas francesas|guillemets|aspas angulares|right guillemet
+“	pontuacao	-	aspas duplas de abertura	left double quotation mark	aspas|aspas curvas|aspas duplas|smart quotes|curly quotes|left quote
+”	pontuacao	-	aspas duplas de fechamento	right double quotation mark	aspas|aspas curvas|aspas duplas|smart quotes|curly quotes|right quote
+‘	pontuacao	-	aspas simples de abertura	left single quotation mark	aspas simples|apóstrofo|single quote|left single quote
+’	pontuacao	-	aspas simples de fechamento (apóstrofo)	right single quotation mark	aspas simples|apóstrofo|apostrofo|apostrophe|single quote|right single quote
+„	pontuacao	-	aspas baixas	double low-9 quotation mark	aspas baixas|aspas alemãs|low quote|german quote
+¿	pontuacao	-	interrogação invertida	inverted question mark	interrogação invertida|interrogacao invertida|inverted question mark|espanhol
+¡	pontuacao	-	exclamação invertida	inverted exclamation mark	exclamação invertida|exclamacao invertida|inverted exclamation mark|espanhol
+§	pontuacao	-	parágrafo (seção)	section sign	seção|secao|parágrafo|paragrafo|artigo|section sign|section
+¶	pontuacao	-	marca de parágrafo	pilcrow sign	parágrafo|paragrafo|pilcrow|paragraph mark|pé de mosca
+†	pontuacao	-	adaga	dagger	adaga|cruz|nota de rodapé|dagger|obelus|footnote
+‡	pontuacao	-	adaga dupla	double dagger	adaga dupla|double dagger|footnote
+•	pontuacao	-	marcador (bolinha)	bullet	marcador|bolinha|bullet|bullet point|item de lista
+·	pontuacao	algebra	ponto médio	middle dot	ponto médio|ponto do meio|interpunct|middle dot|middot|ponto volante
+№	pontuacao	-	número (abreviação)	numero sign	número|numero|numero sign|n.º
+©	pontuacao	simbolos	direitos autorais	copyright sign	copyright|direitos autorais|direito autoral|copyleft|c em círculo|copyright sign
+®	pontuacao	simbolos	marca registrada	registered sign	marca registrada|registered|r em círculo|registered trademark
+™	pontuacao	simbolos	marca comercial	trade mark sign	marca comercial|trademark|trade mark|tm|marca
+⁂	pontuacao	-	asterismo	asterism	asterismo|asterism
+‽	pontuacao	-	interrobang	interrobang	interrobang|interrogação exclamação|interrobang
+# Invisíveis, espaços e controles de direção (inserção só com escolha explícita)
+U+200D	-	-	junção de largura zero (ZWJ)	zero width joiner	zwj|junção de largura zero|junção sem largura|zero width joiner|joiner|junta emoji
+U+200C	-	-	não junção de largura zero (ZWNJ)	zero width non-joiner	zwnj|não junção de largura zero|zero width non joiner|non joiner|separador
+U+200B	-	-	espaço de largura zero	zero width space	zwsp|espaço de largura zero|espaço sem largura|zero width space|quebra opcional
+U+2060	-	-	junção de palavras	word joiner	wj|junção de palavras|word joiner|sem quebra
+U+FEFF	-	-	marca de ordem de bytes (BOM)	zero width no-break space	bom|byte order mark|marca de ordem de bytes|zwnbsp
+U+00A0	-	-	espaço não separável	no-break space	nbsp|espaço não separável|espaço rígido|espaco nao separavel|non breaking space|no break space|espaço duro
+U+00AD	-	-	hífen suave	soft hyphen	shy|hífen suave|hifen suave|soft hyphen|hífen opcional
+U+202F	-	-	espaço fino não separável	narrow no-break space	nnbsp|espaço fino não separável|narrow no break space|espaço fino
+U+2009	-	-	espaço fino	thin space	espaço fino|espaco fino|thin space|thinsp
+U+200A	-	-	espaço ultrafino	hair space	espaço ultrafino|hair space|hairsp
+U+2003	-	-	espaço eme	em space	espaço eme|espaço quadratim|em space|emsp
+U+2002	-	-	espaço ene	en space	espaço ene|espaço meio quadratim|en space|ensp
+U+200E	-	-	marca da esquerda para a direita (LRM)	left-to-right mark	lrm|marca ltr|marca esquerda direita|left to right mark|ltr
+U+200F	-	-	marca da direita para a esquerda (RLM)	right-to-left mark	rlm|marca rtl|marca direita esquerda|right to left mark|rtl
+U+2066	-	-	isolado da esquerda para a direita (LRI)	left-to-right isolate	lri|isolado ltr|left to right isolate
+U+2067	-	-	isolado da direita para a esquerda (RLI)	right-to-left isolate	rli|isolado rtl|right to left isolate
+U+2068	-	-	isolado automático (FSI)	first strong isolate	fsi|first strong isolate|isolado primeiro forte
+U+2069	-	-	fim de isolado (PDI)	pop directional isolate	pdi|fim de isolado|pop directional isolate
+U+FE0E	-	-	seletor de apresentação textual	variation selector-15	vs15|apresentação textual|seletor de variação 15|text presentation|text variation selector
+U+FE0F	-	-	seletor de apresentação emoji	variation selector-16	vs16|apresentação emoji|seletor de variação 16|emoji presentation|emoji variation selector
+U+0301	-	-	acento agudo combinante	combining acute accent	acento agudo|agudo|combining acute|acute accent
+U+0300	-	-	acento grave combinante	combining grave accent	acento grave|grave|combining grave|grave accent|crase
+U+0302	-	-	acento circunflexo combinante	combining circumflex accent	circunflexo|combining circumflex|circumflex
+U+0303	-	-	til combinante	combining tilde	til|combining tilde|tilde
+U+0308	-	-	trema combinante	combining diaeresis	trema|diérese|combining diaeresis|umlaut
+U+0327	-	-	cedilha combinante	combining cedilla	cedilha|combining cedilla|cedilla
+U+20E3	-	-	moldura de tecla combinante	combining enclosing keycap	keycap|tecla|moldura de tecla|combining keycap
+# Símbolos gerais
+♥	simbolos	-	naipe de copas	black heart suit	copas|naipe de copas|coração preto|coracao preto|heart suit|hearts
+♠	simbolos	-	naipe de espadas	black spade suit	espadas|naipe de espadas|spade|spades
+♦	simbolos	-	naipe de ouros	black diamond suit	ouros|naipe de ouros|diamond|diamonds
+♣	simbolos	-	naipe de paus	black club suit	paus|naipe de paus|club|clubs
+★	simbolos	-	estrela preta	black star	estrela|estrela cheia|star|black star
+☆	simbolos	-	estrela branca	white star	estrela vazada|estrela|white star|star outline
+✓	simbolos	-	marca de verificação	check mark	certo|check|visto|marca de verificação|tick|ok
+✔	simbolos	-	marca de verificação grossa	heavy check mark	certo|check|visto|tick|ok grosso
+✗	simbolos	-	-	-	errado|cruz|x|ballot x
+✘	simbolos	-	-	-	errado|cruz grossa|x|heavy ballot x
+☐	simbolos	-	caixa de seleção vazia	ballot box	caixa|checkbox|caixa de seleção|ballot box|vazio
+☑	simbolos	-	caixa de seleção marcada	ballot box with check	caixa marcada|checkbox marcada|checked box
+♪	simbolos	-	nota musical	eighth note	nota musical|música|musica|music|note
+♯	simbolos	-	sustenido	music sharp sign	sustenido|sharp|music sharp
+♭	simbolos	-	bemol	music flat sign	bemol|flat|music flat
+☺	simbolos	-	rosto sorridente	white smiling face	sorriso|rosto sorridente|smile|smiley|smiling face
+☮	simbolos	-	símbolo da paz	peace symbol	paz|símbolo da paz|peace
+☯	simbolos	-	yin yang	yin yang	yin yang|yin e yang|taoísmo
+♀	simbolos	-	símbolo feminino	female sign	feminino|mulher|vênus|venus|female
+♂	simbolos	-	símbolo masculino	male sign	masculino|homem|marte|mars|male
+☎	simbolos	-	telefone	black telephone	telefone|fone|telephone|phone
+✉	simbolos	-	envelope	envelope	envelope|carta|email|e-mail|letter|mail
+⌘	simbolos	-	tecla Command	place of interest sign	command|cmd|tecla command|tecla cmd|lugar de interesse|apple command
+⌥	simbolos	-	tecla Option	option key	option|alt|tecla option|tecla alt
+⇧	setas	simbolos	tecla Shift	upwards white arrow	shift|tecla shift|maiúsculas
+⌃	simbolos	-	tecla Control	up arrowhead	control|ctrl|tecla control|tecla ctrl
+⌫	simbolos	-	apagar à esquerda	erase to the left	backspace|apagar|apagar à esquerda|delete left
+⌦	simbolos	-	apagar à direita	erase to the right	delete|apagar à direita|erase right
+⎋	simbolos	-	tecla Escape	broken circle with northwest arrow	escape|esc|tecla esc
+α	letras_gregas	-	-	-	alfa|alpha|alfa minúscula|lowercase alpha|small alpha
+Α	letras_gregas	-	-	-	alfa maiúscula|alfa maiúsculo|capital alpha|uppercase alpha|letra alfa
+β	letras_gregas	-	-	-	beta|vita|beta minúscula|lowercase beta|lowercase vita|small beta|small vita
+Β	letras_gregas	-	-	-	beta maiúscula|beta maiúsculo|capital beta|capital vita|uppercase beta|uppercase vita|letra beta
+γ	letras_gregas	-	-	-	gama|gamma|gama minúscula|lowercase gamma|small gamma
+Γ	letras_gregas	-	-	-	gama maiúscula|gama maiúsculo|capital gamma|uppercase gamma|letra gama
+δ	letras_gregas	-	-	-	delta|delta minúscula|lowercase delta|small delta
+Δ	letras_gregas	-	-	-	delta maiúscula|delta maiúsculo|capital delta|uppercase delta|letra delta
+ε	letras_gregas	-	-	-	épsilon|epsilon|épsilon minúscula|lowercase epsilon|small epsilon
+Ε	letras_gregas	-	-	-	épsilon maiúscula|épsilon maiúsculo|capital epsilon|uppercase epsilon|letra épsilon
+ζ	letras_gregas	-	-	-	zeta|zeta minúscula|lowercase zeta|small zeta
+Ζ	letras_gregas	-	-	-	zeta maiúscula|zeta maiúsculo|capital zeta|uppercase zeta|letra zeta
+η	letras_gregas	-	-	-	eta|ita|eta minúscula|lowercase eta|lowercase ita|small eta|small ita
+Η	letras_gregas	-	-	-	eta maiúscula|eta maiúsculo|capital eta|capital ita|uppercase eta|uppercase ita|letra eta
+θ	letras_gregas	-	-	-	teta|theta|teta minúscula|theta minúscula|lowercase theta|small theta
+Θ	letras_gregas	-	-	-	teta maiúscula|theta maiúscula|teta maiúsculo|theta maiúsculo|capital theta|uppercase theta|letra teta|letra theta
+ι	letras_gregas	-	-	-	iota|iota minúscula|lowercase iota|small iota
+Ι	letras_gregas	-	-	-	iota maiúscula|iota maiúsculo|capital iota|uppercase iota|letra iota
+κ	letras_gregas	-	-	-	capa|kappa|capa minúscula|lowercase kappa|small kappa
+Κ	letras_gregas	-	-	-	capa maiúscula|capa maiúsculo|capital kappa|uppercase kappa|letra capa
+λ	letras_gregas	-	-	-	lambda|lamda|lambda minúscula|lowercase lambda|lowercase lamda|small lambda|small lamda
+Λ	letras_gregas	-	-	-	lambda maiúscula|lambda maiúsculo|capital lambda|capital lamda|uppercase lambda|uppercase lamda|letra lambda
+μ	letras_gregas	-	-	-	mi|mu|mi minúscula|mu minúscula|lowercase mu|lowercase mi|small mu|small mi
+Μ	letras_gregas	-	-	-	mi maiúscula|mu maiúscula|mi maiúsculo|mu maiúsculo|capital mu|capital mi|uppercase mu|uppercase mi|letra mi|letra mu
+ν	letras_gregas	-	-	-	ni|nu|ni minúscula|nu minúscula|lowercase nu|lowercase ni|small nu|small ni
+Ν	letras_gregas	-	-	-	ni maiúscula|nu maiúscula|ni maiúsculo|nu maiúsculo|capital nu|capital ni|uppercase nu|uppercase ni|letra ni|letra nu
+ξ	letras_gregas	-	-	-	csi|ksi|xi|csi minúscula|ksi minúscula|xi minúscula|lowercase xi|lowercase ksi|small xi|small ksi
+Ξ	letras_gregas	-	-	-	csi maiúscula|ksi maiúscula|xi maiúscula|csi maiúsculo|ksi maiúsculo|xi maiúsculo|capital xi|capital ksi|uppercase xi|uppercase ksi|letra csi|letra ksi|letra xi
+ο	letras_gregas	-	-	-	ômicron|omicron|ômicron minúscula|omicron minúscula|lowercase omicron|small omicron
+Ο	letras_gregas	-	-	-	ômicron maiúscula|omicron maiúscula|ômicron maiúsculo|omicron maiúsculo|capital omicron|uppercase omicron|letra ômicron|letra omicron
+π	letras_gregas	-	-	-	pi|pi minúscula|lowercase pi|small pi
+Π	letras_gregas	-	-	-	pi maiúscula|pi maiúsculo|capital pi|uppercase pi|letra pi
+ρ	letras_gregas	-	-	-	rô|ro|rho|rô minúscula|ro minúscula|rho minúscula|lowercase rho|small rho
+Ρ	letras_gregas	-	-	-	rô maiúscula|ro maiúscula|rho maiúscula|rô maiúsculo|ro maiúsculo|rho maiúsculo|capital rho|uppercase rho|letra rô|letra ro|letra rho
+σ	letras_gregas	-	-	-	sigma|sigma minúscula|lowercase sigma|small sigma
+Σ	letras_gregas	-	-	-	sigma maiúscula|sigma maiúsculo|capital sigma|uppercase sigma|letra sigma
+τ	letras_gregas	-	-	-	tau|tau minúscula|lowercase tau|small tau
+Τ	letras_gregas	-	-	-	tau maiúscula|tau maiúsculo|capital tau|uppercase tau|letra tau
+υ	letras_gregas	-	-	-	ípsilon|upsilon|ípsilon minúscula|upsilon minúscula|lowercase upsilon|small upsilon
+Υ	letras_gregas	-	-	-	ípsilon maiúscula|upsilon maiúscula|ípsilon maiúsculo|upsilon maiúsculo|capital upsilon|uppercase upsilon|letra ípsilon|letra upsilon
+φ	letras_gregas	-	-	-	fi|phi|fi minúscula|phi minúscula|lowercase phi|small phi
+Φ	letras_gregas	-	-	-	fi maiúscula|phi maiúscula|fi maiúsculo|phi maiúsculo|capital phi|uppercase phi|letra fi|letra phi
+χ	letras_gregas	-	-	-	qui|chi|qui minúscula|chi minúscula|lowercase chi|small chi
+Χ	letras_gregas	-	-	-	qui maiúscula|chi maiúscula|qui maiúsculo|chi maiúsculo|capital chi|uppercase chi|letra qui|letra chi
+ψ	letras_gregas	-	-	-	psi|psi minúscula|lowercase psi|small psi
+Ψ	letras_gregas	-	-	-	psi maiúscula|psi maiúsculo|capital psi|uppercase psi|letra psi
+ω	letras_gregas	-	-	-	ômega|omega|ômega minúscula|omega minúscula|lowercase omega|small omega
+Ω	letras_gregas	-	-	-	ômega maiúscula|omega maiúscula|ômega maiúsculo|omega maiúsculo|capital omega|uppercase omega|letra ômega|letra omega
+ϵ	letras_gregas	-	épsilon lunar	greek lunate epsilon symbol	épsilon lunar|épsilon de lua|lunate epsilon|epsilon variante|epsilon symbol
+ϑ	letras_gregas	-	teta cursivo	greek theta symbol	teta cursivo|teta variante|theta symbol|theta variante|vartheta
+ϕ	letras_gregas	-	fi cursivo	greek phi symbol	fi cursivo|fi variante|phi symbol|phi variante|varphi
+ϖ	letras_gregas	-	pi cursivo	greek pi symbol	pi cursivo|pi variante|pi symbol|varpi
+ϰ	letras_gregas	-	capa cursivo	greek kappa symbol	capa cursivo|kappa symbol|varkappa
+ϱ	letras_gregas	-	rô cursivo	greek rho symbol	rô cursivo|rho symbol|varrho
+ς	letras_gregas	-	sigma final	greek small letter final sigma	sigma final|sigma de fim de palavra|final sigma|varsigma

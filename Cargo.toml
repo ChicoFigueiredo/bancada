@@ -13,6 +13,7 @@ publish = false
 bancada-armazem = { path = "crates/bancada-armazem" }
 bancada-segredos = { path = "crates/bancada-segredos" }
 bancada-navegador = { path = "crates/bancada-navegador" }
+bancada-preferencias = { path = "crates/bancada-preferencias" }
 
 # Luau compilado junto (C++), para os roteiros escritos.
 mlua = { version = "0.12", features = ["luau", "serialize"] }

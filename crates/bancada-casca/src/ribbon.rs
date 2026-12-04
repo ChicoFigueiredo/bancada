@@ -4,13 +4,98 @@
 //! Studio, agora parametrizado pelo app.
 
 use crate::acoes::{IdAcao, ListaDeAcoes};
+use crate::i18n::Textos;
 use std::collections::HashSet;
 use std::fmt;
 
-/// Id da aba Arquivo, que a casca cria quando o app tem seções de bastidores.
-pub const ABA_ARQUIVO: &str = "casca.arquivo";
+/// Id da aba fixa Arquivo (a vista Arquivo, §7.4). Sempre presente, em qualquer modo.
+pub const ABA_ARQUIVO: &str = "casca.aba.arquivo";
+/// Id da aba fixa Início.
+pub const ABA_INICIO: &str = "casca.aba.inicio";
+/// Id da aba fixa Inserir.
+pub const ABA_INSERIR: &str = "casca.aba.inserir";
+/// Id da aba fixa Exibir.
+pub const ABA_EXIBIR: &str = "casca.aba.exibir";
 /// KeyTip reservado para a aba Arquivo.
 pub const KEYTIP_ARQUIVO: &str = "A";
+/// KeyTip reservado para a aba Início.
+pub const KEYTIP_INICIO: &str = "I";
+/// KeyTip reservado para a aba Inserir.
+pub const KEYTIP_INSERIR: &str = "N";
+/// KeyTip reservado para a aba Exibir.
+pub const KEYTIP_EXIBIR: &str = "X";
+
+/// As abas fixas dos apps (§7.6), nesta ordem, com id, nome e KeyTip estáveis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbaFixa {
+    /// A vista Arquivo; seus grupos, se o app der algum, são ignorados.
+    Arquivo,
+    Inicio,
+    Inserir,
+    Exibir,
+}
+
+impl AbaFixa {
+    /// As quatro, na ordem da faixa.
+    pub const TODAS: [AbaFixa; 4] = [
+        AbaFixa::Arquivo,
+        AbaFixa::Inicio,
+        AbaFixa::Inserir,
+        AbaFixa::Exibir,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            AbaFixa::Arquivo => ABA_ARQUIVO,
+            AbaFixa::Inicio => ABA_INICIO,
+            AbaFixa::Inserir => ABA_INSERIR,
+            AbaFixa::Exibir => ABA_EXIBIR,
+        }
+    }
+
+    pub fn keytip(self) -> &'static str {
+        match self {
+            AbaFixa::Arquivo => KEYTIP_ARQUIVO,
+            AbaFixa::Inicio => KEYTIP_INICIO,
+            AbaFixa::Inserir => KEYTIP_INSERIR,
+            AbaFixa::Exibir => KEYTIP_EXIBIR,
+        }
+    }
+
+    /// O nome em pt-BR (a casca usa o do Fluent, `casca-aba-*`).
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            AbaFixa::Arquivo => "Arquivo",
+            AbaFixa::Inicio => "Início",
+            AbaFixa::Inserir => "Inserir",
+            AbaFixa::Exibir => "Exibir",
+        }
+    }
+
+    fn chave_de_texto(self) -> &'static str {
+        match self {
+            AbaFixa::Arquivo => "casca-aba-arquivo",
+            AbaFixa::Inicio => "casca-aba-inicio",
+            AbaFixa::Inserir => "casca-aba-inserir",
+            AbaFixa::Exibir => "casca-aba-exibir",
+        }
+    }
+
+    /// A aba fixa com este id.
+    pub fn de_id(id: &str) -> Option<AbaFixa> {
+        Self::TODAS.into_iter().find(|a| a.id() == id)
+    }
+}
+
+/// O id é de uma aba fixa?
+pub fn e_fixa(id: &str) -> bool {
+    AbaFixa::de_id(id).is_some()
+}
+
+/// O id do botão da guia na faixa (o foco volta a ele quando a vista Arquivo fecha).
+pub fn id_da_guia(id: &str) -> egui::Id {
+    egui::Id::new(("casca.guia", id))
+}
 
 /// Um grupo do corpo de uma aba: rótulo e as Ações, na ordem, cada uma com o tamanho que o app
 /// declara ([`TamanhoAcao`]). `Grupo::novo` mantém o padrão: a primeira Ação grande e o resto
@@ -138,6 +223,18 @@ impl Aba {
             visivel: true,
             grupos: Vec::new(),
         }
+    }
+
+    /// Contribui grupos para uma aba fixa (§7.6): `Aba::fixa(AbaFixa::Inicio).grupo(..)`. Uma
+    /// aba do app com o mesmo id (`ids::ABA_INICIO`…) tem o mesmo efeito. O nome e o KeyTip são
+    /// sempre os da casca; um grupo do app com o id de um grupo da casca o substitui.
+    pub fn fixa(fixa: AbaFixa) -> Self {
+        Self::nova(fixa.id(), fixa.rotulo(), fixa.keytip())
+    }
+
+    /// É uma aba fixa?
+    pub fn e_fixa(&self) -> bool {
+        e_fixa(&self.id)
     }
 
     /// Aba contextual, visível só quando `visivel`.
@@ -269,6 +366,124 @@ pub fn guias_visiveis(abas: &[Aba], com_arquivo: bool) -> Vec<Guia> {
     guias
 }
 
+/// Os grupos que a casca põe nas abas fixas. Início: Edição (Colar, Recortar, Copiar). Inserir:
+/// Símbolos. Exibir: Painéis do dock, Ribbon, Menu lateral e Janela (as Ações `casca.*`).
+fn grupos_da_casca(fixa: AbaFixa, t: &Textos, paineis: &[String]) -> Vec<Grupo> {
+    use crate::casca::ids;
+    use crate::comandos_comuns as c;
+    let medias = |id: &str, chave: &str, acoes: &[&str]| {
+        acoes
+            .iter()
+            .fold(Grupo::novo(id, t.t(chave), &[]), |g, a| g.media(*a))
+    };
+    match fixa {
+        AbaFixa::Arquivo => Vec::new(),
+        AbaFixa::Inicio => vec![
+            Grupo::novo("edicao", t.t("casca-grupo-edicao"), &[])
+                .grande(c::COLAR)
+                .media(c::RECORTAR)
+                .media(c::COPIAR)
+                .icone("colar"),
+        ],
+        AbaFixa::Inserir => vec![
+            Grupo::novo(
+                "simbolos",
+                t.t("casca-grupo-simbolos"),
+                &[c::INSERIR_SIMBOLO],
+            )
+            .icone("simbolo-unicode"),
+        ],
+        AbaFixa::Exibir => {
+            let mut grupos = Vec::new();
+            if !paineis.is_empty() {
+                let ids: Vec<String> = paineis.iter().map(|p| ids::painel(p)).collect();
+                let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+                grupos
+                    .push(medias("paineis", "casca-grupo-paineis", &refs).icone("painel-direito"));
+            }
+            grupos.push(
+                medias(
+                    "ribbon",
+                    "casca-grupo-ribbon",
+                    &[
+                        ids::RIBBON_CLASSICO,
+                        ids::RIBBON_SIMPLES,
+                        ids::RIBBON_RECOLHER,
+                    ],
+                )
+                .icone("ribbon-classico"),
+            );
+            grupos.push(
+                medias(
+                    "menu",
+                    "casca-grupo-menu",
+                    &[ids::MENU_PLANO, ids::MENU_ACORDEAO, ids::MENU_SUBMENUS],
+                )
+                .icone("menu-plano"),
+            );
+            grupos.push(
+                medias(
+                    "janela",
+                    "casca-grupo-janela",
+                    &[
+                        ids::TELA_CHEIA,
+                        ids::MODO_FOCO,
+                        ids::DENSIDADE_COMPACTA,
+                        ids::MAPA_DE_ATALHOS,
+                    ],
+                )
+                .icone("tela-cheia"),
+            );
+            grupos
+        }
+    }
+}
+
+/// Monta as abas do quadro (§7.6): as fixas Início, Inserir e Exibir primeiro, com os grupos da
+/// casca e os que o app contribuiu (abas do app com o id de uma fixa se fundem a ela), depois as
+/// abas específicas do app e, por fim, as contextuais. A vista Arquivo não é uma aba com corpo
+/// (ver [`Guia::Arquivo`]): o app não contribui grupos para ela.
+///
+/// Na fusão, um grupo do app com o id de um grupo da casca o substitui no lugar. Os grupos da
+/// casca vêm antes dos do app em Início e depois deles em Inserir e Exibir.
+pub(crate) fn montar_abas(do_app: Vec<Aba>, t: &Textos, paineis: &[String]) -> Vec<Aba> {
+    let mut saida: Vec<Aba> = Vec::new();
+    for fixa in [AbaFixa::Inicio, AbaFixa::Inserir, AbaFixa::Exibir] {
+        let casca = grupos_da_casca(fixa, t, paineis);
+        let mut do_app_grupos: Vec<Grupo> = Vec::new();
+        for aba in do_app.iter().filter(|a| a.id == fixa.id()) {
+            do_app_grupos.extend(aba.grupos.iter().cloned());
+        }
+        let mut grupos: Vec<Grupo> = casca;
+        let casca_primeiro = fixa == AbaFixa::Inicio;
+        let mut novos: Vec<Grupo> = Vec::new();
+        for g in do_app_grupos {
+            match grupos.iter().position(|c| c.id == g.id) {
+                Some(i) => grupos[i] = g,
+                None => novos.push(g),
+            }
+        }
+        if casca_primeiro {
+            grupos.extend(novos);
+        } else {
+            // Os do app vão antes dos da casca que sobraram.
+            let mut todos = novos;
+            todos.extend(grupos);
+            grupos = todos;
+        }
+        saida.push(Aba {
+            id: fixa.id().to_owned(),
+            rotulo: t.t(fixa.chave_de_texto()),
+            keytip: fixa.keytip().to_owned(),
+            contextual: false,
+            visivel: true,
+            grupos,
+        });
+    }
+    saida.extend(do_app.iter().filter(|a| !a.e_fixa()).cloned());
+    saida
+}
+
 /// Modo do Ribbon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -292,9 +507,17 @@ pub struct EstadoRibbon {
     pub aba_ativa: Option<String>,
     /// No modo recolhido: o corpo está aberto por cima.
     pub corpo_aberto: bool,
+    /// A vista Arquivo (§7.4) está aberta.
     pub bastidores_abertos: bool,
     /// Grupo recolhido cujo painel está aberto, como `"<aba>/<grupo>"`.
     pub grupo_aberto: Option<String>,
+    /// A última aba fixa que a pessoa escolheu: para onde a Ribbon volta quando a contextual
+    /// ativa some.
+    pub ultima_fixa: Option<String>,
+    /// O controle a que o foco volta quando a vista Arquivo fecha.
+    pub origem_foco: Option<egui::Id>,
+    /// A vista Arquivo estava aberta no quadro anterior (para detectar abrir e fechar).
+    pub(crate) arquivo_visto_aberto: bool,
 }
 
 impl EstadoRibbon {
@@ -326,19 +549,42 @@ impl EstadoRibbon {
         self.grupo_aberto = None;
     }
 
-    /// Clique numa guia. Arquivo abre os bastidores. Duplo clique numa aba alterna o recolhido
-    /// (Office). No modo recolhido, o clique abre ou fecha o corpo por cima.
+    /// Escolhe uma aba (pelo usuário ou por pedido). Uma fixa vira também a "última fixa".
+    pub fn selecionar_aba(&mut self, id: &str) {
+        if e_fixa(id) {
+            self.ultima_fixa = Some(id.to_owned());
+        }
+        self.aba_ativa = Some(id.to_owned());
+    }
+
+    /// Torna a aba a ativa sem abrir o corpo (o `Pedido::AbrirAba`). `ABA_ARQUIVO` abre a vista
+    /// Arquivo.
+    pub fn abrir_aba(&mut self, id: &str) {
+        if id == ABA_ARQUIVO {
+            self.clicar_guia(&Guia::Arquivo, false);
+        } else {
+            self.bastidores_abertos = false;
+            self.selecionar_aba(id);
+        }
+    }
+
+    /// Clique numa guia. Arquivo abre a vista Arquivo (o foco volta à guia ao fechar). Duplo
+    /// clique numa aba alterna o recolhido (Office). No modo recolhido, o clique abre ou fecha o
+    /// corpo por cima.
     pub fn clicar_guia(&mut self, guia: &Guia, duplo: bool) {
         self.grupo_aberto = None;
         match guia {
             Guia::Arquivo => {
+                if !self.bastidores_abertos {
+                    self.origem_foco = Some(id_da_guia(ABA_ARQUIVO));
+                }
                 self.bastidores_abertos = true;
                 self.corpo_aberto = false;
             }
             Guia::Aba(id) => {
                 self.bastidores_abertos = false;
                 if duplo {
-                    self.aba_ativa = Some(id.clone());
+                    self.selecionar_aba(id);
                     self.alternar_recolhido();
                     return;
                 }
@@ -346,7 +592,7 @@ impl EstadoRibbon {
                     let mesma = self.aba_ativa.as_deref() == Some(id.as_str());
                     self.corpo_aberto = !(mesma && self.corpo_aberto);
                 }
-                self.aba_ativa = Some(id.clone());
+                self.selecionar_aba(id);
             }
         }
     }
@@ -364,20 +610,28 @@ impl EstadoRibbon {
         !self.bastidores_abertos && (self.modo != ModoRibbon::Recolhido || self.corpo_aberto)
     }
 
-    /// A aba ativa entre as visíveis; se a escolhida sumiu (contextual que fechou), a primeira.
+    /// A aba ativa entre as visíveis. Se a escolhida sumiu (a contextual cujo contexto acabou),
+    /// a última aba fixa escolhida; sem ela, a primeira.
     pub fn aba_efetiva<'a>(&self, guias: &'a [Guia]) -> Option<&'a str> {
-        let abas = guias.iter().filter_map(|g| match g {
-            Guia::Aba(id) => Some(id.as_str()),
-            Guia::Arquivo => None,
-        });
-        let mut primeira = None;
-        for id in abas {
-            if Some(id) == self.aba_ativa.as_deref() {
-                return Some(id);
-            }
-            primeira.get_or_insert(id);
+        let abas = || {
+            guias.iter().filter_map(|g| match g {
+                Guia::Aba(id) => Some(id.as_str()),
+                Guia::Arquivo => None,
+            })
+        };
+        let achar = |alvo: Option<&str>| abas().find(|id| Some(*id) == alvo);
+        achar(self.aba_ativa.as_deref())
+            .or_else(|| achar(self.ultima_fixa.as_deref()))
+            .or_else(|| abas().next())
+    }
+
+    /// Passa a aba ativa que sumiu para a efetiva, para a contextual que voltar depois não
+    /// reassumir sozinha: só a escolha explícita a ativa. Não mexe no foco.
+    pub fn normalizar(&mut self, guias: &[Guia]) {
+        let efetiva = self.aba_efetiva(guias).map(str::to_owned);
+        if self.aba_ativa.is_some() && self.aba_ativa != efetiva {
+            self.aba_ativa = efetiva;
         }
-        primeira
     }
 }
 

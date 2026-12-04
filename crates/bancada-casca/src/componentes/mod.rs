@@ -13,12 +13,14 @@
 //! | [`ordem`] | [`lista_ordenavel`], [`linha_de_arvore`] |
 //! | [`janelas`] | [`DialogoDeConfirmacao`], [`janela_de_ferramentas`] |
 //! | [`abas`] | [`AbaDeDocumento`], [`EventoDeAbas`], [`abas_de_documento`] |
+//! | [`seletor_unicode`] | [`abrir_seletor_unicode`], [`seletor_unicode`](seletor_unicode::seletor_unicode), [`inserir_no_campo`] |
 
 pub mod abas;
 pub mod janelas;
 pub mod numerico;
 pub mod ordem;
 pub mod popover;
+pub mod seletor_unicode;
 pub mod valor;
 
 use crate::tema::TemaAtivo;
@@ -36,6 +38,12 @@ pub use numerico::{CampoComSlider, RespostaDoCampo, passo_numerico, segmentado};
 pub use ordem::{Mover, NoDeArvore, RespostaDoNo, linha_de_arvore, lista_ordenavel};
 pub use popover::{
     abrir_popover, algum_popover_aberto, fechar_popover, popover, popover_aberto, secao,
+};
+pub use seletor_unicode::{
+    ATALHO_PADRAO, ID_COMANDO_INSERIR_SIMBOLO, InsercaoUnicode, abrir_seletor_unicode,
+    consumir_atalho_padrao, definir_memoria_do_seletor, fechar_seletor_unicode, inserir_no_campo,
+    limpar_memoria_do_seletor, memoria_do_seletor, seletor_unicode, seletor_unicode_aberto,
+    texto_do_atalho_padrao,
 };
 pub use valor::{EstiloBotao, Origem, botao_de_texto, botao_de_valor};
 

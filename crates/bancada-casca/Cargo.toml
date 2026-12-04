@@ -20,6 +20,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Só para gravar as capturas de referência (já está na árvore via eframe/image).
 png = "0.18"
+# Catálogo, busca e memória do seletor de caracteres (sem interface).
+bancada-unicode = { path = "../bancada-unicode" }
 
 # Desktop: janela por winit (Wayland e X11), acessibilidade e links; serviços da Plataforma
 # (ver `plataforma.rs`), que não existem no wasm.

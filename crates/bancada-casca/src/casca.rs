@@ -45,6 +45,11 @@ pub mod ids {
     pub const PREFIXO_EXPIRACAO: &str = "casca.notificacoes.expiracao.";
     /// Prefixo das alternâncias de painel do dock: `casca.painel.<id do painel>`.
     pub const PREFIXO_PAINEL: &str = "casca.painel.";
+    /// Abas fixas da Ribbon (§7.6): ids estáveis em qualquer modo.
+    pub const ABA_ARQUIVO: &str = crate::ribbon::ABA_ARQUIVO;
+    pub const ABA_INICIO: &str = crate::ribbon::ABA_INICIO;
+    pub const ABA_INSERIR: &str = crate::ribbon::ABA_INSERIR;
+    pub const ABA_EXIBIR: &str = crate::ribbon::ABA_EXIBIR;
 
     /// Id da opção do menu de Expiração com esta duração.
     pub fn expiracao(segundos: u32) -> String {
@@ -103,6 +108,9 @@ pub struct ConfigCasca {
     /// Área de transferência e diálogos de arquivo, que o app usa por
     /// [`crate::plataforma`]. Padrão: [`crate::plataforma::plataforma_padrao`].
     pub plataforma: Arc<dyn Plataforma>,
+    /// Quem desenha a moldura da janela (`window.frame`): a barra de título própria do Bancada
+    /// (`custom`, padrão) ou a decoração do sistema (`native`). Ver [`crate::janela`].
+    pub moldura: crate::janela::Moldura,
 }
 
 impl ConfigCasca {
@@ -126,7 +134,14 @@ impl ConfigCasca {
             acompanhar_zoom: true,
             estilo_menu: EstiloMenu::Plano,
             plataforma: plataforma_padrao(),
+            moldura: crate::janela::Moldura::Propria,
         }
+    }
+
+    /// Escolhe a moldura da janela (`window.frame`).
+    pub fn moldura(mut self, moldura: crate::janela::Moldura) -> Self {
+        self.moldura = moldura;
+        self
     }
 
     /// Troca a Plataforma (por exemplo, a [`crate::PlataformaEmMemoria`] nos testes).
@@ -334,6 +349,8 @@ pub struct Estado {
     /// O painel do dock ou a região do app maximizada no centro (Esc restaura).
     pub(crate) maximizado: Option<String>,
     pub(crate) plataforma: Arc<dyn Plataforma>,
+    /// Moldura, capacidades do host, menu de sistema e fluxo de fechamento.
+    pub(crate) janela: crate::janela::JanelaDaCasca,
     pub(crate) tela_cheia_aplicada: bool,
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
@@ -453,6 +470,7 @@ impl<A: AppCasca> Casca<A> {
                 tela_cheia: false,
                 maximizado: None,
                 plataforma: config.plataforma,
+                janela: crate::janela::JanelaDaCasca::nova(config.moldura),
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
@@ -492,6 +510,10 @@ impl<A: AppCasca> Casca<A> {
             .with_title(titulo.clone())
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([720.0, 480.0]);
+        if self.estado.janela.moldura == crate::janela::Moldura::Propria {
+            // Barra de título própria: sem decoração do sistema e sem transparência.
+            viewport = viewport.with_decorations(false).with_transparent(false);
+        }
         if let Some(janela) = self.estado.persistencia.janela.assentado() {
             viewport = janela.aplicar(viewport);
         }
@@ -703,6 +725,11 @@ impl<A: AppCasca> Casca<A> {
                     .alternancia(visivel),
             );
         }
+        acoes.extend(crate::comandos_comuns::acoes_comuns(
+            &self.app.estado_edicao(),
+            self.app.pode_inserir_simbolo(),
+            t,
+        ));
         acoes
     }
 
@@ -711,13 +738,27 @@ impl<A: AppCasca> Casca<A> {
     /// para a barra de status.
     pub(crate) fn montar_quadro(&mut self) -> Quadro {
         let mut todas = self.app.acoes();
-        todas.extend(self.acoes_da_casca());
+        // As Ações comuns (`editar.*`, `inserir.simbolo`) que o app já declara valem no lugar das
+        // da casca.
+        let do_app: std::collections::HashSet<String> =
+            todas.iter().map(|a| a.id.clone()).collect();
+        todas.extend(
+            self.acoes_da_casca()
+                .into_iter()
+                .filter(|a| !(crate::comandos_comuns::e_comum(&a.id) && do_app.contains(&a.id))),
+        );
         let mut erros = Vec::new();
         let acoes = loop {
             match ListaDeAcoes::nova(todas.clone()) {
                 Ok(lista) => break lista,
                 Err(erro) => {
-                    erros.push(erro.to_string());
+                    // Um atalho que as Ações comuns da casca perdem para o app não é erro.
+                    let silencioso = matches!(&erro, ErroAcoes::AtalhoEmConflito { primeira, segunda, .. }
+                        if (crate::comandos_comuns::e_comum(primeira) || crate::comandos_comuns::e_comum(segunda))
+                            && !(primeira.starts_with("casca.") || segunda.starts_with("casca.")));
+                    if !silencioso {
+                        erros.push(erro.to_string());
+                    }
                     match erro {
                         ErroAcoes::IdVazio => todas.retain(|a| !a.id.is_empty()),
                         ErroAcoes::IdRepetido(id) => {
@@ -729,7 +770,10 @@ impl<A: AppCasca> Casca<A> {
                             primeira, segunda, ..
                         } => {
                             // O atalho da casca vence; entre duas do app, fica com a primeira.
-                            let perde = if segunda.starts_with("casca.") {
+                            let comum = crate::comandos_comuns::e_comum;
+                            let perde = if comum(&segunda) {
+                                segunda
+                            } else if comum(&primeira) || segunda.starts_with("casca.") {
                                 primeira
                             } else {
                                 segunda
@@ -743,16 +787,27 @@ impl<A: AppCasca> Casca<A> {
             }
         };
         erros.extend(crate::navegacao::validar(&self.app.navegacao()));
-        let abas = self.app.abas();
+        let paineis: Vec<String> = self.app.paineis().into_iter().map(|p| p.id).collect();
+        let abas = ribbon::montar_abas(self.app.abas(), &self.estado.textos, &paineis);
         if let Err(erro) = ribbon::validar_abas(&abas, &acoes) {
             erros.push(erro.to_string());
         }
-        let com_arquivo = !self.app.secoes_bastidores().is_empty();
-        let guias = ribbon::guias_visiveis(&abas, com_arquivo);
-        let acesso_rapido = self
-            .app
-            .acesso_rapido()
+        // Arquivo, Início, Inserir e Exibir existem sempre (§7.6).
+        let guias = ribbon::guias_visiveis(&abas, true);
+        self.estado.ribbon.normalizar(&guias);
+        let do_app: Vec<IdAcao> = self.app.acesso_rapido();
+        // Desfazer e Refazer entram na Barra de Acesso Rápido quando o editor os oferece.
+        let historico = [
+            crate::comandos_comuns::DESFAZER,
+            crate::comandos_comuns::REFAZER,
+        ]
+        .into_iter()
+        .filter(|id| acoes.esta_habilitada(id) && !do_app.iter().any(|a| a == id))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+        let acesso_rapido = historico
             .into_iter()
+            .chain(do_app)
             .filter(|id| acoes.get(id).is_some())
             .collect();
         self.estado.erros = erros;
@@ -786,6 +841,8 @@ impl<A: AppCasca> Casca<A> {
         self.estado.ribbon.apos_executar();
         if id.starts_with("casca.") {
             self.tratar_acao_da_casca(ctx, id);
+        } else if id == crate::comandos_comuns::INSERIR_SIMBOLO {
+            self.app.ao_inserir_simbolo(ctx);
         } else {
             self.app.ao_executar(ctx, id);
         }
@@ -995,10 +1052,7 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Restaurar => self.restaurar(),
             Pedido::FecharBastidores => self.estado.ribbon.bastidores_abertos = false,
             Pedido::MostrarPainel(id) => self.mostrar_painel(&id),
-            Pedido::AbrirAba(id) => {
-                self.estado.ribbon.bastidores_abertos = false;
-                self.estado.ribbon.aba_ativa = Some(id);
-            }
+            Pedido::AbrirAba(id) => self.estado.ribbon.abrir_aba(&id),
         }
     }
 
@@ -1041,6 +1095,11 @@ impl<A: AppCasca> Casca<A> {
 
     /// Teclado e mouse globais: Alt (KeyTips), botões laterais do mouse e atalhos.
     pub(crate) fn tratar_entrada(&mut self, ctx: &egui::Context, quadro: &Quadro) {
+        // O Escape é da camada superior (dica, vista Arquivo…) antes de qualquer outro tratamento.
+        crate::overlays::tratar_escape(ctx);
+        if crate::overlays::consumir_fechamento(ctx, crate::vista::arquivo::id_do_overlay()) {
+            self.estado.ribbon.bastidores_abertos = false;
+        }
         // Botões laterais do mouse: Voltar e Avançar no centro.
         let (voltar, avancar) = ctx.input(|i| {
             (
@@ -1185,7 +1244,16 @@ impl<A: AppCasca> Casca<A> {
         // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt,
         // ou os de Ações que pediram `dispara_digitando`.
         let digitando = ctx.egui_wants_keyboard_input();
+        // Com um campo de texto em foco, Ctrl+X/C/V, Ctrl+Z/Y… são do campo (§7.5).
+        let texto_em_foco = ctx.text_edit_focused();
         let modificadores = ctx.input(|i| i.modifiers);
+        for id in crate::comandos_comuns::eventos_de_edicao(
+            ctx,
+            &quadro.acoes,
+            texto_em_foco || modal_aberto,
+        ) {
+            self.executar_acao(ctx, quadro, &id);
+        }
         let disparadas: Vec<(IdAcao, bool)> = ctx.input_mut(|i| {
             let mut ids = Vec::new();
             i.events.retain(|e| {
@@ -1208,9 +1276,14 @@ impl<A: AppCasca> Casca<A> {
                     }
                     _ => return true,
                 };
-                let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers) else {
+                let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers).or_else(|| {
+                    crate::comandos_comuns::refazer_por_ctrl_shift_z(&quadro.acoes, *key, *modifiers)
+                }) else {
                     return true;
                 };
+                if texto_em_foco && crate::comandos_comuns::e_do_campo(&acao.id) {
+                    return true;
+                }
                 let forte = acao.atalho.is_some_and(|a| a.tem_modificador_forte());
                 if digitando && !forte && !acao.dispara_digitando {
                     return true;
@@ -1252,7 +1325,7 @@ impl<A: AppCasca> Casca<A> {
                 let guia = ribbon::Guia::Aba(id.clone());
                 let e = &mut self.estado.ribbon;
                 e.bastidores_abertos = false;
-                e.aba_ativa = Some(id);
+                e.selecionar_aba(&id);
                 if e.modo == ModoRibbon::Recolhido {
                     e.corpo_aberto = true;
                 } else {
@@ -1277,6 +1350,7 @@ impl<A: AppCasca> Casca<A> {
         self.abrir_rota_restaurada(&ctx);
         crate::plataforma::publicar(&ctx, &self.estado.plataforma);
         let quadro = self.montar_quadro();
+        crate::overlays::sincronizar_da_casca(&ctx, &self.estado);
         pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
         self.tratar_entrada(&ctx, &quadro);
         pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());

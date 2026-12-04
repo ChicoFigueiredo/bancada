@@ -20,7 +20,9 @@ use egui::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
-mod dica;
+mod barra_de_titulo;
+pub(crate) mod arquivo;
+pub(crate) mod dica;
 mod estados;
 pub mod glifos;
 mod lancador;
@@ -604,7 +606,7 @@ pub(crate) fn desenhar_janela<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q:
     let fundo = casca.estado.tema.paleta.superficie_0;
     ui.painter()
         .rect_filled(ui.max_rect(), CornerRadius::ZERO, fundo);
-    barra_de_titulo(casca, ui, q);
+    barra_de_titulo::desenhar(casca, ui, q);
     if casca.estado.modo_foco {
         // Modo Foco: só o centro, com o botão discreto de saída.
         centro_ou_maximizado(casca, ui);
@@ -614,10 +616,16 @@ pub(crate) fn desenhar_janela<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q:
         mapa_de_atalhos(casca, ui.ctx(), q);
         return;
     }
-    let area_abas = desenhar_ribbon(casca, ui, q);
+    arquivo::transicoes(casca, ui.ctx());
+    // A vista Arquivo ocupa a área de trabalho abaixo da barra de título: sem faixa de abas.
+    let area_abas = if casca.estado.ribbon.bastidores_abertos {
+        Rect::NOTHING
+    } else {
+        desenhar_ribbon(casca, ui, q)
+    };
     barra_de_status(casca, ui);
     if casca.estado.ribbon.bastidores_abertos {
-        bastidores(casca, ui);
+        arquivo::desenhar(casca, ui, q);
     } else {
         if casca.estado.maximizado.is_some() {
             maximizado(casca, ui);
@@ -689,43 +697,6 @@ fn menu_aberto<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Quadr
     }
 }
 
-fn barra_de_titulo<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadro) {
-    let tema = std::sync::Arc::clone(&casca.estado.tema);
-    let (p, m) = (tema.paleta, tema.medidas);
-    let mut pontos = Vec::new();
-    egui::Panel::top("casca.titulo")
-        .exact_size((m.altura_controle * 0.75).max(22.0) + 6.0)
-        .frame(
-            Frame::new()
-                .fill(p.superficie_0)
-                .inner_margin(Margin::symmetric(8, 3)),
-        )
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for (i, id) in q.acesso_rapido.iter().enumerate() {
-                    if let Some(acao) = q.acoes.get(id) {
-                        let r =
-                            botao_acao(ui, acao, TamanhoBotao::Icone, &casca.estado.icones, &p, &m);
-                        if i < 9 {
-                            pontos.push(((i + 1).to_string(), r.rect));
-                        }
-                    }
-                }
-                ui.add_space(12.0);
-                let titulo = format!(
-                    "{} — {}",
-                    casca.app.titulo_da_rota(casca.estado.historico.atual()),
-                    casca.estado.titulo
-                );
-                ui.label(RichText::new(titulo).small().color(p.tinta_suave));
-            });
-        });
-    if casca.estado.keytips.nivel() == &NivelKeyTip::Guias {
-        casca.estado.pontos_keytip.extend(pontos);
-    }
-}
-
 /// Desenha a faixa das abas e o corpo (clássico ou simples). Devolve o retângulo da faixa das
 /// abas, para o corpo recolhido abrir logo abaixo.
 fn desenhar_ribbon<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadro) -> Rect {
@@ -777,8 +748,13 @@ fn desenhar_ribbon<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadro) -
                                 && ativa.as_deref() == Some(id.as_str())
                         }
                     };
+                    let id_guia = ribbon::id_da_guia(match guia {
+                        Guia::Arquivo => ribbon::ABA_ARQUIVO,
+                        Guia::Aba(id) => id.as_str(),
+                    });
                     let r = guia_ribbon(
                         ui,
+                        id_guia,
                         &rotulo,
                         selecionada,
                         *guia == Guia::Arquivo,
@@ -832,8 +808,10 @@ fn desenhar_ribbon<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadro) -
     area_abas
 }
 
+#[allow(clippy::too_many_arguments)]
 fn guia_ribbon(
     ui: &mut Ui,
+    id: Id,
     rotulo: &str,
     selecionada: bool,
     arquivo: bool,
@@ -858,7 +836,9 @@ fn guia_ribbon(
     };
     let g = ui.painter().layout_no_wrap(rotulo.to_owned(), fonte, cor);
     let tam = vec2(g.size().x + 20.0, m.altura_abas_ribbon - 4.0);
-    let (rect, resp) = ui.allocate_exact_size(tam, Sense::click());
+    // Id explícito: o foco volta a este botão quando a vista Arquivo fecha.
+    let (rect, _) = ui.allocate_exact_size(tam, Sense::hover());
+    let resp = ui.interact(rect, id, Sense::click());
     let canto = CornerRadius::same(m.raio_m as u8);
     if arquivo {
         let fundo = if resp.hovered() {
@@ -1050,94 +1030,6 @@ fn corpo_recolhido<A: AppCasca>(casca: &mut Casca<A>, ctx: &egui::Context, q: &Q
         });
     if fora || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         casca.estado.ribbon.corpo_aberto = false;
-    }
-}
-
-fn bastidores<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
-    let tema = std::sync::Arc::clone(&casca.estado.tema);
-    let (p, m) = (tema.paleta, tema.medidas);
-    let secoes = casca.app.secoes_bastidores();
-    let atual = casca
-        .estado
-        .secao_bastidores
-        .clone()
-        .filter(|s| secoes.iter().any(|x| &x.id == s))
-        .or_else(|| secoes.first().map(|s| s.id.clone()));
-    let voltar = casca.estado.textos.t("casca-bastidores-voltar");
-    let icones = casca.estado.icones.clone();
-    let mut escolhida = None;
-    egui::CentralPanel::default()
-        .frame(Frame::new().fill(p.superficie_1))
-        .show(ui, |ui| {
-            egui::Panel::left("casca.bastidores.menu")
-                .exact_size(220.0)
-                .frame(Frame::new().fill(p.destaque).inner_margin(Margin::same(8)))
-                .show(ui, |ui| {
-                    if botao_voltar_dos_bastidores(ui, &icones, &voltar, p.sobre_destaque).clicked()
-                    {
-                        pedidos::pedir(ui.ctx(), Pedido::FecharBastidores);
-                    }
-                    ui.add_space(12.0);
-                    for s in &secoes {
-                        let sel = atual.as_deref() == Some(s.id.as_str());
-                        let rotulo = RichText::new(s.rotulo.clone()).color(p.sobre_destaque);
-                        let rotulo = if sel { rotulo.strong() } else { rotulo };
-                        let (rect, resp) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), m.altura_controle),
-                            Sense::click(),
-                        );
-                        if sel || resp.hovered() {
-                            ui.painter().rect_filled(
-                                rect,
-                                CornerRadius::same(m.raio_m as u8),
-                                p.destaque_hover,
-                            );
-                        }
-                        let mut x_texto = rect.left() + 10.0;
-                        if let Some((g, fam)) = icones.glifo_e_familia(&s.icone) {
-                            let gal = ui.painter().layout_no_wrap(
-                                g.to_owned(),
-                                FontId::new(14.0, fam),
-                                p.sobre_destaque,
-                            );
-                            let larg = gal.size().x;
-                            ui.painter().galley(
-                                pos2(x_texto, rect.center().y - gal.size().y / 2.0),
-                                gal,
-                                p.sobre_destaque,
-                            );
-                            x_texto += larg.max(14.0) + 8.0;
-                        }
-                        ui.painter().text(
-                            pos2(x_texto, rect.center().y),
-                            Align2::LEFT_CENTER,
-                            rotulo.text(),
-                            FontId::proportional(14.0),
-                            p.sobre_destaque,
-                        );
-                        if resp.clicked() {
-                            escolhida = Some(s.id.clone());
-                        }
-                    }
-                });
-            egui::CentralPanel::default()
-                .frame(
-                    Frame::new()
-                        .fill(p.superficie_1)
-                        .inner_margin(Margin::same(24)),
-                )
-                .show(ui, |ui| {
-                    if let Some(id) = &atual {
-                        egui::ScrollArea::vertical()
-                            .auto_shrink(false)
-                            .show(ui, |ui| casca.app.desenhar_bastidores(ui, id));
-                    }
-                });
-        });
-    if let Some(id) = escolhida {
-        casca.estado.secao_bastidores = Some(id);
-    } else if casca.estado.secao_bastidores.is_none() {
-        casca.estado.secao_bastidores = atual;
     }
 }
 

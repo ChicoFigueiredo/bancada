@@ -291,7 +291,7 @@ fn keytips_alt_aba_e_acao_pelo_teclado() {
     assert!(c.estado.keytips.ativo());
     vazio(&mut c, &ctx);
     apertar(&mut c, &ctx, Key::I, Modifiers::NONE);
-    assert_eq!(c.estado.ribbon.aba_ativa.as_deref(), Some("inicio"));
+    assert_eq!(c.estado.ribbon.aba_ativa.as_deref(), Some(ids::ABA_INICIO));
     vazio(&mut c, &ctx);
     apertar(&mut c, &ctx, Key::N, Modifiers::NONE);
     assert_eq!(c.app.executadas, vec!["item.novo".to_owned()]);
@@ -572,10 +572,10 @@ fn abas_da_pagina_comecam_na_primeira_disponivel_e_ignoram_a_desabilitada() {
         },
     );
     vazio(&mut c, &ctx);
-    pedir(&ctx, Pedido::AbrirAba("exibir".into()));
+    pedir(&ctx, Pedido::AbrirAba(ids::ABA_EXIBIR.into()));
     vazio(&mut c, &ctx);
     vazio(&mut c, &ctx);
-    assert_eq!(c.estado.ribbon.aba_ativa.as_deref(), Some("exibir"));
+    assert_eq!(c.estado.ribbon.aba_ativa.as_deref(), Some(ids::ABA_EXIBIR));
 }
 
 /// Com uma fonte de ícones própria (aqui a Ubuntu-Light do egui, só para o teste), a família

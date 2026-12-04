@@ -6,7 +6,7 @@
 use bancada_casca::egui::{self, RichText};
 use bancada_casca::vista::{AbaDePagina, abas_de_pagina};
 use bancada_casca::{
-    Aba, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones, Grupo,
+    Aba, AbaFixa, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones, Grupo,
     GrupoNavegacao, ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores,
     SegmentoStatus, Textos, Tom, ids, link_item, notificar,
 };
@@ -227,7 +227,7 @@ impl AppCasca for AppExemplo {
 
     fn abas(&self) -> Vec<Aba> {
         vec![
-            Aba::nova("inicio", "Início", "I")
+            Aba::fixa(AbaFixa::Inicio)
                 .grupo(
                     Grupo::novo("geral", "Geral", &[])
                         .grande("geral.atualizar")
@@ -287,7 +287,7 @@ impl AppCasca for AppExemplo {
                 ))
                 .grupo(Grupo::novo("lotes", "Lotes", &["lote.enviar"]))
                 .grupo(Grupo::novo("historico", "Histórico", &["geral.desfazer"])),
-            Aba::nova("exibir", "Exibir", "X")
+            Aba::fixa(AbaFixa::Exibir)
                 .grupo(Grupo::novo(
                     "paineis",
                     "Painéis",

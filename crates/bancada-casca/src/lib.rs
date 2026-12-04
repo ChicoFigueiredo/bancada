@@ -26,11 +26,14 @@ pub mod atalhos;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod captura;
 pub mod casca;
+pub mod comandos_comuns;
 pub mod componentes;
 pub mod i18n;
 pub mod icones;
+pub mod janela;
 pub mod navegacao;
 pub mod notificacoes;
+pub mod overlays;
 pub mod paleta;
 pub mod pedidos;
 pub mod persistencia;
@@ -44,8 +47,13 @@ pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAc
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
 pub use casca::{Casca, ConfigCasca, Estado, Preferencias, ids};
+pub use comandos_comuns::EstadoEdicao;
 pub use i18n::Textos;
 pub use icones::FamiliaDeIcones;
+pub use janela::{
+    AparenciaDaBarra, CapacidadesDaJanela, Decisao, FechamentoPedido, HostDeJanela,
+    LadoDosControles, Moldura, aparencia_da_barra, definir_aparencia_da_barra,
+};
 pub use navegacao::{
     Elo, EstiloMenu, GrupoNavegacao, Historico, ItemNavegacao, Local, PROFUNDIDADE_MAXIMA, Rota,
 };
@@ -65,7 +73,7 @@ pub use plataforma::PlataformaNativa;
 #[cfg(target_arch = "wasm32")]
 pub use plataforma::PlataformaWeb;
 pub use plataforma::{FiltroArquivo, Plataforma, PlataformaEmMemoria, PlataformaNula, plataforma};
-pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
+pub use ribbon::{Aba, AbaFixa, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{
     CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, faixa_de_tom_com_acoes, selo_de_estado,
     selo_de_tom,

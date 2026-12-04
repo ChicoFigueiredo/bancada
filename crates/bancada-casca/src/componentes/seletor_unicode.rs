@@ -1,0 +1,1221 @@
+//! Seletor flutuante de caracteres Unicode e emojis (spec 7.1).
+//!
+//! Um balão (`egui::Area` em `Order::Foreground`) ancorado num retângulo (cursor, campo ou
+//! botão): busca com foco inicial, abas por categoria, grade virtualizada navegável por setas,
+//! painel de detalhe. O catálogo, a busca e a memória vêm de `bancada-unicode`; aqui só há
+//! interface.
+//!
+//! # Uso
+//!
+//! ```ignore
+//! // Ao disparar o comando `inserir.simbolo` (atalho, menu ou botão):
+//! abrir_seletor_unicode(ctx, campo.rect, campo.id, ConfigSeletor::math());
+//! // A cada quadro, depois de desenhar o app:
+//! if let Some(escolha) = seletor_unicode(ctx) {
+//!     if escolha.origem == campo.id {
+//!         inserir_no_campo(ui, &campo, &mut texto, &escolha.texto);
+//!     }
+//! }
+//! ```
+//!
+//! # Teclado
+//!
+//! O foco abre na busca e a seleção do campo de origem fica intacta. `Tab` e `Shift+Tab`
+//! circulam, nesta ordem, por busca, abas, grade e detalhe. Na busca e na grade, as setas movem o
+//! item realçado (`Home`/`End`/`PageUp`/`PageDown` também); nas abas, as setas esquerda e direita
+//! trocam de aba; no detalhe, `Espaço` marca ou desmarca o favorito. `Enter` insere o item
+//! realçado, fecha e devolve o foco ao campo. `Escape` fecha e devolve o foco ao campo (a
+//! seleção original continua no estado do `TextEdit`). Enquanto uma composição IME está ativa, o
+//! seletor não toma `Enter` nem `Escape`: eles são do editor de método de entrada.
+//!
+//! # Atalho padrão proposto
+//!
+//! **Ctrl+Shift+Espaço** no Windows e no Linux, **Cmd+Shift+Espaço** no macOS (em egui,
+//! [`ATALHO_PADRAO`]: `Modifiers::COMMAND | SHIFT` + `Key::Space`). O comando é
+//! [`ID_COMANDO_INSERIR_SIMBOLO`] e o atalho precisa ser configurável pela Ação.
+//!
+//! Foram avaliadas as combinações abaixo, pelas documentações dos hosts (nenhuma foi exercitada
+//! num host real nesta rodada: a validação nos três sistemas e no navegador continua pendente,
+//! como pede o aceite de integração):
+//!
+//! | Combinação | Por que não |
+//! |---|---|
+//! | Win+. e Win+; | Abrem o painel de emojis do Windows (o que a spec manda evitar). |
+//! | Fn/Globo+E | Abre o Visualizador de Caracteres do macOS. |
+//! | Ctrl+Cmd+Espaço | Reservado pelo macOS para o mesmo painel. |
+//! | Ctrl+Shift+U | No Linux, GTK e IBus usam para digitar o ponto de código em hexa; no Edge é "Ler em voz alta". |
+//! | Ctrl+. | Atalho de emoji do IBus em versões antigas; "correção rápida" em editores. |
+//! | Ctrl+Alt+letra | Em teclados com AltGr (pt-PT, de, es) Ctrl+Alt é AltGr e digita caracteres. |
+//! | Cmd+Shift+U | Livre na maioria dos apps do macOS (só o Finder usa, para Utilitários), mas diverge das outras plataformas. |
+//!
+//! Ctrl/Cmd+Shift+Espaço não é atalho de sistema no Windows, no macOS, no GNOME nem no KDE, e
+//! navegadores não o reservam; usa o modificador primário de cada plataforma, e a tecla Espaço
+//! independe de layout (ABNT2, US, AZERTY). Riscos conhecidos para validar: alternadores de
+//! método de entrada (IME) que usem Ctrl+Shift+Espaço, e hosts de terminal.
+//!
+//! # Cores
+//!
+//! Só da paleta do Tema (`TemaAtivo::paleta_do_contexto`), com os `Visuals` do egui como reserva
+//! fora da casca.
+//!
+//! # Memória
+//!
+//! Recentes, favoritos e frequência ficam num `Memoria` do `Context` (nunca a consulta), gravada
+//! conforme `ConfigSeletor::historico`. O app a guarda onde quiser com
+//! [`memoria_do_seletor`] e [`definir_memoria_do_seletor`], e a limpa com
+//! [`limpar_memoria_do_seletor`].
+
+use crate::tema::{Paleta, TemaAtivo};
+use bancada_unicode::{
+    Categoria, ConfigSeletor, Destino, Fonte, Indice, Item, Memoria, buscar_em, itens_da_aba,
+};
+use egui::text::{CCursor, CCursorRange};
+use egui::{
+    Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontId, Frame, Id, ImeEvent,
+    Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, ScrollArea, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// O id do comando "Inserir símbolo ou emoji", para a Ribbon, o menu e o atalho.
+pub const ID_COMANDO_INSERIR_SIMBOLO: &str = "inserir.simbolo";
+
+/// O atalho padrão proposto: Ctrl+Shift+Espaço (Windows e Linux) e Cmd+Shift+Espaço (macOS).
+pub const ATALHO_PADRAO: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Space);
+
+/// O atalho padrão como texto (`Ctrl+Shift+Espaço` ou `Cmd+Shift+Espaço`).
+#[must_use]
+pub fn texto_do_atalho_padrao(macos: bool) -> &'static str {
+    if macos {
+        "Cmd+Shift+Espaço"
+    } else {
+        "Ctrl+Shift+Espaço"
+    }
+}
+
+/// Consome o atalho padrão, se foi apertado neste quadro. O app chama antes de desenhar os
+/// campos e então abre o seletor com [`abrir_seletor_unicode`].
+#[must_use]
+pub fn consumir_atalho_padrao(ctx: &Context) -> bool {
+    ctx.input_mut(|i| i.consume_shortcut(&ATALHO_PADRAO))
+}
+
+/// A escolha do usuário, devolvida uma vez por [`seletor_unicode`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsercaoUnicode {
+    /// O texto a inserir, com seletores de apresentação e ZWJ intactos (um grafema).
+    pub texto: String,
+    /// O id do widget de origem (o `TextEdit` que tinha o foco ao abrir).
+    pub origem: Id,
+    /// O item escolhido: Unicode, ou do app (neste caso o editor decide a forma da inserção).
+    pub item: Arc<Item>,
+    /// Para onde o campo disse que a escolha vai.
+    pub destino: Destino,
+    /// A seleção do campo (em caracteres) na abertura, se havia.
+    pub selecao_original: Option<(usize, usize)>,
+}
+
+// -- ids ------------------------------------------------------------------------------------
+
+fn id_estado() -> Id {
+    Id::new("bancada.seletor_unicode.estado")
+}
+fn id_memoria() -> Id {
+    Id::new("bancada.seletor_unicode.memoria")
+}
+fn id_area() -> Id {
+    Id::new("bancada.seletor_unicode.balao")
+}
+fn id_busca() -> Id {
+    Id::new("bancada.seletor_unicode.busca")
+}
+fn id_abas() -> Id {
+    Id::new("bancada.seletor_unicode.abas")
+}
+fn id_grade() -> Id {
+    Id::new("bancada.seletor_unicode.grade")
+}
+fn id_detalhe() -> Id {
+    Id::new("bancada.seletor_unicode.detalhe")
+}
+
+const LARGURA: f32 = 348.0;
+const CELULA: f32 = 36.0;
+const LINHAS_VISIVEIS: usize = 7;
+const RAIO: u8 = 6;
+
+// -- estado ---------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Zona {
+    Busca,
+    Abas,
+    Grade,
+    Detalhe,
+}
+
+impl Zona {
+    const ORDEM: [Zona; 4] = [Zona::Busca, Zona::Abas, Zona::Grade, Zona::Detalhe];
+
+    fn id(self) -> Id {
+        match self {
+            Zona::Busca => id_busca(),
+            Zona::Abas => id_abas(),
+            Zona::Grade => id_grade(),
+            Zona::Detalhe => id_detalhe(),
+        }
+    }
+
+    fn deslocada(self, passo: isize) -> Zona {
+        let n = Self::ORDEM.len() as isize;
+        let atual = Self::ORDEM.iter().position(|z| *z == self).unwrap_or(0) as isize;
+        Self::ORDEM[(atual + passo).rem_euclid(n) as usize]
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Linha {
+    item: Arc<Item>,
+    inserivel: bool,
+}
+
+#[derive(Debug)]
+struct Estado {
+    aberto: bool,
+    ancora: Rect,
+    origem: Id,
+    config: ConfigSeletor,
+    consulta: String,
+    so_aba: bool,
+    aba: Categoria,
+    zona: Zona,
+    selecionado: usize,
+    linhas: Vec<Linha>,
+    chave: Option<(String, Categoria, bool, u32)>,
+    versao_memoria: u32,
+    colunas: usize,
+    rolar_para_selecao: bool,
+    deslocamento: f32,
+    foco_pendente: Option<Zona>,
+    ime_ativo: bool,
+    aviso: Option<String>,
+    inserir_pendente: Option<usize>,
+    selecao_original: Option<(usize, usize)>,
+    carregando_iniciado: bool,
+}
+
+type Compartilhado = Arc<Mutex<Estado>>;
+
+fn travar<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn estado_do(ctx: &Context) -> Option<Compartilhado> {
+    ctx.data(|d| d.get_temp::<Compartilhado>(id_estado()))
+}
+
+fn memoria_compartilhada(ctx: &Context) -> Arc<Mutex<Memoria>> {
+    if let Some(m) = ctx.data(|d| d.get_temp::<Arc<Mutex<Memoria>>>(id_memoria())) {
+        return m;
+    }
+    let m = Arc::new(Mutex::new(Memoria::nova()));
+    ctx.data_mut(|d| d.insert_temp(id_memoria(), Arc::clone(&m)));
+    m
+}
+
+/// Uma cópia da memória do seletor (recentes, favoritos e frequência), para o app persistir.
+#[must_use]
+pub fn memoria_do_seletor(ctx: &Context) -> Memoria {
+    travar(&memoria_compartilhada(ctx)).clone()
+}
+
+/// Substitui a memória do seletor (por exemplo, ao carregar a que o app guardou).
+pub fn definir_memoria_do_seletor(ctx: &Context, memoria: Memoria) {
+    *travar(&memoria_compartilhada(ctx)) = memoria;
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        e.versao_memoria = e.versao_memoria.wrapping_add(1);
+    }
+}
+
+/// Esquece recentes, favoritos e frequência.
+pub fn limpar_memoria_do_seletor(ctx: &Context) {
+    travar(&memoria_compartilhada(ctx)).limpar();
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        e.versao_memoria = e.versao_memoria.wrapping_add(1);
+    }
+}
+
+/// Se o seletor está aberto.
+#[must_use]
+pub fn seletor_unicode_aberto(ctx: &Context) -> bool {
+    estado_do(ctx).is_some_and(|e| travar(&e).aberto)
+}
+
+/// Abre o seletor ancorado em `ancora` (cursor, campo ou botão), para inserir em `origem` (o id
+/// do `TextEdit`). Captura a seleção do campo, se houver, e passa o foco à busca no quadro
+/// seguinte. Chamar de novo reabre do início.
+pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: ConfigSeletor) {
+    let selecao_original = TextEdit::load_state(ctx, origem)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| {
+            let [a, b] = r.sorted_cursors();
+            (a.index.0, b.index.0)
+        });
+    let aba = config.aba_a_abrir();
+    let estado = Estado {
+        aberto: true,
+        ancora,
+        origem,
+        config,
+        consulta: String::new(),
+        so_aba: false,
+        aba,
+        zona: Zona::Busca,
+        selecionado: 0,
+        linhas: Vec::new(),
+        chave: None,
+        versao_memoria: 0,
+        colunas: 8,
+        rolar_para_selecao: false,
+        deslocamento: 0.0,
+        foco_pendente: Some(Zona::Busca),
+        ime_ativo: false,
+        aviso: None,
+        inserir_pendente: None,
+        selecao_original,
+        carregando_iniciado: false,
+    };
+    ctx.data_mut(|d| d.insert_temp::<Compartilhado>(id_estado(), Arc::new(Mutex::new(estado))));
+    ctx.request_repaint();
+}
+
+/// Fecha o seletor sem inserir e devolve o foco ao campo de origem.
+pub fn fechar_seletor_unicode(ctx: &Context) {
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        if e.aberto {
+            e.aberto = false;
+            devolver_ao_campo(ctx, &e);
+        }
+    }
+}
+
+/// Insere `texto` no cursor de um `TextEdit` como uma única edição: troca a seleção (ou insere no
+/// cursor, ou no fim se nunca houve cursor), põe o cursor depois do texto e devolve o foco ao
+/// campo. O buffer é o mesmo `String` que o `TextEdit` edita.
+///
+/// A mudança acontece de uma vez, num só quadro, então o desfazer do `TextEdit` a trata como um
+/// passo. Devolve `false` se `texto` está vazio.
+pub fn inserir_no_campo(ui: &Ui, resposta: &Response, buffer: &mut String, texto: &str) -> bool {
+    if texto.is_empty() {
+        return false;
+    }
+    let ctx = ui.ctx();
+    let id = resposta.id;
+    let mut estado = TextEdit::load_state(ctx, id).unwrap_or_default();
+    let total = buffer.chars().count();
+    let (ini, fim) = match estado.cursor.char_range() {
+        Some(r) => {
+            let [a, b] = r.sorted_cursors();
+            (a.index.0.min(total), b.index.0.min(total))
+        }
+        None => (total, total),
+    };
+    let byte = |n: usize| {
+        buffer
+            .char_indices()
+            .nth(n)
+            .map_or(buffer.len(), |(b, _)| b)
+    };
+    let (b0, b1) = (byte(ini), byte(fim));
+    buffer.replace_range(b0..b1, texto);
+    let novo = ini + texto.chars().count();
+    estado
+        .cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(novo))));
+    TextEdit::store_state(ctx, id, estado);
+    ctx.memory_mut(|m| m.request_focus(id));
+    ctx.request_repaint();
+    true
+}
+
+// -- cores ----------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy)]
+struct Cores {
+    superficie_1: Color32,
+    superficie_2: Color32,
+    superficie_3: Color32,
+    borda_forte: Color32,
+    tinta: Color32,
+    tinta_suave: Color32,
+    destaque: Color32,
+    sobre_destaque: Color32,
+    destaque_sutil: Color32,
+    anel_de_foco: Color32,
+    aviso: Color32,
+    veu: Color32,
+}
+
+impl Cores {
+    fn do_contexto(ctx: &Context) -> Self {
+        if let Some(p) = TemaAtivo::paleta_do_contexto(ctx) {
+            return Self::da_paleta(&p);
+        }
+        let v = ctx.global_style().visuals.clone();
+        Self {
+            superficie_1: v.panel_fill,
+            superficie_2: v.extreme_bg_color,
+            superficie_3: v.widgets.hovered.weak_bg_fill,
+            borda_forte: v.widgets.inactive.bg_stroke.color,
+            tinta: v.text_color(),
+            tinta_suave: v.weak_text_color(),
+            destaque: v.selection.bg_fill,
+            sobre_destaque: v.selection.stroke.color,
+            destaque_sutil: v.selection.bg_fill.gamma_multiply(0.35),
+            anel_de_foco: v.selection.stroke.color,
+            aviso: v.warn_fg_color,
+            veu: v.window_shadow.color,
+        }
+    }
+
+    fn da_paleta(p: &Paleta) -> Self {
+        Self {
+            superficie_1: p.superficie_1,
+            superficie_2: p.superficie_2,
+            superficie_3: p.superficie_3,
+            borda_forte: p.borda_forte,
+            tinta: p.tinta,
+            tinta_suave: p.tinta_suave,
+            destaque: p.destaque,
+            sobre_destaque: p.sobre_destaque,
+            destaque_sutil: p.destaque_sutil,
+            anel_de_foco: p.anel_de_foco,
+            aviso: p.aviso,
+            veu: p.veu,
+        }
+    }
+}
+
+// -- lógica ---------------------------------------------------------------------------------
+
+/// Idiomas escritos da direita para a esquerda: a grade e as abas espelham.
+fn locale_rtl(locale: &str) -> bool {
+    let lingua = locale
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        lingua.as_str(),
+        "ar" | "he" | "iw" | "fa" | "ur" | "yi" | "ps" | "sd" | "ug" | "dv"
+    )
+}
+
+fn portugues(locale: &str) -> bool {
+    locale.to_ascii_lowercase().starts_with("pt")
+}
+
+fn t<'a>(locale: &str, pt: &'a str, en: &'a str) -> &'a str {
+    if portugues(locale) { pt } else { en }
+}
+
+fn recarregar(e: &mut Estado, indice: &Indice, memoria: &Memoria) {
+    let chave = (e.consulta.clone(), e.aba, e.so_aba, e.versao_memoria);
+    if e.chave.as_ref() == Some(&chave) {
+        return;
+    }
+    let mudou_a_lista = e
+        .chave
+        .as_ref()
+        .is_none_or(|c| c.0 != chave.0 || c.1 != chave.1 || c.2 != chave.2);
+    let aceita = e.config.aceita_invisiveis;
+    e.linhas = if e.consulta.trim().is_empty() {
+        itens_da_aba(indice, &e.config, memoria, e.aba)
+            .into_iter()
+            .map(|item| Linha {
+                inserivel: aceita || !item.invisivel_ou_combinante,
+                item,
+            })
+            .collect()
+    } else {
+        let filtro = e.so_aba.then_some(e.aba);
+        buscar_em(indice, &e.consulta, &e.config, memoria, filtro)
+            .into_iter()
+            .map(|r| Linha {
+                item: r.item,
+                inserivel: r.inserivel,
+            })
+            .collect()
+    };
+    e.chave = Some(chave);
+    if mudou_a_lista {
+        e.selecionado = 0;
+        e.deslocamento = 0.0;
+        e.rolar_para_selecao = true;
+    } else {
+        e.selecionado = e.selecionado.min(e.linhas.len().saturating_sub(1));
+    }
+    e.aviso = None;
+}
+
+fn mover(e: &mut Estado, delta: isize) {
+    if e.linhas.is_empty() {
+        return;
+    }
+    let max = e.linhas.len() as isize - 1;
+    let novo = (e.selecionado as isize + delta).clamp(0, max);
+    e.selecionado = novo as usize;
+    e.rolar_para_selecao = true;
+}
+
+/// Devolve o foco ao campo e restaura a seleção que ele tinha ao abrir (o `TextEdit` pode tê-la
+/// recolhido ao perder o foco para a busca).
+fn devolver_ao_campo(ctx: &Context, e: &Estado) {
+    if let Some((a, b)) = e.selecao_original {
+        let mut estado = TextEdit::load_state(ctx, e.origem).unwrap_or_default();
+        estado
+            .cursor
+            .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+        TextEdit::store_state(ctx, e.origem, estado);
+    }
+    ctx.memory_mut(|m| m.request_focus(e.origem));
+    ctx.request_repaint();
+}
+
+fn escolher(ctx: &Context, e: &mut Estado, indice: usize) -> Option<InsercaoUnicode> {
+    let linha = e.linhas.get(indice)?.clone();
+    if !linha.inserivel {
+        e.aviso = Some(
+            t(
+                &e.config.locale,
+                "Este campo não aceita formatos invisíveis nem marcas combinantes.",
+                "This field does not accept invisible formats or combining marks.",
+            )
+            .to_owned(),
+        );
+        return None;
+    }
+    travar(&memoria_compartilhada(ctx)).registrar_uso(&linha.item.texto, e.config.historico);
+    e.aberto = false;
+    devolver_ao_campo(ctx, e);
+    Some(InsercaoUnicode {
+        texto: linha.item.texto.clone(),
+        origem: e.origem,
+        item: Arc::clone(&linha.item),
+        destino: e.config.destino.clone(),
+        selecao_original: e.selecao_original,
+    })
+}
+
+fn alternar_favorito(ctx: &Context, e: &mut Estado) {
+    let Some(linha) = e.linhas.get(e.selecionado) else {
+        return;
+    };
+    let texto = linha.item.texto.clone();
+    if travar(&memoria_compartilhada(ctx))
+        .alternar_favorito(&texto, e.config.historico)
+        .is_some()
+    {
+        e.versao_memoria = e.versao_memoria.wrapping_add(1);
+    }
+}
+
+fn ir_para_zona(ctx: &Context, e: &mut Estado, zona: Zona) {
+    e.zona = zona;
+    e.foco_pendente = Some(zona);
+    ctx.memory_mut(|m| m.request_focus(zona.id()));
+}
+
+fn trocar_aba(e: &mut Estado, delta: isize, rtl: bool) {
+    let abas = e.config.abas();
+    if abas.is_empty() {
+        return;
+    }
+    let passo = if rtl { -delta } else { delta };
+    let atual = abas.iter().position(|a| *a == e.aba).unwrap_or(0) as isize;
+    e.aba = abas[(atual + passo).rem_euclid(abas.len() as isize) as usize];
+}
+
+/// Teclas do quadro, antes de desenhar os widgets. Devolve `Some(None)` se fechou.
+fn tratar_teclas(ctx: &Context, e: &mut Estado, rtl: bool) -> Option<Option<InsercaoUnicode>> {
+    for ev in ctx.input(|i| i.events.clone()) {
+        if let Event::Ime(ime) = ev {
+            match ime {
+                ImeEvent::Preedit { text, .. } => e.ime_ativo = !text.is_empty(),
+                ImeEvent::Commit(_) => e.ime_ativo = false,
+                _ => {}
+            }
+        }
+    }
+    // Zona pelo foco real, se for uma das nossas.
+    if let Some(f) = ctx.memory(|m| m.focused())
+        && let Some(z) = Zona::ORDEM.iter().copied().find(|z| z.id() == f)
+    {
+        e.zona = z;
+    }
+    if e.ime_ativo {
+        return None;
+    }
+    let tecla = |ctx: &Context, mods: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(mods, k));
+    if tecla(ctx, Modifiers::NONE, Key::Escape) {
+        e.aberto = false;
+        devolver_ao_campo(ctx, e);
+        return Some(None);
+    }
+    // Shift+Tab antes: um `Modifiers::NONE` também casaria com Shift+Tab.
+    if tecla(ctx, Modifiers::SHIFT, Key::Tab) {
+        ir_para_zona(ctx, e, e.zona.deslocada(-1));
+    } else if tecla(ctx, Modifiers::NONE, Key::Tab) {
+        ir_para_zona(ctx, e, e.zona.deslocada(1));
+    }
+    if tecla(ctx, Modifiers::NONE, Key::Enter) {
+        let i = e.selecionado;
+        if let Some(ins) = escolher(ctx, e, i) {
+            return Some(Some(ins));
+        }
+    }
+    let cols = isize::try_from(e.colunas.max(1)).unwrap_or(1);
+    let (esq, dir) = if rtl { (1, -1) } else { (-1, 1) };
+    match e.zona {
+        Zona::Busca | Zona::Grade => {
+            if tecla(ctx, Modifiers::NONE, Key::ArrowDown) {
+                mover(e, cols);
+            }
+            if tecla(ctx, Modifiers::NONE, Key::ArrowUp) {
+                mover(e, -cols);
+            }
+            if e.zona == Zona::Grade {
+                if tecla(ctx, Modifiers::NONE, Key::ArrowRight) {
+                    mover(e, dir);
+                }
+                if tecla(ctx, Modifiers::NONE, Key::ArrowLeft) {
+                    mover(e, esq);
+                }
+                let pagina = cols * LINHAS_VISIVEIS as isize;
+                if tecla(ctx, Modifiers::NONE, Key::PageDown) {
+                    mover(e, pagina);
+                }
+                if tecla(ctx, Modifiers::NONE, Key::PageUp) {
+                    mover(e, -pagina);
+                }
+                if tecla(ctx, Modifiers::NONE, Key::Home) {
+                    mover(e, isize::MIN / 2);
+                }
+                if tecla(ctx, Modifiers::NONE, Key::End) {
+                    mover(e, isize::MAX / 2);
+                }
+            }
+        }
+        Zona::Abas => {
+            if tecla(ctx, Modifiers::NONE, Key::ArrowRight) {
+                trocar_aba(e, 1, rtl);
+            }
+            if tecla(ctx, Modifiers::NONE, Key::ArrowLeft) {
+                trocar_aba(e, -1, rtl);
+            }
+            if tecla(ctx, Modifiers::NONE, Key::ArrowDown) {
+                ir_para_zona(ctx, e, Zona::Grade);
+            }
+        }
+        Zona::Detalhe => {
+            if tecla(ctx, Modifiers::NONE, Key::Space) {
+                alternar_favorito(ctx, e);
+            }
+            if tecla(ctx, Modifiers::NONE, Key::ArrowUp) {
+                ir_para_zona(ctx, e, Zona::Grade);
+            }
+        }
+    }
+    None
+}
+
+// -- desenho --------------------------------------------------------------------------------
+
+fn posicao_do_balao(ctx: &Context, ancora: Rect, altura: f32) -> egui::Pos2 {
+    let tela = ctx.content_rect();
+    let folga = 4.0;
+    let abaixo = ancora.left_bottom() + vec2(0.0, folga);
+    let mut x = abaixo.x;
+    if x + LARGURA + 16.0 > tela.right() {
+        x = (tela.right() - LARGURA - 16.0).max(tela.left());
+    }
+    let y = if abaixo.y + altura > tela.bottom() && ancora.top() - folga - altura >= tela.top() {
+        ancora.top() - folga - altura
+    } else {
+        abaixo.y.min((tela.bottom() - altura).max(tela.top()))
+    };
+    pos2(x, y)
+}
+
+fn anel(ui: &Ui, rect: Rect, cores: &Cores) {
+    ui.painter().rect_stroke(
+        rect.expand(1.0),
+        CornerRadius::same(RAIO),
+        Stroke::new(2.0, cores.anel_de_foco),
+        StrokeKind::Outside,
+    );
+}
+
+fn filtro_de_zona(ctx: &Context, id: Id) {
+    ctx.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            id,
+            EventFilter {
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: true,
+            },
+        );
+    });
+}
+
+fn desenhar_abas(ui: &mut Ui, e: &mut Estado, cores: &Cores) {
+    let locale = e.config.locale.clone();
+    let foco = ui.ctx().memory(|m| m.has_focus(id_abas()));
+    let resposta = ui
+        .horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            for aba in e.config.abas() {
+                let rotulo = aba.rotulo(&locale);
+                let fonte = FontId::proportional(12.0);
+                let galley = ui
+                    .painter()
+                    .layout_no_wrap(rotulo.to_owned(), fonte, cores.tinta);
+                let tam = vec2(galley.size().x + 14.0, 24.0);
+                let (rect, r) = ui.allocate_exact_size(tam, Sense::CLICK);
+                let ativa = aba == e.aba;
+                let fundo = if ativa {
+                    cores.destaque_sutil
+                } else if r.hovered() {
+                    cores.superficie_3
+                } else {
+                    Color32::TRANSPARENT
+                };
+                ui.painter().rect_filled(rect, CornerRadius::same(4), fundo);
+                let cor = if ativa {
+                    cores.tinta
+                } else {
+                    cores.tinta_suave
+                };
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    rotulo,
+                    FontId::proportional(12.0),
+                    cor,
+                );
+                if ativa {
+                    let base = rect.left_bottom() + vec2(5.0, -1.0);
+                    ui.painter().line_segment(
+                        [base, pos2(rect.right() - 5.0, base.y)],
+                        Stroke::new(2.0, cores.destaque),
+                    );
+                    if foco {
+                        anel(ui, rect, cores);
+                    }
+                }
+                r.widget_info(|| {
+                    WidgetInfo::selected(WidgetType::SelectableLabel, true, ativa, rotulo)
+                });
+                if r.clicked() {
+                    e.aba = aba;
+                    e.zona = Zona::Abas;
+                    ui.ctx().memory_mut(|m| m.request_focus(id_abas()));
+                }
+            }
+        })
+        .response;
+    let r = ui.interact(resposta.rect, id_abas(), Sense::focusable_noninteractive());
+    r.widget_info(|| {
+        WidgetInfo::labeled(
+            WidgetType::RadioGroup,
+            true,
+            t(&locale, "Categorias", "Categories"),
+        )
+    });
+    filtro_de_zona(ui.ctx(), id_abas());
+}
+
+fn celula_visivel(ui: &Ui, texto: &str) -> bool {
+    let fonte = FontId::proportional(20.0);
+    ui.ctx().fonts_mut(|f| f.has_glyphs(&fonte, texto))
+}
+
+fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
+    let total = e.linhas.len();
+    let foco = ui.ctx().memory(|m| m.has_focus(id_grade()));
+    let locale = e.config.locale.clone();
+    if total == 0 {
+        let msg = if e.consulta.trim().is_empty()
+            && matches!(e.aba, Categoria::Recentes | Categoria::Favoritos)
+        {
+            t(
+                &locale,
+                "Nada aqui ainda. O que você inserir ou favoritar aparece nesta aba.",
+                "Nothing here yet. What you insert or favorite shows up in this tab.",
+            )
+        } else {
+            t(&locale, "Nenhum resultado.", "No results.")
+        };
+        let (rect, r) = ui.allocate_exact_size(
+            vec2(LARGURA - 16.0, CELULA * LINHAS_VISIVEIS as f32),
+            Sense::focusable_noninteractive(),
+        );
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            msg,
+            FontId::proportional(13.0),
+            cores.tinta_suave,
+        );
+        ui.interact(rect, id_grade(), Sense::focusable_noninteractive());
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, msg));
+        filtro_de_zona(ui.ctx(), id_grade());
+        return;
+    }
+    let altura = CELULA * LINHAS_VISIVEIS as f32;
+    let mut area = ScrollArea::vertical()
+        .id_salt("bancada.seletor_unicode.rolagem")
+        .max_height(altura)
+        .min_scrolled_height(altura)
+        .auto_shrink([false, false]);
+    if e.rolar_para_selecao {
+        let cols = e.colunas.max(1);
+        let linha = e.selecionado / cols;
+        let topo = linha as f32 * CELULA;
+        let mut off = e.deslocamento;
+        if topo < off {
+            off = topo;
+        } else if topo + CELULA > off + altura {
+            off = topo + CELULA - altura;
+        }
+        area = area.vertical_scroll_offset(off);
+        e.rolar_para_selecao = false;
+    }
+    let mut clique: Option<(usize, bool)> = None;
+    let selecionado = e.selecionado;
+    let mut colunas = e.colunas;
+    let linhas_ref = &e.linhas;
+    let saida = ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let largura = (ui.available_width() - 12.0).max(CELULA);
+        let cols = ((largura / CELULA).floor() as usize).max(1);
+        colunas = cols;
+        let n_linhas = total.div_ceil(cols);
+        area.show_rows(ui, CELULA, n_linhas, |ui, faixa| {
+            for linha in faixa {
+                let (linha_rect, _) =
+                    ui.allocate_exact_size(vec2(cols as f32 * CELULA, CELULA), Sense::hover());
+                for col in 0..cols {
+                    let idx = linha * cols + col;
+                    let Some(l) = linhas_ref.get(idx) else { break };
+                    let x = if rtl {
+                        linha_rect.right() - (col as f32 + 1.0) * CELULA
+                    } else {
+                        linha_rect.left() + col as f32 * CELULA
+                    };
+                    let rect = Rect::from_min_size(pos2(x, linha_rect.top()), vec2(CELULA, CELULA))
+                        .shrink(1.0);
+                    let r = ui.interact(
+                        rect,
+                        Id::new(("bancada.seletor_unicode.celula", idx)),
+                        Sense::CLICK,
+                    );
+                    let ativo = idx == selecionado;
+                    let fundo = if ativo {
+                        if foco {
+                            cores.destaque
+                        } else {
+                            cores.destaque_sutil
+                        }
+                    } else if r.hovered() {
+                        cores.superficie_3
+                    } else {
+                        cores.superficie_2
+                    };
+                    ui.painter().rect_filled(rect, CornerRadius::same(4), fundo);
+                    let cor = if ativo && foco {
+                        cores.sobre_destaque
+                    } else {
+                        cores.tinta
+                    };
+                    let amostra = l.item.amostra();
+                    let legivel = !l.item.invisivel && celula_visivel(ui, &amostra);
+                    if legivel {
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            &amostra,
+                            FontId::proportional(20.0),
+                            cor,
+                        );
+                    } else {
+                        let codigo = if l.item.invisivel {
+                            sigla_invisivel(&l.item)
+                        } else {
+                            format!("{:X}", l.item.codigos.first().copied().unwrap_or(0))
+                        };
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            codigo,
+                            FontId::monospace(9.0),
+                            cor,
+                        );
+                    }
+                    if !l.inserivel {
+                        ui.painter().rect_stroke(
+                            rect,
+                            CornerRadius::same(4),
+                            Stroke::new(1.0, cores.borda_forte),
+                            StrokeKind::Inside,
+                        );
+                    }
+                    if ativo && foco {
+                        anel(ui, rect, cores);
+                    }
+                    if r.clicked() {
+                        clique = Some((idx, false));
+                    }
+                    if r.double_clicked() {
+                        clique = Some((idx, true));
+                    }
+                }
+            }
+        })
+    });
+    e.colunas = colunas;
+    e.deslocamento = saida.inner.state.offset.y;
+    let rect_grade = saida.inner.inner_rect;
+    let r = ui.interact(rect_grade, id_grade(), Sense::focusable_noninteractive());
+    let atual = e.linhas.get(e.selecionado).map(|l| l.item.clone());
+    r.widget_info(|| {
+        let descricao = atual.as_ref().map_or_else(String::new, |it| {
+            format!(
+                "{}, {}, {}, {} {} {} {}",
+                e.aba.rotulo(&locale),
+                it.nome_para(&locale),
+                it.rotulo_codigos(),
+                t(&locale, "item", "item"),
+                e.selecionado + 1,
+                t(&locale, "de", "of"),
+                total
+            )
+        });
+        WidgetInfo::labeled(WidgetType::Other, true, descricao)
+    });
+    filtro_de_zona(ui.ctx(), id_grade());
+    if let Some((idx, duplo)) = clique {
+        e.selecionado = idx;
+        e.zona = Zona::Grade;
+        ui.ctx().memory_mut(|m| m.request_focus(id_grade()));
+        if duplo {
+            e.inserir_pendente = Some(idx);
+        }
+    }
+}
+
+fn sigla_invisivel(item: &Item) -> String {
+    let c = item.codigos.first().copied().unwrap_or(0);
+    format!("{c:04X}")
+}
+
+fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memoria) {
+    let locale = e.config.locale.clone();
+    let foco = ui.ctx().memory(|m| m.has_focus(id_detalhe()));
+    let area = ui.scope(|ui| {
+        ui.horizontal(|ui| {
+            let Some(linha) = e.linhas.get(e.selecionado).cloned() else {
+                ui.label(
+                    egui::RichText::new(t(
+                        &locale,
+                        "Nenhum item selecionado.",
+                        "No item selected.",
+                    ))
+                    .color(cores.tinta_suave),
+                );
+                return;
+            };
+            let item = &linha.item;
+            let (amostra_rect, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
+            ui.painter()
+                .rect_filled(amostra_rect, CornerRadius::same(4), cores.superficie_2);
+            let amostra = item.amostra();
+            let fonte = FontId::proportional(if item.invisivel { 11.0 } else { 28.0 });
+            let texto_visivel = !item.invisivel && celula_visivel(ui, &amostra);
+            let (txt, fonte) = if texto_visivel || item.invisivel {
+                (amostra, fonte)
+            } else {
+                (item.rotulo_codigos(), FontId::monospace(10.0))
+            };
+            ui.painter().text(
+                amostra_rect.center(),
+                Align2::CENTER_CENTER,
+                txt,
+                fonte,
+                cores.tinta,
+            );
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(item.nome_para(&locale))
+                            .strong()
+                            .color(cores.tinta),
+                    )
+                    .truncate(),
+                );
+                let mut linha2 = format!("{}  ·  {}", item.rotulo_codigos(), item.rotulo(&locale));
+                let ap = item.apresentacao.rotulo(&locale);
+                if !ap.is_empty() {
+                    linha2.push_str("  ·  ");
+                    linha2.push_str(ap);
+                }
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(linha2)
+                            .size(11.0)
+                            .color(cores.tinta_suave),
+                    )
+                    .truncate(),
+                );
+                if let Fonte::App { provedor, .. } = &item.fonte {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {provedor}",
+                            t(&locale, "Item do app:", "App item:")
+                        ))
+                        .size(11.0)
+                        .color(cores.tinta_suave),
+                    );
+                }
+                if !linha.inserivel {
+                    ui.label(
+                        egui::RichText::new(t(
+                            &locale,
+                            "Invisível ou combinante: este campo não o aceita.",
+                            "Invisible or combining: this field does not accept it.",
+                        ))
+                        .size(11.0)
+                        .color(cores.aviso),
+                    );
+                } else if item.invisivel_ou_combinante {
+                    ui.label(
+                        egui::RichText::new(t(
+                            &locale,
+                            "Invisível ou combinante: Enter insere por escolha explícita.",
+                            "Invisible or combining: Enter inserts by explicit choice.",
+                        ))
+                        .size(11.0)
+                        .color(cores.tinta_suave),
+                    );
+                }
+                if let Some(aviso) = &e.aviso {
+                    ui.label(egui::RichText::new(aviso).size(11.0).color(cores.aviso));
+                }
+            });
+            let favorito = memoria.eh_favorito(&item.texto);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let rotulo = if favorito {
+                    t(&locale, "★ Favorito", "★ Favorite")
+                } else {
+                    t(&locale, "☆ Favorito", "☆ Favorite")
+                };
+                let r = ui.add(egui::Button::new(rotulo).sense(Sense::CLICK));
+                if r.clicked() {
+                    alternar_favorito(ui.ctx(), e);
+                }
+            });
+        });
+    });
+    let r = ui.interact(
+        area.response.rect,
+        id_detalhe(),
+        Sense::focusable_noninteractive(),
+    );
+    let atual = e.linhas.get(e.selecionado).map(|l| l.item.clone());
+    r.widget_info(|| {
+        let d = atual.as_ref().map_or_else(String::new, |it| {
+            format!(
+                "{}: {}, {}, {}",
+                t(&locale, "Detalhe", "Details"),
+                it.nome_para(&locale),
+                it.rotulo_codigos(),
+                it.rotulo(&locale)
+            )
+        });
+        WidgetInfo::labeled(WidgetType::Other, true, d)
+    });
+    if foco {
+        anel(ui, area.response.rect, cores);
+    }
+    filtro_de_zona(ui.ctx(), id_detalhe());
+}
+
+fn desenhar(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool, memoria: &Memoria) {
+    let locale = e.config.locale.clone();
+    ui.set_width(LARGURA - 16.0);
+    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+    // Busca.
+    ui.horizontal(|ui| {
+        let largura = ui.available_width() - 74.0;
+        let dica = t(
+            &locale,
+            "Buscar símbolo, emoji ou U+código",
+            "Search symbol, emoji or U+code",
+        );
+        let r = ui.add_sized(
+            [largura.max(120.0), 28.0],
+            TextEdit::singleline(&mut e.consulta)
+                .id(id_busca())
+                .hint_text(dica),
+        );
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, dica));
+        if e.foco_pendente == Some(Zona::Busca) {
+            r.request_focus();
+            e.foco_pendente = None;
+        }
+        filtro_de_zona(ui.ctx(), id_busca());
+        let rotulo = t(&locale, "Só esta aba", "This tab only");
+        ui.add(egui::Checkbox::new(
+            &mut e.so_aba,
+            egui::RichText::new(rotulo).size(11.0),
+        ))
+        .on_hover_text(t(
+            &locale,
+            "Restringe a busca à aba ativa",
+            "Limits search to the active tab",
+        ));
+    });
+    desenhar_abas(ui, e, cores);
+    desenhar_grade(ui, e, cores, rtl);
+    ui.separator();
+    desenhar_detalhe(ui, e, cores, memoria);
+}
+
+/// Desenha o seletor, se aberto, e devolve a escolha uma vez. Chame a cada quadro, depois de
+/// desenhar o app (e de [`abrir_seletor_unicode`], se for o caso).
+///
+/// Devolve `None` se fechado, se nada foi escolhido neste quadro, ou se o usuário fechou com
+/// Escape ou clicando fora. O foco volta ao campo de origem ao escolher e ao fechar com Escape.
+pub fn seletor_unicode(ctx: &Context) -> Option<InsercaoUnicode> {
+    let compartilhado = estado_do(ctx)?;
+    let mut guarda = travar(&compartilhado);
+    let e: &mut Estado = &mut guarda;
+    if !e.aberto {
+        return None;
+    }
+    let cores = Cores::do_contexto(ctx);
+    let rtl = locale_rtl(&e.config.locale);
+
+    if !Indice::embutido_pronto() {
+        aquecer_em_segundo_plano(e);
+        desenhar_carregando(ctx, e, &cores);
+        ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        return None;
+    }
+    let indice = Indice::embutido();
+    let memoria_arc = memoria_compartilhada(ctx);
+
+    {
+        let m = travar(&memoria_arc).clone();
+        recarregar(e, indice, &m);
+    }
+    if let Some(resultado) = tratar_teclas(ctx, e, rtl) {
+        return resultado;
+    }
+    {
+        let m = travar(&memoria_arc).clone();
+        recarregar(e, indice, &m);
+    }
+    if let Some(z) = e.foco_pendente.take() {
+        if z != Zona::Busca {
+            ctx.memory_mut(|m| m.request_focus(z.id()));
+        } else {
+            e.foco_pendente = Some(Zona::Busca);
+        }
+    }
+
+    let memoria = travar(&memoria_arc).clone();
+    let altura_estimada = 28.0 + 56.0 + CELULA * LINHAS_VISIVEIS as f32 + 80.0 + 40.0;
+    let pos = posicao_do_balao(ctx, e.ancora, altura_estimada);
+    let ancora = e.ancora;
+    let moldura = Frame::new()
+        .fill(cores.superficie_1)
+        .stroke(Stroke::new(1.0, cores.borda_forte))
+        .corner_radius(CornerRadius::same(RAIO))
+        .inner_margin(Margin::same(8))
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 4],
+            blur: 12,
+            spread: 0,
+            color: cores.veu,
+        });
+    let saida = Area::new(id_area())
+        .order(Order::Foreground)
+        .fixed_pos(pos)
+        .constrain(true)
+        .show(ctx, |ui| {
+            moldura.show(ui, |ui| desenhar(ui, e, &cores, rtl, &memoria));
+        });
+
+    // Duplo clique numa célula insere.
+    if let Some(i) = e.inserir_pendente.take()
+        && let Some(ins) = escolher(ctx, e, i)
+    {
+        return Some(ins);
+    }
+    // Clique fora fecha (sem tirar o foco de onde o clique o pôs).
+    let clique_fora = saida.response.clicked_elsewhere()
+        && !ctx
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| ancora.contains(p));
+    if clique_fora {
+        e.aberto = false;
+    }
+    None
+}
+
+fn aquecer_em_segundo_plano(e: &mut Estado) {
+    if e.carregando_iniciado {
+        return;
+    }
+    e.carregando_iniciado = true;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::thread::spawn(Indice::aquecer);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Indice::aquecer();
+    }
+}
+
+fn desenhar_carregando(ctx: &Context, e: &Estado, cores: &Cores) {
+    let pos = posicao_do_balao(ctx, e.ancora, 80.0);
+    Area::new(id_area())
+        .order(Order::Foreground)
+        .fixed_pos(pos)
+        .show(ctx, |ui| {
+            Frame::new()
+                .fill(cores.superficie_1)
+                .stroke(Stroke::new(1.0, cores.borda_forte))
+                .corner_radius(CornerRadius::same(RAIO))
+                .inner_margin(Margin::same(12))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(t(
+                            &e.config.locale,
+                            "Carregando o índice de caracteres…",
+                            "Loading the character index…",
+                        ))
+                        .color(cores.tinta_suave),
+                    );
+                });
+        });
+}
