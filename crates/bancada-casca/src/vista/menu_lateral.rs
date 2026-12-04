@@ -412,13 +412,6 @@ fn item_de_navegacao(
             .galley(pos2(x, rect.center().y - gal.size().y / 2.0), gal, cor);
         x += m.icone_p + 8.0;
     }
-    let fonte = FontId::proportional(13.5);
-    let rotulo = ui.painter().layout_no_wrap(item.rotulo.clone(), fonte, cor);
-    ui.painter().galley(
-        pos2(x, rect.center().y - rotulo.size().y / 2.0),
-        rotulo,
-        cor,
-    );
     let mut direita = rect.right() - 8.0;
     // A zona da setinha, na ponta direita (só nos estilos com setas).
     let zona_da_seta = (seta != Seta::Nenhuma).then(|| {
@@ -427,6 +420,59 @@ fn item_de_navegacao(
         direita -= 20.0;
         zona
     });
+    // Ação do fim da linha (fechar): aparece com o ponteiro ou o foco no item.
+    let zona_da_acao = item.acao_final.as_ref().map(|_| {
+        let lado = 18.0;
+        let zona = Rect::from_center_size(
+            pos2(direita - lado / 2.0, rect.center().y),
+            vec2(lado, lado),
+        );
+        direita -= lado + 4.0;
+        zona
+    });
+    let mostra_acao = habilitado && zona_da_acao.is_some() && (resp.hovered() || resp.has_focus());
+    let mut clicou_acao: Option<String> = None;
+    if let (Some((icone, id)), Some(zona)) = (&item.acao_final, zona_da_acao)
+        && mostra_acao
+    {
+        let sobre = ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|ponteiro| zona.contains(ponteiro));
+        let tinta = if sobre { p.tinta } else { p.tinta_suave };
+        if sobre {
+            ui.painter()
+                .rect_filled(zona, CornerRadius::same(m.raio_m as u8), p.superficie_4);
+        }
+        if icone == "fechar" {
+            super::glifos::Glifo::Fechar.pintar(
+                ui.painter(),
+                Rect::from_center_size(zona.center(), vec2(8.0, 8.0)),
+                tinta,
+            );
+        } else if let Some((g, fam)) = icones.glifo_e_familia(icone) {
+            ui.painter().text(
+                zona.center(),
+                Align2::CENTER_CENTER,
+                g,
+                FontId::new(m.icone_p, fam),
+                tinta,
+            );
+        }
+        if resp.clicked()
+            && resp
+                .interact_pointer_pos()
+                .is_some_and(|pos| zona.contains(pos))
+        {
+            clicou_acao = Some(id.clone());
+        }
+    }
+    // Bolinha de estado: antes da ação do fim.
+    if let Some((tom, _)) = &item.marca {
+        let c = crate::tema::TemaAtivo::cor_do_tom(ui.ctx(), *tom);
+        ui.painter()
+            .circle_filled(pos2(direita - 5.0, rect.center().y), 4.0, c.texto);
+        direita -= 16.0;
+    }
     if let Some(ind) = &item.indisponivel {
         let selo = ui.painter().layout_no_wrap(
             ind.selo.clone(),
@@ -444,23 +490,60 @@ fn item_de_navegacao(
             .rect_filled(caixa, CornerRadius::same(255), p.superficie_3);
         ui.painter()
             .galley(caixa.min + vec2(5.0, 2.0), selo, p.tinta_suave);
+        direita = caixa.left() - 4.0;
     } else if let Some(n) = d.contagem {
-        ui.painter().text(
-            pos2(direita, rect.center().y),
-            Align2::RIGHT_CENTER,
-            n.to_string(),
-            FontId::proportional(12.0),
+        let texto =
+            ui.painter()
+                .layout_no_wrap(n.to_string(), FontId::proportional(12.0), p.tinta_suave);
+        let largura = texto.size().x;
+        ui.painter().galley(
+            pos2(direita - largura, rect.center().y - texto.size().y / 2.0),
+            texto,
             p.tinta_suave,
         );
+        direita -= largura + 6.0;
     }
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Link, habilitado, &item.rotulo)
-    });
+    // O rótulo ocupa o que sobrou; o que não cabe vira reticências.
+    let fonte = if item.monoespacado {
+        FontId::monospace(12.5)
+    } else {
+        FontId::proportional(13.5)
+    };
+    let mut job = egui::text::LayoutJob::simple(
+        item.rotulo.clone(),
+        fonte,
+        cor,
+        (direita - x - 4.0).max(24.0),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    let rotulo = ui.painter().layout_job(job);
+    ui.painter().galley(
+        pos2(x, rect.center().y - rotulo.size().y / 2.0),
+        rotulo,
+        cor,
+    );
+    // O nome acessível leva o rótulo e, se houver, o que a bolinha quer dizer.
+    let nome = match &item.marca {
+        Some((_, dica)) if !dica.is_empty() => format!("{}, {dica}", item.rotulo),
+        _ => item.rotulo.clone(),
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, habilitado, &nome));
+    let resp = match &item.marca {
+        Some((_, dica)) if !dica.is_empty() && item.indisponivel.is_none() => {
+            resp.on_hover_text(dica)
+        }
+        _ => resp,
+    };
     let resp = match &item.indisponivel {
         Some(ind) => resp.on_hover_text(&ind.motivo),
         None => resp,
     };
-    if habilitado && resp.clicked() {
+    if let Some(id) = clicou_acao {
+        // O clique no botão do fim executa a Ação e não abre a rota do item.
+        pedidos::executar(ui.ctx(), id);
+    } else if habilitado && resp.clicked() {
         let na_seta = zona_da_seta
             .zip(resp.interact_pointer_pos())
             .is_some_and(|(z, pos)| z.contains(pos));

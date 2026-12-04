@@ -12,7 +12,9 @@
 //! | [`numerico`] | [`passo_numerico`], [`segmentado`], [`CampoComSlider`] |
 //! | [`ordem`] | [`lista_ordenavel`], [`linha_de_arvore`] |
 //! | [`janelas`] | [`DialogoDeConfirmacao`], [`janela_de_ferramentas`] |
+//! | [`abas`] | [`AbaDeDocumento`], [`EventoDeAbas`], [`abas_de_documento`] |
 
+pub mod abas;
 pub mod janelas;
 pub mod numerico;
 pub mod ordem;
@@ -22,6 +24,10 @@ pub mod valor;
 use crate::tema::TemaAtivo;
 use egui::{Color32, Context};
 
+pub use abas::{
+    AbaDeDocumento, EventoDeAbas, GeometriaDasAbas, abas_de_documento,
+    abas_de_documento_com_icones, geometria_das_abas,
+};
 pub use janelas::{
     BotaoDoDialogo, DialogoDeConfirmacao, JanelaDeFerramentas, ancora_da_janela,
     janela_de_ferramentas,
