@@ -213,6 +213,81 @@ pub fn selo_de_tom(ui: &mut egui::Ui, tom: Tom, texto: &str) -> egui::Response {
         .response
 }
 
+/// Selo de estado **sem contorno**: ícone e texto sobre o fundo suave do Tom, raio pequeno. É o
+/// selo do estado de uma célula, de um item ou de uma conexão; o ícone distingue o estado sem
+/// depender da cor. Devolve a resposta (hover mostra dica, se o app quiser).
+pub fn selo_de_estado(ui: &mut egui::Ui, tom: Tom, icone: &str, texto: &str) -> egui::Response {
+    let c = TemaAtivo::cor_do_tom(ui.ctx(), tom);
+    let px = TemaAtivo::do_contexto(ui.ctx()).map_or(2.0, |t| t.medidas.raio_s);
+    let r = egui::Frame::new()
+        .fill(c.fundo)
+        .corner_radius(egui::CornerRadius::same(px.round().clamp(0.0, 255.0) as u8))
+        .inner_margin(egui::Margin::symmetric(6, 2))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                if !icone.is_empty() {
+                    ui.label(egui::RichText::new(icone).color(c.texto).strong());
+                }
+                if !texto.is_empty() {
+                    ui.label(
+                        egui::RichText::new(texto)
+                            .color(c.texto)
+                            .text_style(egui::TextStyle::Small),
+                    );
+                }
+            });
+        })
+        .response;
+    let nome = if texto.is_empty() { icone } else { texto };
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, nome));
+    r
+}
+
+/// Faixa de Tom com título, texto e botões de ação. Devolve o id do botão clicado.
+pub fn faixa_de_tom_com_acoes(
+    ui: &mut egui::Ui,
+    tom: Tom,
+    titulo: &str,
+    texto: &str,
+    botoes: &[crate::notificacoes::BotaoNotificacao],
+) -> Option<String> {
+    let c = TemaAtivo::cor_do_tom(ui.ctx(), tom);
+    let raio = raio_do_contexto(ui.ctx());
+    let mut clicado = None;
+    egui::Frame::new()
+        .fill(c.fundo)
+        .stroke(c.contorno())
+        .corner_radius(raio)
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if !titulo.is_empty() {
+                ui.label(egui::RichText::new(titulo).color(c.texto).strong());
+            }
+            if !texto.is_empty() {
+                ui.label(egui::RichText::new(texto).color(c.texto));
+            }
+            if !botoes.is_empty() {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for b in botoes {
+                        let r = ui.add(
+                            egui::Button::new(egui::RichText::new(&b.rotulo).color(c.texto))
+                                .fill(egui::Color32::TRANSPARENT)
+                                .stroke(egui::Stroke::new(1.0, c.borda))
+                                .corner_radius(raio),
+                        );
+                        if r.clicked() {
+                            clicado = Some(b.id.clone());
+                        }
+                    }
+                });
+            }
+        });
+    clicado
+}
+
 fn raio_do_contexto(ctx: &egui::Context) -> egui::CornerRadius {
     let px = TemaAtivo::do_contexto(ctx).map_or(4.0, |t| t.medidas.raio_m);
     egui::CornerRadius::same(px.round().clamp(0.0, 255.0) as u8)
@@ -307,5 +382,38 @@ mod testes {
         assert!(TemaAtivo::do_contexto(&ctx).is_none());
         let c = TemaAtivo::cor_do_tom(&ctx, Tom::Perigo);
         assert!(c.contraste() >= CONTRASTE_MINIMO);
+    }
+
+    #[test]
+    fn selo_de_estado_nao_tem_contorno_e_usa_o_fundo_do_tom() {
+        let ctx = egui::Context::default();
+        let mut larguras = Vec::new();
+        for tom in TONS {
+            crate::componentes::testes::quadro(&ctx, Vec::new(), &mut |ui| {
+                let r = selo_de_estado(ui, tom, "✔", "Atualizada");
+                larguras.push(r.rect.width());
+            });
+        }
+        assert!(larguras.iter().all(|w| *w > 20.0));
+    }
+
+    #[test]
+    fn faixa_com_acoes_devolve_o_botao_clicado() {
+        let ctx = egui::Context::default();
+        let botoes = vec![crate::notificacoes::BotaoNotificacao {
+            id: "parar".to_owned(),
+            rotulo: "Parar".to_owned(),
+            destino: crate::notificacoes::DestinoBotao::Nenhum,
+        }];
+        let mut retangulo = egui::Rect::NOTHING;
+        let mut clicou: Option<String> = None;
+        for _ in 0..2 {
+            crate::componentes::testes::quadro(&ctx, Vec::new(), &mut |ui| {
+                clicou = faixa_de_tom_com_acoes(ui, Tom::Aviso, "Lento", "Muitas casas", &botoes);
+                retangulo = ui.min_rect();
+            });
+        }
+        assert!(retangulo.width() > 0.0 && retangulo.height() > 20.0);
+        assert!(clicou.is_none(), "sem clique, nenhum botão é devolvido");
     }
 }

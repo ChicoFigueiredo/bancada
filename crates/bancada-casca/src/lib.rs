@@ -26,6 +26,7 @@ pub mod atalhos;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod captura;
 pub mod casca;
+pub mod componentes;
 pub mod i18n;
 pub mod icones;
 pub mod navegacao;
@@ -65,7 +66,10 @@ pub use plataforma::PlataformaNativa;
 pub use plataforma::PlataformaWeb;
 pub use plataforma::{FiltroArquivo, Plataforma, PlataformaEmMemoria, PlataformaNula, plataforma};
 pub use ribbon::{Aba, Grupo, ModoRibbon, TamanhoAcao};
-pub use tema::{CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, selo_de_tom};
+pub use tema::{
+    CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, faixa_de_tom_com_acoes, selo_de_estado,
+    selo_de_tom,
+};
 
 // Reexportados para o app usar as mesmas versões.
 pub use eframe;
