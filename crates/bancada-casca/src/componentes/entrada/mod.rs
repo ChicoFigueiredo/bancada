@@ -38,6 +38,7 @@ pub use numero::{Limites, campo_numero, formatar_numero, ler_numero};
 
 use super::botao_simbolo;
 use super::estilo::EstiloDs;
+use super::seletor_unicode::ConfigSeletor;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{
@@ -114,6 +115,7 @@ pub struct Campo<'a> {
     pub(crate) linhas: usize,
     pub(crate) limpavel: bool,
     pub(crate) simbolos: bool,
+    pub(crate) config_simbolos: Option<ConfigSeletor>,
     pub(crate) hoje: Option<Data>,
     pub(crate) textos: TextosDoCampo<'a>,
 }
@@ -146,6 +148,14 @@ impl<'a> Campo<'a> {
     #[must_use]
     pub fn com_simbolos(mut self) -> Self {
         self.simbolos = true;
+        self
+    }
+
+    /// A configuração do seletor aberto pelo botão Ω de [`Campo::com_simbolos`] (itens do app,
+    /// abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`].
+    #[must_use]
+    pub fn config_de_simbolos(mut self, config: ConfigSeletor) -> Self {
+        self.config_simbolos = Some(config);
         self
     }
 
@@ -372,7 +382,12 @@ impl<'a> Campo<'a> {
                                 e.medidas.respiro_controle,
                                 (e.medidas.altura_controle - h) / 2.0,
                             ));
-                            botao_simbolo::abrir(ui.ctx(), campo, cfg.id);
+                            botao_simbolo::abrir(
+                                ui.ctx(),
+                                campo,
+                                cfg.id,
+                                self.config_simbolos.as_ref(),
+                            );
                         }
                     }
                     r

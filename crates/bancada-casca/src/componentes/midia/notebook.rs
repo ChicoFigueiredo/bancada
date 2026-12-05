@@ -11,6 +11,7 @@ use super::comum::{
 };
 use crate::componentes::botao_simbolo;
 use crate::componentes::estilo::EstiloDs;
+use crate::componentes::seletor_unicode::ConfigSeletor;
 use egui::{
     Align, Color32, Context, Frame, Id, Key, Layout, Margin, Modifiers, Pos2, Rect, RichText,
     Sense, Shape, Stroke, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -145,6 +146,8 @@ pub struct CelulaNotebook<'a> {
     selecionada: bool,
     com_acoes: bool,
     com_simbolos: bool,
+    config_simbolos: Option<ConfigSeletor>,
+    sem_teclado: bool,
     saida_em_largura_total: bool,
     recuo: Option<f32>,
     largura_minima: Option<f32>,
@@ -193,6 +196,8 @@ impl<'a> CelulaNotebook<'a> {
             selecionada: false,
             com_acoes: true,
             com_simbolos: false,
+            config_simbolos: None,
+            sem_teclado: false,
             saida_em_largura_total: false,
             recuo: None,
             largura_minima: None,
@@ -254,6 +259,25 @@ impl<'a> CelulaNotebook<'a> {
         self
     }
 
+    /// A configuração do seletor aberto pelo botão Ω de [`CelulaNotebook::com_simbolos`] (itens
+    /// do app, abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`].
+    #[must_use]
+    pub fn config_de_simbolos(mut self, config: ConfigSeletor) -> Self {
+        self.config_simbolos = Some(config);
+        self
+    }
+
+    /// Desliga os atalhos de teclado próprios da célula (`Enter` entra na edição, `Shift+Enter`
+    /// e `Ctrl+Enter` executam, `Esc` sai da edição): a célula não consome essas teclas nem
+    /// emite os eventos delas. Sobra só o foco (margem e entrada continuam focáveis). Para o app
+    /// que tem os próprios atalhos (por exemplo `F4`/`F5`/`F6`). A entrada deixa de travar `Esc`
+    /// e as setas no editor.
+    #[must_use]
+    pub fn sem_modos_de_teclado(mut self) -> Self {
+        self.sem_teclado = true;
+        self
+    }
+
     /// A saída ocupa a largura toda da célula (a margem fica só ao lado da entrada). Veja
     /// [`ConfigMoldura::saida_em_largura_total`].
     #[must_use]
@@ -297,6 +321,8 @@ impl<'a> CelulaNotebook<'a> {
             selecionada,
             com_acoes,
             com_simbolos,
+            config_simbolos,
+            sem_teclado,
             saida_em_largura_total,
             recuo,
             largura_minima,
@@ -310,6 +336,9 @@ impl<'a> CelulaNotebook<'a> {
             selecionada,
             com_acoes,
             com_simbolos,
+            config_simbolos: config_simbolos.as_ref(),
+            sem_modos_de_teclado: sem_teclado,
+            sem_caixa_de_entrada: false,
             saida_em_largura_total,
             recuo,
             largura_minima,
@@ -321,6 +350,7 @@ impl<'a> CelulaNotebook<'a> {
             &e,
             salt,
             &cfg,
+            None::<fn(&mut Ui)>,
             |ui| {
                 let edit = TextEdit::multiline(entrada)
                     .id(id_entrada)
@@ -330,7 +360,11 @@ impl<'a> CelulaNotebook<'a> {
                     .desired_width(f32::INFINITY)
                     .desired_rows(1)
                     .frame(Frame::NONE)
-                    .event_filter(SETAS_ESC)
+                    .event_filter(if sem_teclado {
+                        egui::EventFilter::default()
+                    } else {
+                        SETAS_ESC
+                    })
                     .interactive(!somente_leitura);
                 let resp = ui.add(edit);
                 resp.widget_info(|| {
@@ -386,7 +420,52 @@ impl<'a> CelulaNotebook<'a> {
         S: FnOnce(&mut Ui),
     {
         let e = EstiloDs::do_contexto(ui.ctx());
-        desenhar_celula(ui, &e, salt_de(id_salt), cfg, corpo_entrada, corpo_saida)
+        desenhar_celula(
+            ui,
+            &e,
+            salt_de(id_salt),
+            cfg,
+            None::<fn(&mut Ui)>,
+            corpo_entrada,
+            corpo_saida,
+        )
+    }
+
+    /// [`CelulaNotebook::moldura`] com uma área de **cabeçalho fora da caixa da entrada**: o
+    /// `cabecalho` desenha acima do quadro do campo (`field-bg`, borda), na coluna da entrada,
+    /// à direita da margem. É o lugar de Modo de Entrada, Formato e Executar do app, que não
+    /// ficam dentro do campo. Não leva fundo nem borda da casca; o espaçamento é o do `ui` do
+    /// app e há um `vao` entre o cabeçalho e a caixa. A faixa de célula ativa, as ações, o
+    /// foco e o teclado continuam cobrindo a célula inteira. Para o app desenhar também a
+    /// própria caixa da entrada, use [`ConfigMoldura::sem_caixa_de_entrada`].
+    ///
+    /// ```ignore
+    /// CelulaNotebook::moldura_com_cabecalho(ui, ("celula", c.id), &cfg,
+    ///     |ui| { ui.horizontal(|ui| { modo(ui); formato(ui); executar(ui); }); },
+    ///     |ui| Some(meu_editor(ui, &mut c.codigo, id_entrada_celula(("celula", c.id)))),
+    ///     Some(|ui: &mut Ui| passos(ui, &c.resultado)));
+    /// ```
+    pub fn moldura_com_cabecalho<S>(
+        ui: &mut Ui,
+        id_salt: impl Hash + std::fmt::Debug,
+        cfg: &ConfigMoldura<'_>,
+        cabecalho: impl FnOnce(&mut Ui),
+        corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+        corpo_saida: Option<S>,
+    ) -> RespostaMidia<EventoCelula>
+    where
+        S: FnOnce(&mut Ui),
+    {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        desenhar_celula(
+            ui,
+            &e,
+            salt_de(id_salt),
+            cfg,
+            Some(cabecalho),
+            corpo_entrada,
+            corpo_saida,
+        )
     }
 
     /// [`CelulaNotebook::moldura`] sem a área de saída.
@@ -416,6 +495,13 @@ pub struct ConfigMoldura<'a> {
     pub com_acoes: bool,
     /// Botão Ω fixo na borda direita da entrada (veja [`ConfigMoldura::com_simbolos`]).
     pub com_simbolos: bool,
+    /// Configuração do seletor aberto pelo botão Ω; `None`: [`ConfigSeletor::math`] (veja
+    /// [`ConfigMoldura::config_de_simbolos`]).
+    pub config_simbolos: Option<&'a ConfigSeletor>,
+    /// Sem os atalhos de teclado da célula (veja [`ConfigMoldura::sem_modos_de_teclado`]).
+    pub sem_modos_de_teclado: bool,
+    /// A casca não desenha a caixa da entrada (veja [`ConfigMoldura::sem_caixa_de_entrada`]).
+    pub sem_caixa_de_entrada: bool,
     /// A margem (número e estado) fica só ao lado da entrada e a saída usa a largura toda da
     /// célula (veja [`ConfigMoldura::saida_em_largura_total`]).
     pub saida_em_largura_total: bool,
@@ -439,6 +525,9 @@ impl<'a> ConfigMoldura<'a> {
             selecionada: false,
             com_acoes: true,
             com_simbolos: false,
+            config_simbolos: None,
+            sem_modos_de_teclado: false,
+            sem_caixa_de_entrada: false,
             saida_em_largura_total: false,
             recuo: None,
             largura_minima: None,
@@ -491,6 +580,39 @@ impl<'a> ConfigMoldura<'a> {
     #[must_use]
     pub fn com_simbolos(mut self, v: bool) -> Self {
         self.com_simbolos = v;
+        self
+    }
+
+    /// A configuração do seletor aberto pelo botão Ω de [`ConfigMoldura::com_simbolos`] (itens
+    /// do app, abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`]. Guarda só uma
+    /// referência, então a `ConfigMoldura` continua `Copy`.
+    #[must_use]
+    pub fn config_de_simbolos(mut self, config: &'a ConfigSeletor) -> Self {
+        self.config_simbolos = Some(config);
+        self
+    }
+
+    /// Desliga os atalhos de teclado próprios da célula (`Enter` entra na edição, `Shift+Enter`
+    /// e `Ctrl+Enter` executam, `Esc` sai da edição): a célula não consome essas teclas nem
+    /// emite os eventos delas, para o app usar as suas (por exemplo `F4`/`F5`/`F6`). Sobra só o
+    /// foco: margem e entrada continuam focáveis e `EntrouNaEdicao`/`Editada`/`Selecionada`
+    /// seguem valendo. Lembre de não travar `Esc` no editor do app, se quiser que ele solte o
+    /// foco.
+    #[must_use]
+    pub fn sem_modos_de_teclado(mut self) -> Self {
+        self.sem_modos_de_teclado = true;
+        self
+    }
+
+    /// A casca **não desenha a caixa** da entrada (sem `field-bg`, borda nem margem interna, nem
+    /// o anel de foco): o `corpo_entrada` ocupa direto a coluna da entrada e o app desenha a
+    /// própria caixa (por exemplo com um cabeçalho dentro dela). O resto da célula (margem,
+    /// fundo, faixa ativa, ações, saída) segue igual. Com [`ConfigMoldura::com_simbolos`] o botão
+    /// Ω continua no canto superior direito da área da entrada e a largura dele é reservada.
+    /// Para só pôr algo acima da caixa, prefira [`CelulaNotebook::moldura_com_cabecalho`].
+    #[must_use]
+    pub fn sem_caixa_de_entrada(mut self, v: bool) -> Self {
+        self.sem_caixa_de_entrada = v;
         self
     }
 
@@ -560,16 +682,18 @@ pub fn cor_da_saida(e: &EstiloDs, estado: EstadoCelula) -> Color32 {
 }
 
 /// O desenho e a interação únicos da célula, usados por `show` e por `moldura`.
-fn desenhar_celula<S>(
+fn desenhar_celula<S, C>(
     ui: &mut Ui,
     e: &EstiloDs,
     salt: Id,
     cfg: &ConfigMoldura<'_>,
+    cabecalho: Option<C>,
     corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
     corpo_saida: Option<S>,
 ) -> RespostaMidia<EventoCelula>
 where
     S: FnOnce(&mut Ui),
+    C: FnOnce(&mut Ui),
 {
     let ConfigMoldura {
         numero,
@@ -578,6 +702,9 @@ where
         selecionada,
         com_acoes,
         com_simbolos,
+        config_simbolos,
+        sem_modos_de_teclado,
+        sem_caixa_de_entrada,
         saida_em_largura_total,
         recuo,
         largura_minima,
@@ -587,7 +714,11 @@ where
     let ctx = ui.ctx().clone();
     let editando = ctx.memory(|m| m.has_focus(id_entrada));
     let comando = ctx.memory(|m| m.has_focus(id_margem));
-    let mut evento = teclas(&ctx, id_margem, id_entrada, editando, comando);
+    let mut evento = if sem_modos_de_teclado {
+        None
+    } else {
+        teclas(&ctx, id_margem, id_entrada, editando, comando)
+    };
 
     let inicio_do_fundo = reservar_fundo_celula(ui);
     let recuo = recuo.unwrap_or(e.medidas.inset);
@@ -605,8 +736,11 @@ where
         rotulos,
         somente_leitura,
         simbolos: com_simbolos.then_some(id_entrada),
+        config_simbolos,
+        sem_caixa: sem_caixa_de_entrada,
         espaco,
     };
+    let mut cabecalho = cabecalho;
     let mut faixa = None;
     let quadro = Frame::new()
         .inner_margin(Margin::same(recuo.round().clamp(0.0, 127.0) as i8))
@@ -618,6 +752,7 @@ where
                 faixa = Some(desenhar_faixa(
                     ui,
                     &ctx_faixa,
+                    cabecalho.take(),
                     corpo_entrada,
                     None::<(EstadoCelula, S)>,
                 ));
@@ -628,6 +763,7 @@ where
                 faixa = Some(desenhar_faixa(
                     ui,
                     &ctx_faixa,
+                    cabecalho.take(),
                     corpo_entrada,
                     corpo_saida.map(|c| (estado, c)),
                 ));
@@ -661,7 +797,7 @@ where
         foco_em(ui, e, g_rect, e.raio(2));
     }
     let entrada_foco = r_entrada.as_ref().is_some_and(|r| r.has_focus());
-    if entrada_foco {
+    if entrada_foco && !sem_caixa_de_entrada {
         foco_em(ui, e, interior, e.raio(2));
     }
 
@@ -700,6 +836,10 @@ struct Faixa<'a> {
     somente_leitura: bool,
     /// `Some(id do editor)` com o botão Ω.
     simbolos: Option<Id>,
+    /// Configuração do seletor do botão Ω (`None`: `math`).
+    config_simbolos: Option<&'a ConfigSeletor>,
+    /// Sem a caixa (fundo, borda e margem) da entrada.
+    sem_caixa: bool,
     /// Espaçamento do ui do app, devolvido ao conteúdo dele.
     espaco: Vec2,
 }
@@ -714,14 +854,16 @@ struct Faixa2 {
 }
 
 /// A margem à esquerda e, à direita, a entrada (e a saída, se `saida` vem aqui).
-fn desenhar_faixa<S>(
+fn desenhar_faixa<S, C>(
     ui: &mut Ui,
     f: &Faixa<'_>,
+    cabecalho: Option<C>,
     corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
     saida: Option<(EstadoCelula, S)>,
 ) -> Faixa2
 where
     S: FnOnce(&mut Ui),
+    C: FnOnce(&mut Ui),
 {
     let e = f.e;
     let vao = e.medidas.vao;
@@ -742,14 +884,14 @@ where
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = vao;
             ui.set_width(ui.available_width());
-            let (resp, rect, simbolo) = quadro_da_entrada(
-                ui,
-                e,
-                f.somente_leitura,
-                f.simbolos,
-                f.espaco,
-                corpo_entrada,
-            );
+            if let Some(cabecalho) = cabecalho {
+                // Fora da caixa: o conteúdo do app vê o espaçamento dele, não o zerado da faixa.
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = f.espaco;
+                    cabecalho(ui);
+                });
+            }
+            let (resp, rect, simbolo) = quadro_da_entrada(ui, f, corpo_entrada);
             if let Some((estado, corpo)) = saida {
                 quadro_da_saida(ui, e, estado, f.espaco, corpo);
             }
@@ -847,22 +989,35 @@ fn teclas(
 /// clicado. Com o botão, o `ui` do conteúdo já perde a largura dele (fica à direita, no topo).
 fn quadro_da_entrada(
     ui: &mut Ui,
-    e: &EstiloDs,
-    somente_leitura: bool,
-    simbolos: Option<Id>,
-    espaco: Vec2,
+    f: &Faixa<'_>,
     corpo: impl FnOnce(&mut Ui) -> Option<egui::Response>,
 ) -> (Option<egui::Response>, Rect, bool) {
+    let Faixa {
+        e,
+        somente_leitura,
+        simbolos,
+        config_simbolos,
+        sem_caixa,
+        espaco,
+        ..
+    } = *f;
     let fundo = if somente_leitura {
         e.cor("field-bg-readonly")
     } else {
         e.cor("field-bg")
     };
-    let mut quadro = Frame::new()
-        .fill(fundo)
-        .corner_radius(e.raio(2))
-        .inner_margin(Margin::same(e.medidas.vao.round() as i8))
-        .begin(ui);
+    // A borda entra na conta desde o início (o `Frame` a soma à margem total em `begin`): a
+    // caixa com borda não passa da largura disponível. Só a cor muda depois, pelo foco.
+    let mut quadro = if sem_caixa {
+        Frame::new()
+    } else {
+        Frame::new()
+            .fill(fundo)
+            .corner_radius(e.raio(2))
+            .inner_margin(Margin::same(e.medidas.vao.round() as i8))
+            .stroke(Stroke::new(e.medidas.borda, e.cor("field-border")))
+    }
+    .begin(ui);
     let cheia = quadro.content_ui.max_rect();
     let lado = botao_simbolo::lado_na_celula(e);
     let tinha_foco = simbolos.is_some_and(|id| ui.memory(|m| m.has_focus(id)));
@@ -879,18 +1034,17 @@ fn quadro_da_entrada(
         quadro.content_ui.expand_to_include_rect(botao);
         clicou = botao_simbolo::botao_simbolo(ui, e, botao, origem, tinha_foco);
     }
-    let foco = resp.as_ref().is_some_and(|r| r.has_focus());
-    quadro.frame.stroke = Stroke::new(
-        e.medidas.borda,
-        if foco {
+    if !sem_caixa {
+        let foco = resp.as_ref().is_some_and(|r| r.has_focus());
+        quadro.frame.stroke.color = if foco {
             e.cor("field-border-focus")
         } else {
             e.cor("field-border")
-        },
-    );
+        };
+    }
     let r = quadro.end(ui);
     if clicou && let Some(origem) = simbolos {
-        botao_simbolo::abrir(ui.ctx(), r.rect, origem);
+        botao_simbolo::abrir(ui.ctx(), r.rect, origem, config_simbolos);
     }
     (resp, r.rect, clicou)
 }
@@ -904,10 +1058,13 @@ fn quadro_da_saida(
     espaco: Vec2,
     corpo: impl FnOnce(&mut Ui),
 ) {
+    // A borda (transparente fora de `Erro`/`Desatualizada`) entra na conta desde o início, como
+    // na entrada: a caixa não passa da largura disponível quando a cor aparece.
     let mut quadro = Frame::new()
         .fill(e.cor("cell-output-bg"))
         .corner_radius(e.raio(2))
         .inner_margin(Margin::same(e.medidas.vao.round() as i8))
+        .stroke(Stroke::new(e.medidas.borda, Color32::TRANSPARENT))
         .begin(ui);
     quadro
         .content_ui

@@ -8,7 +8,9 @@
 //! captura essa seleção ao abrir e a restaura ao fechar.
 
 use super::estilo::EstiloDs;
-use super::seletor_unicode::{ConfigSeletor, abrir_seletor_unicode};
+use super::seletor_unicode::{
+    ConfigSeletor, abrir_seletor_unicode, definir_foco_de_retorno, seletor_unicode_aberto,
+};
 use crate::i18n::TextosFixos;
 use crate::icones::FamiliaDeIcones;
 use egui::{Align2, Id, Rect, Response, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
@@ -34,11 +36,46 @@ fn rotulo(ui: &Ui) -> String {
         .to_owned()
 }
 
+/// Id do dado temporário com quem tinha o foco antes do aperto no botão de `origem`.
+fn id_foco_previo(origem: Id) -> Id {
+    id_do_botao(origem).with("foco-previo")
+}
+
+/// Guarda quem tem o foco neste quadro, para o aperto seguinte saber quem o tinha **antes** de o
+/// egui tirá-lo (um editor do app com id próprio, que não o `origem`). Não guarda com o ponteiro
+/// apertando, apertado ou soltando (é aí que o egui tira o foco) nem com o seletor aberto (o
+/// foco é dele): vale o último quadro de ponteiro quieto.
+fn guardar_foco_previo(ui: &Ui, origem: Id, r: &Response) {
+    let ponteiro_ativo = ui.input(|i| {
+        let p = &i.pointer;
+        p.any_down() || p.any_pressed() || p.any_released()
+    });
+    if ponteiro_ativo || r.is_pointer_button_down_on() || seletor_unicode_aberto(ui.ctx()) {
+        return;
+    }
+    let f = ui.memory(|m| m.focused());
+    ui.data_mut(|d| d.insert_temp(id_foco_previo(origem), f));
+}
+
+fn foco_previo(ctx: &egui::Context, origem: Id) -> Option<Id> {
+    ctx.data(|d| d.get_temp::<Option<Id>>(id_foco_previo(origem)))
+        .flatten()
+}
+
 /// Abre o seletor ancorado em `campo` para inserir em `origem` (o id do `TextEdit`), com o foco
 /// de volta no campo. O cursor do `TextEdit` não é tocado: o seletor captura a seleção dele.
-pub(crate) fn abrir(ctx: &egui::Context, campo: Rect, origem: Id) {
+/// `config` `None` usa [`ConfigSeletor::math`]. Ao fechar (escolha ou `Esc`) o foco volta a
+/// quem o tinha antes do clique (por exemplo um editor do app com id próprio), senão a `origem`.
+pub(crate) fn abrir(ctx: &egui::Context, campo: Rect, origem: Id, config: Option<&ConfigSeletor>) {
+    let previo = foco_previo(ctx, origem);
+    abrir_seletor_unicode(
+        ctx,
+        campo,
+        origem,
+        config.cloned().unwrap_or_else(ConfigSeletor::math),
+    );
+    definir_foco_de_retorno(ctx, previo);
     ctx.memory_mut(|m| m.request_focus(origem));
-    abrir_seletor_unicode(ctx, campo, origem, ConfigSeletor::math());
 }
 
 /// Desenha o botão em `rect`. Devolve `true` no clique (o foco já volta ao campo; o chamador
@@ -63,9 +100,15 @@ fn desenhar(ui: &mut Ui, e: &EstiloDs, rect: Rect, origem: Id, tinha_foco: bool)
     let r = ui.interact(rect, id_do_botao(origem), Sense::CLICK);
     let nome = rotulo(ui);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &nome));
-    if tinha_foco && r.is_pointer_button_down_on() {
-        ui.memory_mut(|m| m.request_focus(origem));
+    if r.is_pointer_button_down_on() {
+        // O egui tira o foco do editor no aperto: devolve-o a quem o tinha (o `TextEdit` de
+        // `origem` ou um editor do app com id próprio).
+        let alvo = foco_previo(ui.ctx(), origem).or(tinha_foco.then_some(origem));
+        if let Some(a) = alvo {
+            ui.memory_mut(|m| m.request_focus(a));
+        }
     }
+    guardar_foco_previo(ui, origem, &r);
     if ui.is_rect_visible(rect) {
         let fundo = if r.is_pointer_button_down_on() {
             Some(e.cor("button-quiet-pressed"))
@@ -129,13 +172,21 @@ pub fn largura_do_botao_de_simbolos(ui: &Ui) -> f32 {
 /// }
 /// ```
 pub fn botao_de_simbolos(ui: &mut Ui, origem: Id) -> Response {
+    botao_de_simbolos_com(ui, origem, ConfigSeletor::math())
+}
+
+/// Como [`botao_de_simbolos`], mas abre o seletor com a `config` do app (itens próprios, abas,
+/// histórico, `locale`) em vez de [`ConfigSeletor::math`]. Ao fechar o seletor (escolha ou
+/// `Esc`) o foco volta a quem o tinha antes do clique, mesmo um editor com id diferente de
+/// `origem`.
+pub fn botao_de_simbolos_com(ui: &mut Ui, origem: Id, config: ConfigSeletor) -> Response {
     let e = EstiloDs::do_contexto(ui.ctx());
     let lado = lado_na_celula(&e);
     let (rect, _) = ui.allocate_exact_size(vec2(lado, lado), Sense::hover());
     let tinha_foco = campo_tinha_foco(ui, origem);
     let r = desenhar(ui, &e, rect, origem, tinha_foco);
     if r.clicked() {
-        abrir(ui.ctx(), rect, origem);
+        abrir(ui.ctx(), rect, origem, Some(&config));
     }
     r
 }
@@ -169,6 +220,17 @@ pub fn botao_de_simbolos(ui: &mut Ui, origem: Id) -> Response {
 /// botao_de_simbolos_em(ui, moldura.response.rect, id);
 /// ```
 pub fn botao_de_simbolos_em(ui: &mut Ui, campo: Rect, origem: Id) -> Response {
+    botao_de_simbolos_em_com(ui, campo, origem, ConfigSeletor::math())
+}
+
+/// Como [`botao_de_simbolos_em`], mas abre o seletor com a `config` do app em vez de
+/// [`ConfigSeletor::math`].
+pub fn botao_de_simbolos_em_com(
+    ui: &mut Ui,
+    campo: Rect,
+    origem: Id,
+    config: ConfigSeletor,
+) -> Response {
     let e = EstiloDs::do_contexto(ui.ctx());
     let vao = e.medidas.vao;
     // Num campo baixo (um `TextEdit` simples do egui) o botão encolhe para caber na borda.
@@ -183,7 +245,7 @@ pub fn botao_de_simbolos_em(ui: &mut Ui, campo: Rect, origem: Id) -> Response {
     let tinha_foco = campo_tinha_foco(ui, origem);
     let r = desenhar(ui, &e, rect, origem, tinha_foco);
     if r.clicked() {
-        abrir(ui.ctx(), campo, origem);
+        abrir(ui.ctx(), campo, origem, Some(&config));
     }
     r
 }

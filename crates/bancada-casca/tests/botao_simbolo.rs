@@ -770,3 +770,304 @@ fn avulso_nao_pinta_magenta() {
     };
     assert!(!magenta(&formas));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Configuração do app (`botao_de_simbolos_com` / `_em_com` / `config_de_simbolos`) e foco de
+// retorno para um editor com id diferente do `origem`
+// ---------------------------------------------------------------------------------------------
+
+use bancada_casca::componentes::seletor_unicode::{ItemApp, Provedor, definir_busca_do_seletor};
+use bancada_casca::componentes::{botao_de_simbolos_com, botao_de_simbolos_em_com};
+use bancada_unicode::ConfigSeletor;
+
+fn config_do_app() -> ConfigSeletor {
+    let mut config = ConfigSeletor::math();
+    config.provedores.push(Provedor {
+        id: "app".to_owned(),
+        rotulo: "App".to_owned(),
+        itens: vec![ItemApp::novo(
+            "pw",
+            "piecewise",
+            "Função por partes",
+            &["piecewise"],
+        )],
+    });
+    config
+}
+
+/// Cena com um editor do app (`TextEdit` de id próprio) e o botão Ω cujo `origem` é outro id.
+struct CenaEditorProprio {
+    cena: Cena,
+    texto: String,
+    sobre_a_borda: bool,
+    com_config: bool,
+    escolhas: Vec<String>,
+}
+
+impl CenaEditorProprio {
+    fn editor() -> Id {
+        Id::new("editor-visual-do-app")
+    }
+
+    fn origem() -> Id {
+        Id::new("origem-do-simbolo")
+    }
+
+    fn nova(sobre_a_borda: bool) -> Self {
+        let mut c = Self {
+            cena: Cena::nova("bancada-claro"),
+            texto: "abcd".into(),
+            sobre_a_borda,
+            com_config: true,
+            escolhas: vec![],
+        };
+        c.quadros(3);
+        c
+    }
+
+    fn quadro(&mut self, ev: Vec<Event>) {
+        let (texto, borda, escolhas) = (&mut self.texto, self.sobre_a_borda, &mut self.escolhas);
+        let com_config = self.com_config;
+        let config = || {
+            if com_config {
+                config_do_app()
+            } else {
+                ConfigSeletor::math()
+            }
+        };
+        self.cena.quadro(ev, &mut |ui| {
+            let origem = Self::origem();
+            if borda {
+                let reserva = largura_do_botao_de_simbolos(ui);
+                let moldura = egui::Frame::new()
+                    .stroke(ui.visuals().widgets.inactive.bg_stroke)
+                    .inner_margin(4.0)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width().min(300.0));
+                        let largura = ui.available_width() - reserva;
+                        ui.add(
+                            TextEdit::singleline(&mut *texto)
+                                .id(Self::editor())
+                                .frame(egui::Frame::NONE)
+                                .desired_width(largura),
+                        )
+                    });
+                botao_de_simbolos_em_com(ui, moldura.response.rect, origem, config());
+            } else {
+                ui.horizontal(|ui| {
+                    ui.add(TextEdit::singleline(&mut *texto).id(Self::editor()));
+                    botao_de_simbolos_com(ui, origem, config());
+                });
+            }
+            if let Some(e) = seletor_unicode(ui.ctx()) {
+                escolhas.push(e.texto.clone());
+                inserir_no_campo_por_id(ui.ctx(), e.origem, texto, &e.texto);
+            }
+        });
+    }
+
+    fn quadros(&mut self, n: usize) {
+        for _ in 0..n {
+            self.quadro(vec![]);
+        }
+    }
+
+    fn tecla(&mut self, key: Key) {
+        for pressed in [true, false] {
+            self.quadro(vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+    }
+
+    /// Clica no botão; confere que o aperto não tirou o foco do editor do app.
+    fn clicar(&mut self) {
+        let p = self
+            .cena
+            .botao(Self::origem())
+            .expect("o botão existe")
+            .center();
+        let botao = |pressed| Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.quadro(vec![Event::PointerMoved(p)]);
+        self.quadro(vec![botao(true)]);
+        assert!(
+            self.cena.tem_foco(Self::editor()),
+            "o aperto no Ω tirou o foco do editor do app"
+        );
+        self.quadro(vec![botao(false)]);
+    }
+
+    fn abrir_pelo_botao(&mut self) {
+        self.cena
+            .ctx
+            .memory_mut(|m| m.request_focus(Self::editor()));
+        self.quadros(2);
+        self.clicar();
+        self.quadros(3);
+        assert!(seletor_unicode_aberto(&self.cena.ctx));
+    }
+}
+
+#[test]
+fn botao_com_config_do_app_abre_o_seletor_com_os_itens_do_app() {
+    for borda in [false, true] {
+        let mut c = CenaEditorProprio::nova(borda);
+        c.abrir_pelo_botao();
+        definir_busca_do_seletor(&c.cena.ctx, "piecewise");
+        c.quadros(4);
+        c.tecla(Key::Enter);
+        c.quadros(3);
+        assert_eq!(c.escolhas, vec!["piecewise"], "borda: {borda}");
+    }
+}
+
+#[test]
+fn botao_sem_config_continua_com_math_sem_os_itens_do_app() {
+    let mut c = CenaEditorProprio::nova(false);
+    c.com_config = false;
+    c.abrir_pelo_botao();
+    definir_busca_do_seletor(&c.cena.ctx, "piecewise");
+    c.quadros(4);
+    c.tecla(Key::Enter);
+    c.quadros(3);
+    assert!(c.escolhas.is_empty(), "math() não tem o item do app");
+}
+
+#[test]
+fn foco_volta_ao_editor_com_id_proprio_depois_da_escolha() {
+    for borda in [false, true] {
+        let mut c = CenaEditorProprio::nova(borda);
+        c.abrir_pelo_botao();
+        // Escolhe o primeiro símbolo da lista (Enter na busca).
+        c.tecla(Key::Enter);
+        c.quadros(3);
+        assert!(!seletor_unicode_aberto(&c.cena.ctx), "borda: {borda}");
+        assert!(
+            c.cena.tem_foco(CenaEditorProprio::editor()),
+            "foco de volta ao editor do app (borda: {borda})"
+        );
+    }
+}
+
+#[test]
+fn foco_volta_ao_editor_com_id_proprio_depois_do_esc() {
+    for borda in [false, true] {
+        let mut c = CenaEditorProprio::nova(borda);
+        c.abrir_pelo_botao();
+        c.tecla(Key::Escape);
+        c.quadros(3);
+        assert!(!seletor_unicode_aberto(&c.cena.ctx), "borda: {borda}");
+        assert!(
+            c.cena.tem_foco(CenaEditorProprio::editor()),
+            "foco de volta ao editor do app (borda: {borda})"
+        );
+    }
+}
+
+/// Digita `piecewise` na busca do seletor aberto, escolhe e devolve o texto escolhido.
+fn escolher_piecewise(cena: &mut Cena, f: &mut dyn FnMut(&mut egui::Ui)) -> Option<String> {
+    definir_busca_do_seletor(&cena.ctx, "piecewise");
+    for _ in 0..4 {
+        cena.quadro(vec![], f);
+    }
+    let mut escolhido = None;
+    for pressed in [true, false] {
+        let ev = Event::Key {
+            key: Key::Enter,
+            physical_key: Some(Key::Enter),
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        cena.quadro(vec![ev], &mut |ui| {
+            f(ui);
+            if let Some(e) = seletor_unicode(ui.ctx()) {
+                escolhido = Some(e.texto);
+            }
+        });
+    }
+    escolhido
+}
+
+/// Aperta e solta no botão de `origem`.
+fn clicar_em(cena: &mut Cena, origem: Id, f: &mut dyn FnMut(&mut egui::Ui)) {
+    let p = cena.botao(origem).expect("botão").center();
+    let botao = |pressed| Event::PointerButton {
+        pos: p,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    cena.quadro(vec![Event::PointerMoved(p)], f);
+    cena.quadro(vec![botao(true)], f);
+    cena.quadro(vec![botao(false)], f);
+    cena.quadro(vec![], f);
+}
+
+#[test]
+fn campo_com_config_de_simbolos_abre_o_seletor_do_app() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::from("ab");
+    let mut desenho = |ui: &mut egui::Ui| {
+        Campo::novo("Expr")
+            .id("cc")
+            .largura(300.0)
+            .com_simbolos()
+            .config_de_simbolos(config_do_app())
+            .simples(ui, &mut texto);
+    };
+    for _ in 0..3 {
+        cena.quadro(vec![], &mut desenho);
+    }
+    clicar_em(&mut cena, Campo::id_do_texto("cc"), &mut desenho);
+    assert!(seletor_unicode_aberto(&cena.ctx));
+    let escolha = escolher_piecewise(&mut cena, &mut desenho);
+    assert_eq!(escolha.as_deref(), Some("piecewise"));
+}
+
+#[test]
+fn celula_com_config_de_simbolos_abre_o_seletor_do_app() {
+    for moldura in [false, true] {
+        let mut cena = Cena::nova("bancada-claro");
+        let mut texto = String::from("ab");
+        let config = config_do_app();
+        let mut desenho = |ui: &mut egui::Ui| {
+            if moldura {
+                let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+                    .com_simbolos(true)
+                    .config_de_simbolos(&config);
+                CelulaNotebook::moldura_sem_saida(ui, "c1", &cfg, |ui| {
+                    Some(
+                        ui.add(
+                            TextEdit::singleline(&mut texto)
+                                .id(id_entrada_celula("c1"))
+                                .frame(egui::Frame::NONE)
+                                .desired_width(f32::INFINITY),
+                        ),
+                    )
+                });
+            } else {
+                CelulaNotebook::new("c1", &mut texto, RotulosCelula::PT_BR)
+                    .com_simbolos(true)
+                    .config_de_simbolos(config.clone())
+                    .show(ui);
+            }
+        };
+        for _ in 0..3 {
+            cena.quadro(vec![], &mut desenho);
+        }
+        clicar_em(&mut cena, id_entrada_celula("c1"), &mut desenho);
+        assert!(seletor_unicode_aberto(&cena.ctx), "moldura: {moldura}");
+        let escolha = escolher_piecewise(&mut cena, &mut desenho);
+        assert_eq!(escolha.as_deref(), Some("piecewise"), "moldura: {moldura}");
+    }
+}

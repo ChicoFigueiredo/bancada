@@ -1872,3 +1872,286 @@ fn moldura_tem_recuo_pelo_inset_e_aceita_recuo_zero_e_largura_minima() {
     let m = medir_moldura(&mut cena, &cfg, &|ui| ui.set_max_width(100.0));
     assert!(m.celula.unwrap().width() >= 299.0, "{:?}", m.celula);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Cabeçalho fora da caixa, sem caixa, largura exata (borda inclusa) e sem atalhos de teclado
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn moldura_com_cabecalho_desenha_acima_e_fora_da_caixa_da_entrada() {
+    let mut cena = Cena::nova("bancada-claro");
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR).numero(Some(1));
+    let (mut cab, mut entrada, mut chamadas) = (None, None, 0);
+    let mut formas = Vec::new();
+    for _ in 0..2 {
+        chamadas = 0;
+        formas = cena.quadro(vec![], &mut |ui| {
+            CelulaNotebook::moldura_com_cabecalho(
+                ui,
+                "cab",
+                &cfg,
+                |ui| {
+                    chamadas += 1;
+                    cab = Some(ui.label("Modo de Entrada").rect);
+                },
+                |ui| {
+                    let r = ui.label("editor do app");
+                    entrada = Some(r.rect);
+                    Some(r)
+                },
+                None::<fn(&mut egui::Ui)>,
+            );
+        });
+    }
+    assert_eq!(chamadas, 1, "o cabeçalho é desenhado uma vez por quadro");
+    let (cab, entrada) = (cab.unwrap(), entrada.unwrap());
+    // Acima do editor, e não dentro da caixa (o editor tem a margem interna da caixa à esquerda).
+    assert!(cab.bottom() <= entrada.top(), "{cab:?} x {entrada:?}");
+    assert!(cab.left() < entrada.left(), "{cab:?} x {entrada:?}");
+    let t = textos(&formas);
+    assert!(
+        t.contains("Modo de Entrada") && t.contains("editor do app"),
+        "{t}"
+    );
+    assert!(!magenta(&formas));
+}
+
+#[test]
+fn moldura_sem_caixa_de_entrada_entrega_a_coluna_inteira_ao_app() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut esquerda = [0.0_f32; 2];
+    let mut larg = [0.0_f32; 2];
+    for (i, sem) in [false, true].into_iter().enumerate() {
+        let cfg = ConfigMoldura::new(RotulosCelula::PT_BR).sem_caixa_de_entrada(sem);
+        for _ in 0..2 {
+            cena.quadro(vec![], &mut |ui| {
+                CelulaNotebook::moldura_sem_saida(ui, ("sc", sem), &cfg, |ui| {
+                    esquerda[i] = ui.max_rect().left();
+                    larg[i] = ui.max_rect().width();
+                    Some(ui.label("editor"))
+                });
+            });
+        }
+    }
+    assert!(esquerda[1] < esquerda[0], "sem a margem e a borda da caixa");
+    assert!(larg[1] > larg[0] + 2.0, "{larg:?}");
+}
+
+#[test]
+fn moldura_nao_passa_da_largura_disponivel_com_borda_e_tudo() {
+    let mut cena = Cena::nova("bancada-claro");
+    for estado in [
+        EstadoCelula::Ociosa,
+        EstadoCelula::Ok,
+        EstadoCelula::Erro,
+        EstadoCelula::Desatualizada,
+    ] {
+        for (simbolos, largura_total, sem_caixa, cabecalho) in [
+            (false, false, false, false),
+            (true, false, false, false),
+            (false, true, false, false),
+            (true, true, false, true),
+            (false, false, true, true),
+        ] {
+            let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+                .estado(estado)
+                .com_simbolos(simbolos)
+                .saida_em_largura_total(largura_total)
+                .sem_caixa_de_entrada(sem_caixa);
+            let (mut largura, mut disponivel) = (0.0, 0.0);
+            for _ in 0..2 {
+                cena.quadro(vec![], &mut |ui| {
+                    disponivel = ui.available_width();
+                    let corpo = |ui: &mut egui::Ui| {
+                        Some(
+                            ui.add(
+                                egui::TextEdit::singleline(&mut String::new())
+                                    .id(id_entrada_celula("w"))
+                                    .desired_width(f32::INFINITY),
+                            ),
+                        )
+                    };
+                    let saida = Some(|ui: &mut egui::Ui| {
+                        ui.label("saída");
+                    });
+                    let r = if cabecalho {
+                        CelulaNotebook::moldura_com_cabecalho(
+                            ui,
+                            "w",
+                            &cfg,
+                            |ui| {
+                                ui.label("cabeçalho");
+                            },
+                            corpo,
+                            saida,
+                        )
+                    } else {
+                        CelulaNotebook::moldura(ui, "w", &cfg, corpo, saida)
+                    };
+                    largura = r.resposta.rect.width();
+                });
+            }
+            assert!(
+                largura <= disponivel,
+                "{estado:?} simbolos={simbolos} total={largura_total} sem_caixa={sem_caixa}: \
+                 célula {largura} > disponível {disponivel}"
+            );
+            assert!(
+                (largura - disponivel).abs() < 0.01,
+                "a célula ocupa a largura disponível: {largura} x {disponivel}"
+            );
+        }
+    }
+}
+
+#[test]
+fn celula_show_nao_passa_da_largura_disponivel_e_respeita_a_minima() {
+    let mut cena = Cena::nova("bancada-claro");
+    for (estado, saida) in [
+        (EstadoCelula::Ok, Some("resultado")),
+        (EstadoCelula::Erro, Some("falhou")),
+        (EstadoCelula::Desatualizada, Some("antigo")),
+        (EstadoCelula::Ociosa, None),
+    ] {
+        let mut texto = String::from("x");
+        let (mut largura, mut disponivel) = (0.0, 0.0);
+        for _ in 0..2 {
+            cena.quadro(vec![], &mut |ui| {
+                disponivel = ui.available_width();
+                largura = CelulaNotebook::new("s", &mut texto, RotulosCelula::PT_BR)
+                    .estado(estado)
+                    .saida(saida)
+                    .com_simbolos(true)
+                    .show(ui)
+                    .resposta
+                    .rect
+                    .width();
+            });
+        }
+        assert!(
+            largura <= disponivel,
+            "{estado:?}: {largura} > {disponivel}"
+        );
+    }
+    // Largura mínima maior que o espaço: a célula tem exatamente o mínimo.
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR).largura_minima(2000.0);
+    let mut largura = 0.0;
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut |ui| {
+            largura = CelulaNotebook::moldura_sem_saida(ui, "min", &cfg, |ui| Some(ui.label("a")))
+                .resposta
+                .rect
+                .width();
+        });
+    }
+    assert!((largura - 2000.0).abs() < 0.01, "{largura}");
+}
+
+#[test]
+fn sem_modos_de_teclado_nao_consome_a_tecla_nem_emite_evento() {
+    for (comando, mods, tecla) in [
+        (true, SHIFT, Key::Enter),
+        (true, CTRL, Key::Enter),
+        (true, NADA, Key::Enter),
+        (false, SHIFT, Key::Enter),
+        (false, CTRL, Key::Enter),
+        (false, NADA, Key::Escape),
+    ] {
+        for sem in [false, true] {
+            let mut cena = Cena::nova("bancada-claro");
+            let cfg = if sem {
+                ConfigMoldura::new(RotulosCelula::PT_BR).sem_modos_de_teclado()
+            } else {
+                ConfigMoldura::new(RotulosCelula::PT_BR)
+            };
+            let eventos = std::cell::RefCell::new(Vec::new());
+            let viu_a_tecla = std::cell::Cell::new(false);
+            let mut texto = String::from("a");
+            let mut desenho = |ui: &mut egui::Ui| {
+                let r = CelulaNotebook::moldura_sem_saida(ui, "k", &cfg, |ui| {
+                    Some(
+                        ui.add(
+                            egui::TextEdit::singleline(&mut texto)
+                                .id(id_entrada_celula("k"))
+                                .event_filter(egui::EventFilter {
+                                    escape: true,
+                                    ..egui::EventFilter::default()
+                                }),
+                        ),
+                    )
+                });
+                eventos.borrow_mut().extend(r.evento);
+                // Depois da célula: a tecla ainda está na entrada do quadro?
+                if ui.input(|i| i.key_pressed(tecla)) {
+                    viu_a_tecla.set(true);
+                }
+            };
+            if comando {
+                focar_celula(&cena.ctx, "k");
+            } else {
+                editar_celula(&cena.ctx, "k");
+            }
+            for _ in 0..3 {
+                cena.quadro(vec![], &mut desenho);
+            }
+            eventos.borrow_mut().clear();
+            viu_a_tecla.set(false);
+            cena.tecla(tecla, mods, &mut desenho);
+            let (eventos, viu_a_tecla) = (eventos.into_inner(), viu_a_tecla.get());
+            let rotulo = format!("comando={comando} {mods:?} {tecla:?} sem={sem}");
+            if sem {
+                assert!(viu_a_tecla, "a tecla ficou para o app: {rotulo}");
+                for e in &eventos {
+                    assert!(
+                        !matches!(
+                            e,
+                            EventoCelula::Executar { .. }
+                                | EventoCelula::SairDaEdicao
+                                | EventoCelula::EntrouNaEdicao
+                        ),
+                        "evento de atalho com a opção ligada: {e:?} ({rotulo})"
+                    );
+                }
+                // Em modo comando só o foco vale: Enter não leva o foco à entrada.
+                if comando {
+                    assert!(
+                        !cena.ctx.memory(|m| m.has_focus(id_entrada_celula("k"))),
+                        "{rotulo}"
+                    );
+                }
+            } else {
+                assert!(
+                    !viu_a_tecla,
+                    "sem a opção a célula consome a tecla: {rotulo}"
+                );
+                assert!(!eventos.is_empty(), "{rotulo}");
+            }
+        }
+    }
+}
+
+#[test]
+fn sem_modos_de_teclado_na_celula_pronta_tambem() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::from("a");
+    let (mut eventos, mut viu) = (Vec::new(), false);
+    let mut desenho = |ui: &mut egui::Ui| {
+        let r = CelulaNotebook::new("p", &mut texto, RotulosCelula::PT_BR)
+            .sem_modos_de_teclado()
+            .show(ui);
+        eventos.extend(r.evento);
+        viu |= ui.input(|i| i.key_pressed(Key::Enter));
+    };
+    focar_celula(&cena.ctx, "p");
+    for _ in 0..3 {
+        cena.quadro(vec![], &mut desenho);
+    }
+    cena.tecla(Key::Enter, SHIFT, &mut desenho);
+    assert!(viu);
+    assert!(
+        !eventos
+            .iter()
+            .any(|e| matches!(e, EventoCelula::Executar { .. })),
+        "{eventos:?}"
+    );
+}

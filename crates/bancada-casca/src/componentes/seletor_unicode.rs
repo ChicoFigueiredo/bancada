@@ -78,9 +78,9 @@ use crate::tema::{Paleta, TemaAtivo};
 use bancada_unicode::{buscar_em, itens_da_aba};
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontId, Frame, Id, ImeEvent,
-    Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontFamily, FontId, Frame,
+    Id, ImeEvent, Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, ScrollArea,
+    Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -137,6 +137,11 @@ pub struct InsercaoUnicode {
 fn id_estado() -> Id {
     Id::new("bancada.seletor_unicode.estado")
 }
+/// Onde o app-lado vê o id de retorno do foco depois de fechar: `(origem, retorno)`.
+fn id_foco_retorno() -> Id {
+    Id::new("bancada-seletor-unicode-foco-retorno")
+}
+
 fn id_memoria() -> Id {
     Id::new("bancada.seletor_unicode.memoria")
 }
@@ -201,6 +206,8 @@ struct Estado {
     aberto: bool,
     ancora: Rect,
     origem: Id,
+    /// Quem tinha o foco ao abrir (um editor do app com id próprio); `None`: o próprio `origem`.
+    foco_retorno: Option<Id>,
     config: ConfigSeletor,
     consulta: String,
     so_aba: bool,
@@ -220,7 +227,7 @@ struct Estado {
     selecao_original: Option<(usize, usize)>,
     carregando_iniciado: bool,
     /// Cache de `ctx.fonts(..).has_glyph` por caractere (para `ConfigSeletor::so_com_glifo`).
-    cobertura: std::collections::HashMap<char, bool>,
+    cobertura: std::collections::HashMap<String, bool>,
 }
 
 type Compartilhado = Arc<Mutex<Estado>>;
@@ -283,10 +290,23 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
             (a.index.0, b.index.0)
         });
     let aba = config.aba_a_abrir();
+    // Quem tem o foco agora (um editor com id próprio, que não o `origem`) volta a tê-lo ao
+    // fechar. Reabrir com o seletor já aberto mantém o retorno da primeira abertura.
+    let foco_retorno = ctx
+        .memory(|m| m.focused())
+        .filter(|f| !Zona::ORDEM.iter().any(|z| z.id() == *f))
+        .or_else(|| {
+            estado_do(ctx).and_then(|e| {
+                let e = travar(&e);
+                if e.aberto { e.foco_retorno } else { None }
+            })
+        });
+    ctx.data_mut(|d| d.insert_temp(id_foco_retorno(), (origem, foco_retorno)));
     let estado = Estado {
         aberto: true,
         ancora,
         origem,
+        foco_retorno,
         config,
         consulta: String::new(),
         so_aba: false,
@@ -309,6 +329,21 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
     };
     ctx.data_mut(|d| d.insert_temp::<Compartilhado>(id_estado(), Arc::new(Mutex::new(estado))));
     ctx.request_repaint();
+}
+
+/// Define o id que recebe o foco quando o seletor aberto fecha (escolha ou `Esc`). Para quem
+/// abre o seletor depois de o foco já ter saído do editor (o botão Ω, no aperto do ponteiro).
+/// Não faz nada com o seletor fechado ou com `None`.
+pub(crate) fn definir_foco_de_retorno(ctx: &Context, id: Option<Id>) {
+    let Some(id) = id else { return };
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        if e.aberto {
+            e.foco_retorno = Some(id);
+            let origem = e.origem;
+            ctx.data_mut(|d| d.insert_temp(id_foco_retorno(), (origem, Some(id))));
+        }
+    }
 }
 
 /// Como [`abrir_seletor_unicode`], mas já com `busca` digitada no campo de busca (por exemplo,
@@ -389,7 +424,18 @@ pub fn inserir_no_campo_por_id(ctx: &Context, id: Id, buffer: &mut String, texto
         .cursor
         .set_char_range(Some(CCursorRange::one(CCursor::new(novo))));
     TextEdit::store_state(ctx, id, estado);
-    ctx.memory_mut(|m| m.request_focus(id));
+    // Se o seletor foi aberto de um editor com id próprio, o foco volta a ele, não ao `id`.
+    let retorno = ctx.data_mut(|d| {
+        let guardado = d.get_temp::<(Id, Option<Id>)>(id_foco_retorno());
+        match guardado {
+            Some((origem, retorno)) if origem == id => {
+                d.remove::<(Id, Option<Id>)>(id_foco_retorno());
+                retorno
+            }
+            _ => None,
+        }
+    });
+    ctx.memory_mut(|m| m.request_focus(retorno.unwrap_or(id)));
     ctx.request_repaint();
     true
 }
@@ -523,24 +569,45 @@ fn sem_glifo_proprio(c: char) -> bool {
         || ('\u{E0100}'..='\u{E01EF}').contains(&c)
 }
 
-/// Se alguma fonte carregada no `Context` (proporcional ou monoespaçada, com as reservas) tem o
-/// glifo de `c`. Só vale depois do primeiro quadro (antes disso o egui ainda não tem fontes).
-fn alguma_fonte_desenha(ctx: &Context, c: char) -> bool {
+/// A família em que `texto` inteiro se desenha com glifos: a proporcional, depois a
+/// monoespaçada e, por fim, qualquer família nomeada instalada no `Context` (por exemplo uma de
+/// emoji do app). `None` se nenhuma cobre todos os caracteres (a célula mostra o código). Os
+/// caracteres sem glifo próprio (seletores de variação, junções) não entram na conta. Só vale
+/// depois do primeiro quadro (antes disso o egui ainda não tem fontes).
+///
+/// A grade e o detalhe desenham com a família devolvida, então o filtro de
+/// [`ConfigSeletor::so_com_glifo`] e o desenho concordam: o que o filtro deixa passar nunca vira
+/// um "chip" com código hexadecimal por falta de glifo.
+fn familia_que_desenha(ctx: &Context, texto: &str) -> Option<FontFamily> {
     ctx.fonts_mut(|f| {
-        f.has_glyph(&FontId::proportional(20.0), c) || f.has_glyph(&FontId::monospace(20.0), c)
+        let mut candidatas = vec![FontFamily::Proportional, FontFamily::Monospace];
+        candidatas.extend(
+            f.families()
+                .into_iter()
+                .filter(|fam| !matches!(fam, FontFamily::Proportional | FontFamily::Monospace)),
+        );
+        candidatas.into_iter().find(|fam| {
+            let id = FontId::new(20.0, fam.clone());
+            texto
+                .chars()
+                .filter(|c| !sem_glifo_proprio(*c))
+                .all(|c| f.has_glyph(&id, c))
+        })
     })
 }
 
-/// Se algum glifo carregado desenha o item (`tem_glifo` responde por caractere). Itens do app e
+/// Se alguma fonte carregada no `Context` desenha `texto` inteiro (veja [`familia_que_desenha`]).
+fn alguma_fonte_desenha(ctx: &Context, texto: &str) -> bool {
+    familia_que_desenha(ctx, texto).is_some()
+}
+
+/// Se algum glifo carregado desenha o item (`tem_glifo` responde pelo texto). Itens do app e
 /// invisíveis/combinantes (mostrados por sigla e código) passam sempre.
-fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(char) -> bool) -> bool {
+fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(&str) -> bool) -> bool {
     if matches!(item.fonte, Fonte::App { .. }) || item.invisivel_ou_combinante {
         return true;
     }
-    item.texto
-        .chars()
-        .filter(|c| !sem_glifo_proprio(*c))
-        .all(tem_glifo)
+    tem_glifo(&item.texto)
 }
 
 fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria) {
@@ -574,10 +641,10 @@ fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria)
     if e.config.so_com_glifo {
         let cobertura = &mut e.cobertura;
         e.linhas.retain(|l| {
-            item_desenhavel(&l.item, &mut |c| {
+            item_desenhavel(&l.item, &mut |t| {
                 *cobertura
-                    .entry(c)
-                    .or_insert_with(|| alguma_fonte_desenha(ctx, c))
+                    .entry(t.to_owned())
+                    .or_insert_with(|| alguma_fonte_desenha(ctx, t))
             })
         });
     }
@@ -612,7 +679,7 @@ fn devolver_ao_campo(ctx: &Context, e: &Estado) {
             .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
         TextEdit::store_state(ctx, e.origem, estado);
     }
-    ctx.memory_mut(|m| m.request_focus(e.origem));
+    ctx.memory_mut(|m| m.request_focus(e.foco_retorno.unwrap_or(e.origem)));
     ctx.request_repaint();
 }
 
@@ -897,9 +964,16 @@ fn desenhar_abas(ui: &mut Ui, e: &mut Estado, cores: &Cores) {
     filtro_de_zona(ui.ctx(), id_abas());
 }
 
-fn celula_visivel(ui: &Ui, texto: &str) -> bool {
-    let fonte = FontId::proportional(20.0);
-    ui.ctx().fonts_mut(|f| f.has_glyphs(&fonte, texto))
+/// A família com que a amostra se desenha, ou `None` se vira o código (veja
+/// [`familia_que_desenha`]).
+fn familia_da_amostra(ui: &Ui, item: &Item, amostra: &str) -> Option<FontFamily> {
+    if item.invisivel {
+        None
+    } else if e_texto_do_app(item) {
+        Some(FontFamily::Proportional)
+    } else {
+        familia_que_desenha(ui.ctx(), amostra)
+    }
 }
 
 fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
@@ -1002,9 +1076,9 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
                     };
                     let amostra = l.item.amostra();
                     let do_app = e_texto_do_app(&l.item);
-                    let legivel = !l.item.invisivel && (do_app || celula_visivel(ui, &amostra));
-                    if legivel {
-                        let ajustado = texto_ajustado(ui, rect, &amostra, 20.0, 11.0, cor);
+                    let familia = familia_da_amostra(ui, &l.item, &amostra);
+                    if let Some(familia) = familia {
+                        let ajustado = texto_ajustado(ui, rect, &amostra, familia, 20.0, 11.0, cor);
                         if ajustado || do_app {
                             r.clone().on_hover_text(format!(
                                 "{}\n{}",
@@ -1117,17 +1191,25 @@ fn tamanho_ajustado(natural: f32, max: f32, base: f32, minimo: f32) -> f32 {
 /// Desenha `texto` centrado em `rect`, num tamanho que caiba (de `base` até `minimo`); se ainda
 /// não cabe, corta com reticências. Nada sai de `rect`. Devolve `true` se mudou o tamanho ou
 /// cortou (a dica deve então mostrar o texto inteiro).
-fn texto_ajustado(ui: &Ui, rect: Rect, texto: &str, base: f32, minimo: f32, cor: Color32) -> bool {
+fn texto_ajustado(
+    ui: &Ui,
+    rect: Rect,
+    texto: &str,
+    familia: FontFamily,
+    base: f32,
+    minimo: f32,
+    cor: Color32,
+) -> bool {
     let max = (rect.width() - 4.0).max(1.0);
     let natural = ui
         .painter()
-        .layout_no_wrap(texto.to_owned(), FontId::proportional(base), cor)
+        .layout_no_wrap(texto.to_owned(), FontId::new(base, familia.clone()), cor)
         .size()
         .x;
     let tamanho = tamanho_ajustado(natural, max, base, minimo);
     let mut job = egui::text::LayoutJob::simple_singleline(
         texto.to_owned(),
-        FontId::proportional(tamanho),
+        FontId::new(tamanho, familia),
         cor,
     );
     job.wrap = egui::text::TextWrapping {
@@ -1168,8 +1250,7 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
             ui.painter()
                 .rect_filled(amostra_rect, CornerRadius::same(4), cores.superficie_2);
             let amostra = item.amostra();
-            let do_app = e_texto_do_app(item);
-            let texto_visivel = !item.invisivel && (do_app || celula_visivel(ui, &amostra));
+            let familia = familia_da_amostra(ui, item, &amostra);
             if item.invisivel {
                 ui.painter().text(
                     amostra_rect.center(),
@@ -1178,8 +1259,8 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
                     FontId::proportional(11.0),
                     cores.tinta,
                 );
-            } else if texto_visivel {
-                texto_ajustado(ui, amostra_rect, &amostra, 28.0, 11.0, cores.tinta);
+            } else if let Some(familia) = familia {
+                texto_ajustado(ui, amostra_rect, &amostra, familia, 28.0, 11.0, cores.tinta);
             } else {
                 ui.painter().text(
                     amostra_rect.center(),
@@ -1461,7 +1542,7 @@ mod testes {
         saida.textures_delta.clear();
         assert!(bancada_unicode::ConfigSeletor::math().so_com_glifo);
         assert!(!bancada_unicode::ConfigSeletor::default().so_com_glifo);
-        let mut tem = |c: char| alguma_fonte_desenha(&ctx, c);
+        let mut tem = |t: &str| alguma_fonte_desenha(&ctx, t);
         assert!(
             item_desenhavel(&item_do_app("a"), &mut tem),
             "app passa sempre"
@@ -1472,7 +1553,7 @@ mod testes {
         // U+0606 (raiz cúbica árabe-índica) não tem glifo nas fontes padrão do egui.
         let mut sem = item_do_app("\u{0606}");
         sem.fonte = Fonte::Unicode;
-        assert!(!alguma_fonte_desenha(&ctx, '\u{0606}'));
+        assert!(!alguma_fonte_desenha(&ctx, "\u{0606}"));
         assert!(!item_desenhavel(&sem, &mut tem), "sem glifo some");
         // Seletor de variação e junção não entram na conta.
         let mut emoji = item_do_app("a\u{FE0F}\u{200D}");

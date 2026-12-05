@@ -404,3 +404,145 @@ fn itens_do_app_longos_desenham_e_inserem_o_texto() {
         bancada_casca::componentes::seletor_unicode::Fonte::App { .. }
     ));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Emojis sem glifo: `so_com_glifo` testa as mesmas famílias com que a grade desenha.
+// ---------------------------------------------------------------------------------------------
+
+/// Chips de código (texto monoespaçado em corpo 9, o que a grade usa quando não há glifo).
+fn chips_de_codigo(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    fn coleta(s: &egui::Shape, fora: &mut Vec<String>) {
+        match s {
+            egui::Shape::Text(t) => {
+                let chip = t.galley.job.sections.iter().any(|sec| {
+                    sec.format.font_id.family == egui::FontFamily::Monospace
+                        && (sec.format.font_id.size - 9.0).abs() < 0.01
+                });
+                if chip {
+                    fora.push(t.galley.job.text.clone());
+                }
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|s| coleta(s, fora)),
+            _ => {}
+        }
+    }
+    let mut fora = Vec::new();
+    shapes.iter().for_each(|c| coleta(&c.shape, &mut fora));
+    fora
+}
+
+/// Os textos desenhados com a família de cada um.
+fn textos_com_familia(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::FontFamily)> {
+    fn coleta(s: &egui::Shape, fora: &mut Vec<(String, egui::FontFamily)>) {
+        match s {
+            egui::Shape::Text(t) => {
+                for sec in &t.galley.job.sections {
+                    fora.push((t.galley.job.text.clone(), sec.format.font_id.family.clone()));
+                }
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|s| coleta(s, fora)),
+            _ => {}
+        }
+    }
+    let mut fora = Vec::new();
+    shapes.iter().for_each(|c| coleta(&c.shape, &mut fora));
+    fora
+}
+
+/// Um quadro com o seletor aberto pela busca `busca`: os desenhos do último quadro.
+fn desenhos_da_busca(ctx: &Context, busca: &str) -> Vec<egui::epaint::ClippedShape> {
+    let origem = Id::new("emoji-origem");
+    let ancora = Rect::from_min_size(pos2(20.0, 20.0), vec2(200.0, 24.0));
+    let mut tempo = 10.0;
+    let mut quadro = |ctx: &Context| {
+        tempo += 0.1;
+        let entrada = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+            time: Some(tempo),
+            ..RawInput::default()
+        };
+        let mut saida = ctx.run_ui(entrada, |_| {
+            let _ = seletor_unicode(ctx);
+        });
+        saida.textures_delta.clear();
+        saida.shapes
+    };
+    Indice::aquecer();
+    quadro(ctx);
+    abrir_seletor_unicode(ctx, ancora, origem, ConfigSeletor::math());
+    bancada_casca::componentes::definir_busca_do_seletor(ctx, busca);
+    // O índice carrega em segundo plano: espera a grade aparecer (no máximo ~10 s).
+    let mut shapes = Vec::new();
+    for _ in 0..1000 {
+        shapes = quadro(ctx);
+        let carregando = textos_com_familia(&shapes)
+            .iter()
+            .any(|(t, _)| t.starts_with("Carregando"));
+        if !carregando {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    for _ in 0..3 {
+        shapes = quadro(ctx);
+    }
+    fechar_seletor_unicode(ctx);
+    shapes
+}
+
+fn so_emoji_e_chips(
+    shapes: &[egui::epaint::ClippedShape],
+) -> (Vec<String>, Vec<(String, egui::FontFamily)>) {
+    let emojis = textos_com_familia(shapes)
+        .into_iter()
+        .filter(|(t, _)| t.chars().any(|c| c as u32 >= 0x2600))
+        .collect();
+    (chips_de_codigo(shapes), emojis)
+}
+
+fn so_fontes_ubuntu() -> egui::FontDefinitions {
+    let mut defs = egui::FontDefinitions::default();
+    for lista in defs.families.values_mut() {
+        lista.retain(|k| k.starts_with("Ubuntu") || k == "Hack");
+    }
+    defs
+}
+
+#[test]
+fn so_com_glifo_nao_deixa_emoji_sem_glifo_virar_chip_de_codigo() {
+    // Fontes padrão do egui: o que a busca "raiz" mostra tem glifo; nada vira chip hex.
+    let ctx = Context::default();
+    let (chips, _) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
+}
+
+#[test]
+fn so_com_glifo_esconde_emoji_quando_nenhuma_familia_instalada_cobre() {
+    // Sem nenhuma fonte de emoji nas famílias, o emoji da busca some em vez de aparecer como
+    // chip com o código hexadecimal.
+    let ctx = Context::default();
+    ctx.set_fonts(so_fontes_ubuntu());
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
+    assert!(emojis.is_empty(), "emojis sem glifo desenhados: {emojis:?}");
+}
+
+#[test]
+fn so_com_glifo_aceita_emoji_de_familia_nomeada() {
+    // A fonte de emoji vem de uma família nomeada do app (fora da proporcional e da
+    // monoespaçada): o emoji aparece, desenhado nessa família, sem chip.
+    let ctx = Context::default();
+    let mut defs = so_fontes_ubuntu();
+    let nome = egui::FontFamily::Name("emoji-do-app".into());
+    defs.families.insert(
+        nome.clone(),
+        vec!["NotoEmoji-Regular".to_owned(), "emoji-icon-font".to_owned()],
+    );
+    ctx.set_fonts(defs);
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
+    assert!(
+        emojis.iter().any(|(_, f)| *f == nome),
+        "o emoji deveria ser desenhado na família do app: {emojis:?}"
+    );
+}
