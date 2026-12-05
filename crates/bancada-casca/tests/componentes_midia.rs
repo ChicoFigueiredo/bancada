@@ -3,14 +3,14 @@
 #![allow(clippy::unwrap_used)]
 
 use bancada_casca::componentes::midia::{
-    BuffersPorVista, Camada, CelulaNotebook, ColunaGrade, ConfigCanvas, ConfigRegua,
+    BuffersPorVista, Camada, CelulaNotebook, ColunaGrade, ConfigCanvas, ConfigMoldura, ConfigRegua,
     ConfigScrubber, ConfigTransporte, EstadoCanvas, EstadoCelula, EstadoGrade, EstadoTransporte,
     EventoAlternador, EventoCamada, EventoCanvas, EventoCelula, EventoGrade, EventoRegua,
     EventoScrubber, EventoToolbarCanvas, EventoTransporte, FaseDoGesto, GradeEditavel, Marcador,
     Representacao, RotulosCamadas, RotulosCelula, RotulosGrade, RotulosRegua, RotulosToolbarCanvas,
     RotulosTransporte, Vista, Vista2D, alternador_de_representacao, canvas,
-    controles_de_transporte, editar_celula, focar_celula, formatar_tempo, lista_de_camadas,
-    regua_de_zoom, scrubber, toolbar_do_canvas,
+    controles_de_transporte, editar_celula, focar_celula, formatar_tempo, id_entrada_celula,
+    lista_de_camadas, regua_de_zoom, scrubber, toolbar_do_canvas,
 };
 use bancada_casca::egui::{
     self, Color32, Context, Event, Id, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2,
@@ -254,6 +254,91 @@ fn notebook_estados_dizem_a_palavra_alem_da_cor() {
             assert!(t.contains("divisão por zero"));
         }
     }
+}
+
+#[test]
+fn notebook_estado_desatualizada_diz_a_palavra_e_desenha_a_saida() {
+    let mut n = Notebook::novo();
+    n.estado = EstadoCelula::Desatualizada;
+    n.saida = Some("x = 4".to_owned());
+    n.quadro(vec![]);
+    let formas = n.quadro(vec![]);
+    let t = textos(&formas);
+    assert!(t.contains("desatualizada"), "{t}");
+    assert!(t.contains("[3]") && t.contains("x = 4"), "{t}");
+    assert!(!magenta(&formas));
+}
+
+#[test]
+fn notebook_moldura_chama_os_corpos_e_desenha_como_a_celula() {
+    let mut cena = Cena::nova("bancada-claro");
+    let (mut entrada, mut saida) = (0, 0);
+    let mut formas = Vec::new();
+    for estado in [
+        EstadoCelula::Ociosa,
+        EstadoCelula::Executando,
+        EstadoCelula::Ok,
+        EstadoCelula::Erro,
+        EstadoCelula::Desatualizada,
+    ] {
+        let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+            .numero(Some(7))
+            .estado(estado);
+        for _ in 0..2 {
+            formas = cena.quadro(vec![], &mut |ui| {
+                CelulaNotebook::moldura(
+                    ui,
+                    "m1",
+                    &cfg,
+                    |ui| {
+                        entrada += 1;
+                        Some(ui.label("editor do app"))
+                    },
+                    Some(|ui: &mut egui::Ui| {
+                        saida += 1;
+                        ui.label("passos do app");
+                    }),
+                );
+            });
+        }
+        let t = textos(&formas);
+        assert!(
+            t.contains("editor do app") && t.contains("passos do app"),
+            "{t}"
+        );
+        assert!(
+            t.contains("[7]") || estado == EstadoCelula::Executando,
+            "{t}"
+        );
+        assert!(!magenta(&formas), "{estado:?}");
+    }
+    assert_eq!(entrada, 10);
+    assert_eq!(saida, 10);
+    // Sem saída: o corpo de saída não existe.
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR);
+    let formas = cena.quadro(vec![], &mut |ui| {
+        CelulaNotebook::moldura_sem_saida(ui, "m2", &cfg, |ui| Some(ui.label("só entrada")));
+    });
+    assert!(!textos(&formas).contains("passos do app"));
+}
+
+#[test]
+fn notebook_moldura_modo_edicao_pelo_id_da_entrada() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = "a".to_owned();
+    let mut eventos = Vec::new();
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR);
+    editar_celula(&cena.ctx, "m1");
+    for ev in [vec![], vec![], vec![Event::Text("b".into())], vec![]] {
+        cena.quadro(ev, &mut |ui| {
+            let r = CelulaNotebook::moldura_sem_saida(ui, "m1", &cfg, |ui| {
+                Some(ui.add(egui::TextEdit::singleline(&mut texto).id(id_entrada_celula("m1"))))
+            });
+            eventos.extend(r.evento);
+        });
+    }
+    assert_eq!(texto, "ab");
+    assert!(eventos.contains(&EventoCelula::Editada), "{eventos:?}");
 }
 
 #[test]
@@ -1576,6 +1661,7 @@ fn nada_pinta_magenta_em_nenhum_tema() {
                 EstadoCelula::Executando,
                 EstadoCelula::Ok,
                 EstadoCelula::Erro,
+                EstadoCelula::Desatualizada,
             ] {
                 let mut t = texto.clone();
                 CelulaNotebook::new(("n", estado as u8), &mut t, RotulosCelula::PT_BR)
@@ -1583,6 +1669,18 @@ fn nada_pinta_magenta_em_nenhum_tema() {
                     .estado(estado)
                     .saida(Some("saída"))
                     .show(ui);
+                let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+                    .numero(Some(2))
+                    .estado(estado);
+                CelulaNotebook::moldura(
+                    ui,
+                    ("m", estado as u8),
+                    &cfg,
+                    |ui| Some(ui.label("entrada do app")),
+                    Some(|ui: &mut egui::Ui| {
+                        ui.label("saída do app");
+                    }),
+                );
             }
             let op = [
                 Representacao::nova("Fórmula"),

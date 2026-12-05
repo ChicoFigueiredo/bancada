@@ -29,6 +29,13 @@ pub enum Pedido {
     FecharBastidores,
     /// Torna ativa uma aba do Ribbon (por exemplo a contextual que acabou de aparecer).
     AbrirAba(String),
+    /// Torna ativa a aba e abre o painel de um grupo que o Ribbon recolheu por falta de largura
+    /// (para capturas de tela e testes). Se o grupo não está recolhido nos primeiros quadros
+    /// (a medição ainda não rodou ou a janela é larga), o pedido expira sem abrir nada.
+    AbrirGrupoRecolhido {
+        aba: String,
+        grupo: String,
+    },
     /// Mostra um painel do dock e o torna a aba ativa da pilha dele.
     MostrarPainel(String),
     /// Maximiza um painel do dock (pelo id dele) ou uma região do app (qualquer outro id, que a
@@ -74,6 +81,21 @@ pub fn abrir(ctx: &egui::Context, rota: impl Into<Rota>) {
 /// Abre a rota num painel flutuante novo.
 pub fn abrir_flutuante(ctx: &egui::Context, rota: impl Into<Rota>) {
     pedir(ctx, Pedido::AbrirFlutuante(rota.into()));
+}
+
+/// Abre o painel de um grupo recolhido do Ribbon (ver [`Pedido::AbrirGrupoRecolhido`]).
+pub fn abrir_grupo_recolhido(
+    ctx: &egui::Context,
+    aba: impl Into<String>,
+    grupo: impl Into<String>,
+) {
+    pedir(
+        ctx,
+        Pedido::AbrirGrupoRecolhido {
+            aba: aba.into(),
+            grupo: grupo.into(),
+        },
+    );
 }
 
 /// Mostra o painel do dock (por id) e o torna a aba ativa da pilha dele.

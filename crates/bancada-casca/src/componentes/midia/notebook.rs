@@ -17,7 +17,11 @@ use egui::{
 use std::hash::Hash;
 
 /// Estado de execução de uma célula (o gutter mostra número e uma palavra, não só cor).
+///
+/// `#[non_exhaustive]`: novos estados podem surgir sem quebra; um `match` do app precisa de um
+/// braço `_`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum EstadoCelula {
     /// Ainda não executada nesta sessão (ou editada depois da última execução).
     #[default]
@@ -28,6 +32,10 @@ pub enum EstadoCelula {
     Ok,
     /// Terminou com erro (a saída traz a mensagem).
     Erro,
+    /// Há um resultado antigo: uma dependência (outra célula, uma variável) mudou depois da
+    /// última execução. Marca, margem e borda em tom de aviso e a saída esmaecida; a palavra
+    /// do estado vem de [`RotulosCelula::desatualizada`].
+    Desatualizada,
 }
 
 /// O que a célula devolve (um por quadro, o de maior prioridade).
@@ -72,6 +80,8 @@ pub struct RotulosCelula<'a> {
     pub ok: &'a str,
     /// "Erro".
     pub erro: &'a str,
+    /// "Desatualizada" (resultado antigo; uma dependência mudou).
+    pub desatualizada: &'a str,
     /// Nome da entrada ("Entrada da célula").
     pub entrada: &'a str,
     /// Ações.
@@ -96,6 +106,7 @@ impl RotulosCelula<'static> {
         executando: "executando",
         ok: "concluída",
         erro: "erro",
+        desatualizada: "desatualizada",
         entrada: "Entrada da célula",
         executar: "Executar célula",
         interromper: "Interromper execução",
@@ -236,85 +247,284 @@ impl<'a> CelulaNotebook<'a> {
             dica,
             rotulos,
         } = self;
-        let (id_margem, id_entrada) = (id_da_margem(salt), id_da_entrada(salt));
-        let ctx = ui.ctx().clone();
-        let editando = ctx.memory(|m| m.has_focus(id_entrada));
-        let comando = ctx.memory(|m| m.has_focus(id_margem));
-        let mut evento = teclas(&ctx, id_margem, id_entrada, editando, comando);
-
-        let inicio_do_fundo = ui.painter().add(Shape::Noop);
-        let gutter_l = e.medidas.altura_controle * 2.0;
-        let vao = e.medidas.vao;
-        let mut r_margem = None;
-        let mut r_entrada = None;
-        let mut interior = None;
-        let quadro = ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let (_, g) = ui.allocate_space(vec2(gutter_l, e.medidas.altura_controle * 2.0));
-            let margem = ui.interact(g, id_margem, Sense::click());
-            let nome = format!(
-                "{} {}: {}",
-                rotulos.celula,
-                numero.map_or_else(String::new, |n| n.to_string()),
-                nome_do_estado(&rotulos, estado)
-            );
-            margem.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, &nome));
-            r_margem = Some((margem, g));
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = vao;
-                ui.set_width(ui.available_width());
-                let (resp, rect) =
-                    campo_de_entrada(ui, &e, id_entrada, entrada, somente_leitura, dica, &rotulos);
-                r_entrada = Some(resp);
-                interior = Some(rect);
-                if let Some(s) = saida {
-                    saida_da_celula(ui, &e, s, estado == EstadoCelula::Erro);
+        let cfg = ConfigMoldura {
+            numero,
+            estado,
+            somente_leitura,
+            selecionada,
+            com_acoes,
+            rotulos,
+        };
+        let id_entrada = id_da_entrada(salt);
+        desenhar_celula(
+            ui,
+            &e,
+            salt,
+            &cfg,
+            |ui| {
+                let edit = TextEdit::multiline(entrada)
+                    .id(id_entrada)
+                    .font(e.fonte_mono())
+                    .text_color(e.cor("field-fg"))
+                    .hint_text(RichText::new(dica).color(e.cor("field-placeholder")))
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(1)
+                    .frame(Frame::NONE)
+                    .event_filter(SETAS_ESC)
+                    .interactive(!somente_leitura);
+                let resp = ui.add(edit);
+                resp.widget_info(|| {
+                    WidgetInfo::text_edit(true, "", entrada.as_str(), rotulos.entrada)
+                });
+                Some(resp)
+            },
+            saida.map(|s| {
+                move |ui: &mut Ui| {
+                    let e = EstiloDs::do_contexto(ui.ctx());
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(s)
+                                .font(e.fonte_mono())
+                                .color(cor_da_saida(&e, estado)),
+                        )
+                        .selectable(true),
+                    );
                 }
-            });
-        });
-        let rect = quadro.response.rect;
-        let (margem, g_rect) = r_margem.expect("margem sempre existe");
-        let entrada_resp = r_entrada.expect("entrada sempre existe");
-
-        let foco_nas_acoes = ids_de_acoes(&ctx, salt)
-            .iter()
-            .any(|i| ctx.memory(|m| m.has_focus(*i)));
-        let dentro = editando || comando || foco_nas_acoes;
-        let ativa = dentro || selecionada;
-        let hover = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
-        if com_acoes && (dentro || hover) {
-            if let Some(ev) = acoes(ui, &e, salt, rect, estado, &rotulos) {
-                evento = Some(ev);
-            }
-        } else {
-            ctx.data_mut(|d| d.insert_temp(salt.with("acoes"), Vec::<Id>::new()));
-        }
-        pintar_fundo(ui, &e, inicio_do_fundo, rect, g_rect, ativa);
-        pintar_gutter(ui, &e, g_rect, numero, estado, &rotulos, ativa);
-        if comando {
-            foco_em(ui, &e, g_rect, e.raio(2));
-        }
-        if let Some(i) = interior
-            && entrada_resp.has_focus()
-        {
-            foco_em(ui, &e, i, e.raio(2));
-        }
-
-        if evento.is_none() {
-            if entrada_resp.gained_focus() && !editando {
-                evento = Some(EventoCelula::EntrouNaEdicao);
-            } else if entrada_resp.changed() {
-                evento = Some(EventoCelula::Editada);
-            } else if margem.clicked() {
-                evento = Some(EventoCelula::Selecionada);
-            }
-        }
-        let mut resposta = quadro.response;
-        if matches!(evento, Some(EventoCelula::Editada)) {
-            resposta.mark_changed();
-        }
-        RespostaMidia::nova(resposta, evento)
+            }),
+        )
     }
+
+    /// Modo **moldura**: a mesma célula (fundo, faixa de célula ativa, marca `[n]`/`[*]`/`[ ]`,
+    /// estado, ações, foco e teclado dos dois modos), mas as áreas de entrada e de saída são do
+    /// app, que põe nelas o seu editor (autocomplete, editor visual) e a saída rica (passos,
+    /// gráfico).
+    ///
+    /// - `corpo_entrada` desenha dentro do quadro do campo (`field-bg`, borda de foco) e devolve a
+    ///   [`egui::Response`] do editor, ou `None` se não houver um. Para o modo edição funcionar,
+    ///   o editor principal usa o id de [`id_entrada_celula`] (`TextEdit::id`); sem ele, a célula
+    ///   nunca está "em edição" e o teclado do modo comando continua valendo. A resposta alimenta
+    ///   `Editada` (`changed`), `EntrouNaEdicao` (`gained_focus`) e o anel de foco.
+    /// - `corpo_saida` (`None`: sem área de saída) desenha dentro do quadro `cell-output-bg`; em
+    ///   `Erro` o quadro leva a borda de perigo e, em `Desatualizada`, o conteúdo sai esmaecido.
+    ///   Cores de texto: use [`cor_da_saida`].
+    /// - Sem saída, passe `None::<fn(&mut Ui)>` ou use [`CelulaNotebook::moldura_sem_saida`].
+    ///
+    /// ```ignore
+    /// let cfg = ConfigMoldura::new(RotulosCelula::PT_BR).numero(c.n).estado(c.estado);
+    /// let r = CelulaNotebook::moldura(ui, ("celula", c.id), &cfg,
+    ///     |ui| Some(meu_editor(ui, &mut c.codigo, id_entrada_celula(("celula", c.id)))),
+    ///     Some(|ui: &mut Ui| passos(ui, &c.resultado)));
+    /// ```
+    pub fn moldura<S>(
+        ui: &mut Ui,
+        id_salt: impl Hash + std::fmt::Debug,
+        cfg: &ConfigMoldura<'_>,
+        corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+        corpo_saida: Option<S>,
+    ) -> RespostaMidia<EventoCelula>
+    where
+        S: FnOnce(&mut Ui),
+    {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        desenhar_celula(ui, &e, salt_de(id_salt), cfg, corpo_entrada, corpo_saida)
+    }
+
+    /// [`CelulaNotebook::moldura`] sem a área de saída.
+    pub fn moldura_sem_saida(
+        ui: &mut Ui,
+        id_salt: impl Hash + std::fmt::Debug,
+        cfg: &ConfigMoldura<'_>,
+        corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+    ) -> RespostaMidia<EventoCelula> {
+        Self::moldura(ui, id_salt, cfg, corpo_entrada, None::<fn(&mut Ui)>)
+    }
+}
+
+/// Configuração do modo [`CelulaNotebook::moldura`] (o que o app diz sobre a célula; o texto e o
+/// editor são dele).
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigMoldura<'a> {
+    /// Número de execução (`[3]`); `None` mostra `[ ]`.
+    pub numero: Option<u32>,
+    /// Estado de execução.
+    pub estado: EstadoCelula,
+    /// Editor só para leitura (muda o fundo do campo; o app desliga a edição do seu editor).
+    pub somente_leitura: bool,
+    /// Selecionada mesmo sem foco (seleção em lote do app).
+    pub selecionada: bool,
+    /// Ações ao pairar/focar.
+    pub com_acoes: bool,
+    /// Textos.
+    pub rotulos: RotulosCelula<'a>,
+}
+
+impl<'a> ConfigMoldura<'a> {
+    /// Configuração padrão: sem número, `Ociosa`, editável, não selecionada, com ações.
+    pub fn new(rotulos: RotulosCelula<'a>) -> Self {
+        Self {
+            numero: None,
+            estado: EstadoCelula::Ociosa,
+            somente_leitura: false,
+            selecionada: false,
+            com_acoes: true,
+            rotulos,
+        }
+    }
+
+    /// O número de execução.
+    #[must_use]
+    pub fn numero(mut self, numero: Option<u32>) -> Self {
+        self.numero = numero;
+        self
+    }
+
+    /// O estado de execução.
+    #[must_use]
+    pub fn estado(mut self, estado: EstadoCelula) -> Self {
+        self.estado = estado;
+        self
+    }
+
+    /// Editor só para leitura.
+    #[must_use]
+    pub fn somente_leitura(mut self, v: bool) -> Self {
+        self.somente_leitura = v;
+        self
+    }
+
+    /// Seleção em lote do app.
+    #[must_use]
+    pub fn selecionada(mut self, v: bool) -> Self {
+        self.selecionada = v;
+        self
+    }
+
+    /// Mostra ou esconde as ações.
+    #[must_use]
+    pub fn com_acoes(mut self, v: bool) -> Self {
+        self.com_acoes = v;
+        self
+    }
+}
+
+/// O id que o editor do app usa (`TextEdit::id`) para a célula `id_salt` entrar no modo edição;
+/// o mesmo de [`editar_celula`].
+pub fn id_entrada_celula(id_salt: impl Hash + std::fmt::Debug) -> Id {
+    id_da_entrada(salt_de(id_salt))
+}
+
+/// Cor do texto da saída no estado dado (perigo em `Erro`, `field-fg` nos demais). Para o app
+/// pintar a saída da moldura de acordo com a célula.
+pub fn cor_da_saida(e: &EstiloDs, estado: EstadoCelula) -> Color32 {
+    if estado == EstadoCelula::Erro {
+        e.cor("color-danger")
+    } else {
+        e.cor("field-fg")
+    }
+}
+
+/// O desenho e a interação únicos da célula, usados por `show` e por `moldura`.
+fn desenhar_celula<S>(
+    ui: &mut Ui,
+    e: &EstiloDs,
+    salt: Id,
+    cfg: &ConfigMoldura<'_>,
+    corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+    corpo_saida: Option<S>,
+) -> RespostaMidia<EventoCelula>
+where
+    S: FnOnce(&mut Ui),
+{
+    let ConfigMoldura {
+        numero,
+        estado,
+        somente_leitura,
+        selecionada,
+        com_acoes,
+        ref rotulos,
+    } = *cfg;
+    let (id_margem, id_entrada) = (id_da_margem(salt), id_da_entrada(salt));
+    let ctx = ui.ctx().clone();
+    let editando = ctx.memory(|m| m.has_focus(id_entrada));
+    let comando = ctx.memory(|m| m.has_focus(id_margem));
+    let mut evento = teclas(&ctx, id_margem, id_entrada, editando, comando);
+
+    let inicio_do_fundo = reservar_fundo_celula(ui);
+    let gutter_l = e.medidas.altura_controle * 2.0;
+    let vao = e.medidas.vao;
+    let mut r_margem = None;
+    let mut r_entrada = None;
+    let mut interior = None;
+    let quadro = ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let (_, g) = ui.allocate_space(vec2(gutter_l, e.medidas.altura_controle * 2.0));
+        let margem = ui.interact(g, id_margem, Sense::click());
+        let nome = format!(
+            "{} {}: {}",
+            rotulos.celula,
+            numero.map_or_else(String::new, |n| n.to_string()),
+            nome_do_estado(rotulos, estado)
+        );
+        margem.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, &nome));
+        r_margem = Some((margem, g));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = vao;
+            ui.set_width(ui.available_width());
+            let (resp, rect) = quadro_da_entrada(ui, e, somente_leitura, corpo_entrada);
+            r_entrada = resp;
+            interior = Some(rect);
+            if let Some(corpo) = corpo_saida {
+                quadro_da_saida(ui, e, estado, corpo);
+            }
+        });
+    });
+    let rect = quadro.response.rect;
+    let (margem, g_rect) = r_margem.expect("margem sempre existe");
+
+    let foco_nas_acoes = ids_de_acoes(&ctx, salt)
+        .iter()
+        .any(|i| ctx.memory(|m| m.has_focus(*i)));
+    let dentro = editando || comando || foco_nas_acoes;
+    let ativa = dentro || selecionada;
+    let hover = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
+    if com_acoes && (dentro || hover) {
+        if let Some(ev) = acoes(ui, e, salt, rect, estado, rotulos) {
+            evento = Some(ev);
+        }
+    } else {
+        ctx.data_mut(|d| d.insert_temp(salt.with("acoes"), Vec::<Id>::new()));
+    }
+    pintar_fundo_celula(ui, e, inicio_do_fundo, rect, estado, ativa);
+    pintar_margem_celula(ui, e, g_rect, numero, estado, rotulos, ativa);
+    if comando {
+        foco_em(ui, e, g_rect, e.raio(2));
+    }
+    let entrada_foco = r_entrada.as_ref().is_some_and(|r| r.has_focus());
+    if let Some(i) = interior
+        && entrada_foco
+    {
+        foco_em(ui, e, i, e.raio(2));
+    }
+
+    if evento.is_none()
+        && let Some(entrada_resp) = &r_entrada
+        && entrada_resp.gained_focus()
+        && !editando
+    {
+        evento = Some(EventoCelula::EntrouNaEdicao);
+    }
+    if evento.is_none() {
+        if r_entrada.as_ref().is_some_and(|r| r.changed()) {
+            evento = Some(EventoCelula::Editada);
+        } else if margem.clicked() {
+            evento = Some(EventoCelula::Selecionada);
+        }
+    }
+    let mut resposta = quadro.response;
+    if matches!(evento, Some(EventoCelula::Editada)) {
+        resposta.mark_changed();
+    }
+    RespostaMidia::nova(resposta, evento)
 }
 
 fn nome_do_estado<'a>(r: &RotulosCelula<'a>, e: EstadoCelula) -> &'a str {
@@ -323,6 +533,7 @@ fn nome_do_estado<'a>(r: &RotulosCelula<'a>, e: EstadoCelula) -> &'a str {
         EstadoCelula::Executando => r.executando,
         EstadoCelula::Ok => r.ok,
         EstadoCelula::Erro => r.erro,
+        EstadoCelula::Desatualizada => r.desatualizada,
     }
 }
 
@@ -360,16 +571,14 @@ fn teclas(
     }
 }
 
-/// A entrada mono, com o quadro do campo; devolve a resposta do editor e o retângulo do quadro.
-fn campo_de_entrada(
+/// O quadro do campo de entrada (`field-bg`, borda de foco); o conteúdo é do chamador. Devolve a
+/// resposta do editor e o retângulo do quadro.
+fn quadro_da_entrada(
     ui: &mut Ui,
     e: &EstiloDs,
-    id: Id,
-    texto: &mut String,
     somente_leitura: bool,
-    dica: &str,
-    rotulos: &RotulosCelula<'_>,
-) -> (egui::Response, Rect) {
+    corpo: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+) -> (Option<egui::Response>, Rect) {
     let fundo = if somente_leitura {
         e.cor("field-bg-readonly")
     } else {
@@ -380,19 +589,8 @@ fn campo_de_entrada(
         .corner_radius(e.raio(2))
         .inner_margin(Margin::same(e.medidas.vao.round() as i8))
         .begin(ui);
-    let edit = TextEdit::multiline(texto)
-        .id(id)
-        .font(e.fonte_mono())
-        .text_color(e.cor("field-fg"))
-        .hint_text(RichText::new(dica).color(e.cor("field-placeholder")))
-        .desired_width(f32::INFINITY)
-        .desired_rows(1)
-        .frame(Frame::NONE)
-        .event_filter(SETAS_ESC)
-        .interactive(!somente_leitura);
-    let resp = quadro.content_ui.add(edit);
-    resp.widget_info(|| WidgetInfo::text_edit(true, "", texto.as_str(), rotulos.entrada));
-    let foco = resp.has_focus();
+    let resp = corpo(&mut quadro.content_ui);
+    let foco = resp.as_ref().is_some_and(|r| r.has_focus());
     quadro.frame.stroke = Stroke::new(
         e.medidas.borda,
         if foco {
@@ -405,13 +603,9 @@ fn campo_de_entrada(
     (resp, r.rect)
 }
 
-/// A saída: texto mono sobre `cell-output-bg`; em erro, na cor de perigo e com a borda marcada.
-fn saida_da_celula(ui: &mut Ui, e: &EstiloDs, texto: &str, erro: bool) {
-    let cor = if erro {
-        e.cor("color-danger")
-    } else {
-        e.cor("field-fg")
-    };
+/// O quadro da saída (`cell-output-bg`); em erro a borda é de perigo, em `Desatualizada` o
+/// conteúdo sai esmaecido e a borda de aviso.
+fn quadro_da_saida(ui: &mut Ui, e: &EstiloDs, estado: EstadoCelula, corpo: impl FnOnce(&mut Ui)) {
     let mut quadro = Frame::new()
         .fill(e.cor("cell-output-bg"))
         .corner_radius(e.raio(2))
@@ -420,14 +614,24 @@ fn saida_da_celula(ui: &mut Ui, e: &EstiloDs, texto: &str, erro: bool) {
     quadro
         .content_ui
         .set_width(quadro.content_ui.available_width());
-    quadro.content_ui.add(
-        egui::Label::new(RichText::new(texto).font(e.fonte_mono()).color(cor)).selectable(true),
-    );
-    if erro {
-        quadro.frame.stroke = Stroke::new(e.medidas.borda, e.cor("color-danger"));
+    if estado == EstadoCelula::Desatualizada {
+        quadro.content_ui.multiply_opacity(OPACIDADE_DESATUALIZADA);
+    }
+    corpo(&mut quadro.content_ui);
+    match estado {
+        EstadoCelula::Erro => {
+            quadro.frame.stroke = Stroke::new(e.medidas.borda, e.cor("color-danger"));
+        }
+        EstadoCelula::Desatualizada => {
+            quadro.frame.stroke = Stroke::new(e.medidas.borda, e.cor("color-warning"));
+        }
+        _ => {}
     }
     quadro.end(ui);
 }
+
+/// Opacidade da saída de uma célula `Desatualizada`.
+const OPACIDADE_DESATUALIZADA: f32 = 0.6;
 
 fn ids_de_acoes(ctx: &Context, salt: Id) -> Vec<Id> {
     ctx.data(|d| d.get_temp::<Vec<Id>>(salt.with("acoes")))
@@ -516,20 +720,36 @@ fn acoes(
     ev
 }
 
-fn pintar_fundo(
+/// Reserva o lugar do fundo da célula na pintura: chame **antes** de desenhar o conteúdo e passe o
+/// resultado a [`pintar_fundo_celula`] depois de medir o retângulo (o fundo fica atrás do
+/// conteúdo).
+pub fn reservar_fundo_celula(ui: &Ui) -> egui::layers::ShapeIdx {
+    ui.painter().add(Shape::Noop)
+}
+
+/// Pinta o fundo da célula em `rect` no lugar reservado por [`reservar_fundo_celula`]: cartão
+/// `cell-bg` com borda, e a faixa de célula ativa na borda esquerda quando `ativa` (forma, não só
+/// cor). `Desatualizada` leva borda de aviso (`color-warning`); `Erro`, a faixa e a borda de
+/// perigo seguem a saída, não o fundo.
+pub fn pintar_fundo_celula(
     ui: &Ui,
     e: &EstiloDs,
     onde: egui::layers::ShapeIdx,
     rect: Rect,
-    gutter: Rect,
+    estado: EstadoCelula,
     ativa: bool,
 ) {
     let raio = e.raio(3);
+    let borda = if estado == EstadoCelula::Desatualizada {
+        e.cor("color-warning")
+    } else {
+        e.cor("color-border-visual")
+    };
     let mut formas = vec![Shape::rect_filled(rect, raio, e.cor("cell-bg"))];
     formas.push(Shape::rect_stroke(
         rect,
         raio,
-        Stroke::new(e.medidas.borda, e.cor("color-border-visual")),
+        Stroke::new(e.medidas.borda, borda),
         egui::StrokeKind::Inside,
     ));
     // Marca da célula ativa: faixa na borda esquerda (forma, não só cor).
@@ -541,11 +761,14 @@ fn pintar_fundo(
     if ativa {
         formas.push(Shape::rect_filled(faixa, raio, e.cor("cell-active-mark")));
     }
-    let _ = gutter;
     ui.painter().set(onde, Shape::Vec(formas));
 }
 
-fn pintar_gutter(
+/// Pinta a margem (gutter) `g` da célula: a marca `[n]` (`[*]` executando, `[ ]` sem número) e a
+/// palavra do estado em `rotulos`, na cor do estado (`color-warning` em `Desatualizada`), com o
+/// indicador giratório em `Executando`. O retângulo da margem tem `2 × altura_controle` de
+/// largura; o app que monta a própria célula aloca esse espaço à esquerda do conteúdo.
+pub fn pintar_margem_celula(
     ui: &Ui,
     e: &EstiloDs,
     g: Rect,
@@ -555,10 +778,11 @@ fn pintar_gutter(
     ativa: bool,
 ) {
     let cor_estado = match estado {
-        EstadoCelula::Ociosa => e.cor("color-text-secondary"),
         EstadoCelula::Executando => e.cor("color-pending"),
         EstadoCelula::Ok => e.cor("color-success"),
         EstadoCelula::Erro => e.cor("color-danger"),
+        EstadoCelula::Desatualizada => e.cor("color-warning"),
+        _ => e.cor("color-text-secondary"),
     };
     let p = ui.painter();
     let marca = match (estado, numero) {

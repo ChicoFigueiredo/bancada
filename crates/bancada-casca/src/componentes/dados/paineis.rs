@@ -278,7 +278,8 @@ pub fn legenda(
 /// por uma variável contínua (a 4ª dimensão de um gráfico 3D, um mapa de calor). As cores são
 /// tokens (`chart-1`…, semânticos), interpoladas em linha na ordem dada; com um só token, a
 /// barra vai do fundo do gráfico (`color-surface-2`) até ele. `rotulo` é o nome da variável;
-/// `minimo`/`maximo` já vêm formatados pelo app (unidade, casas, locale).
+/// `minimo`/`maximo` já vêm formatados pelo app (unidade, casas, locale). Para mapas de cor do
+/// conteúdo, barra vertical, marcas e escala logarítmica, use [`legenda_continua_com`].
 pub fn legenda_continua(
     ui: &mut Ui,
     rotulo: &str,
@@ -287,64 +288,330 @@ pub fn legenda_continua(
     cores: &[&str],
     largura: f32,
 ) -> Response {
+    let cfg = ConfigLegendaContinua::nova(rotulo, minimo, maximo, FonteDeCor::Tokens(cores))
+        .comprimento(largura);
+    legenda_continua_com(ui, &cfg)
+}
+
+/// O sentido da barra da [`legenda_continua_com`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OrientacaoDaLegenda {
+    /// Do mínimo (esquerda) ao máximo (direita); rótulos embaixo.
+    #[default]
+    Horizontal,
+    /// Do mínimo (embaixo) ao máximo (em cima); rótulos à direita.
+    Vertical,
+}
+
+/// Escala em que as marcas da [`legenda_continua_com`] são colocadas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EscalaDaLegenda {
+    /// A posição da marca é a fração dada.
+    #[default]
+    Linear,
+    /// O eixo é logarítmico entre `intervalo.0` e `intervalo.1` (ambos > 0): a marca é dada como
+    /// fração linear do valor (`(v - min) / (max - min)`) e desenhada na posição logarítmica
+    /// `ln(v / min) / ln(max / min)`. A cor da barra segue a posição, isto é, o mapa de cor foi
+    /// aplicado ao valor já normalizado em log. Com intervalo inválido, vale a escala linear.
+    Log,
+}
+
+/// De onde vêm as cores da barra da [`legenda_continua_com`].
+#[derive(Clone, Copy)]
+pub enum FonteDeCor<'a> {
+    /// Tokens de cor do tema (`chart-1`…), interpolados em linha, como em [`legenda_continua`].
+    Tokens(&'a [&'a str]),
+    /// Paradas de cor do conteúdo (a cor vem do app), espaçadas por igual e interpoladas.
+    Cores(&'a [Color32]),
+    /// Mapa de cor do conteúdo (Viridis, Plasma…): recebe a posição `0..=1` e devolve a cor.
+    Funcao(&'a dyn Fn(f32) -> Color32),
+}
+
+impl std::fmt::Debug for FonteDeCor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FonteDeCor::Tokens(t) => f.debug_tuple("Tokens").field(t).finish(),
+            FonteDeCor::Cores(c) => f.debug_tuple("Cores").field(c).finish(),
+            FonteDeCor::Funcao(_) => f.write_str("Funcao(..)"),
+        }
+    }
+}
+
+/// Configuração da [`legenda_continua_com`].
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigLegendaContinua<'a> {
+    /// Nome da variável (vazio = sem título).
+    pub rotulo: &'a str,
+    /// Texto do mínimo, já formatado pelo app.
+    pub minimo: &'a str,
+    /// Texto do máximo, já formatado pelo app.
+    pub maximo: &'a str,
+    pub orientacao: OrientacaoDaLegenda,
+    /// Tamanho da barra no sentido dela (largura na horizontal, altura na vertical).
+    pub comprimento: f32,
+    /// Espessura da barra; `None` usa a do Design System.
+    pub espessura: Option<f32>,
+    pub cor: FonteDeCor<'a>,
+    /// Marcas intermediárias: posição `0..=1` e texto já formatado.
+    pub marcas: &'a [(f32, String)],
+    pub escala: EscalaDaLegenda,
+    /// Valores `(mínimo, máximo)` numéricos, só para a escala logarítmica das marcas.
+    pub intervalo: (f32, f32),
+}
+
+impl<'a> ConfigLegendaContinua<'a> {
+    /// Barra horizontal de 200 pontos, sem marcas, linear.
+    pub fn nova(rotulo: &'a str, minimo: &'a str, maximo: &'a str, cor: FonteDeCor<'a>) -> Self {
+        Self {
+            rotulo,
+            minimo,
+            maximo,
+            orientacao: OrientacaoDaLegenda::Horizontal,
+            comprimento: 200.0,
+            espessura: None,
+            cor,
+            marcas: &[],
+            escala: EscalaDaLegenda::Linear,
+            intervalo: (0.0, 1.0),
+        }
+    }
+
+    pub fn vertical(mut self) -> Self {
+        self.orientacao = OrientacaoDaLegenda::Vertical;
+        self
+    }
+
+    pub fn comprimento(mut self, comprimento: f32) -> Self {
+        self.comprimento = comprimento;
+        self
+    }
+
+    pub fn espessura(mut self, espessura: f32) -> Self {
+        self.espessura = Some(espessura);
+        self
+    }
+
+    pub fn marcas(mut self, marcas: &'a [(f32, String)]) -> Self {
+        self.marcas = marcas;
+        self
+    }
+
+    /// Escala logarítmica entre os valores `minimo` e `maximo` (ver [`EscalaDaLegenda::Log`]).
+    pub fn log(mut self, minimo: f32, maximo: f32) -> Self {
+        self.escala = EscalaDaLegenda::Log;
+        self.intervalo = (minimo, maximo);
+        self
+    }
+}
+
+/// A posição `0..=1` da marca na barra, conforme a escala.
+fn posicao_da_marca(cfg: &ConfigLegendaContinua<'_>, fracao: f32) -> f32 {
+    let t = fracao.clamp(0.0, 1.0);
+    let (min, max) = cfg.intervalo;
+    if cfg.escala == EscalaDaLegenda::Log && min > 0.0 && max > min {
+        let v = min + t * (max - min);
+        ((v / min).ln() / (max / min).ln()).clamp(0.0, 1.0)
+    } else {
+        t
+    }
+}
+
+/// As paradas `(posição, cor)` da barra.
+fn paradas_da_barra(e: &EstiloDs, fonte: &FonteDeCor<'_>) -> Vec<(f32, Color32)> {
+    let uniformes = |cores: Vec<Color32>| -> Vec<(f32, Color32)> {
+        let n = cores.len().saturating_sub(1).max(1);
+        cores
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (i as f32 / n as f32, c))
+            .collect()
+    };
+    match fonte {
+        FonteDeCor::Tokens(tokens) => {
+            let mut cores: Vec<Color32> = tokens.iter().map(|t| e.cor(t)).collect();
+            if cores.len() == 1 {
+                cores.insert(0, e.cor("color-surface-2"));
+            }
+            uniformes(cores)
+        }
+        FonteDeCor::Cores(cores) => {
+            let mut cores = cores.to_vec();
+            if cores.len() == 1 {
+                cores.insert(0, e.cor("color-surface-2"));
+            }
+            uniformes(cores)
+        }
+        FonteDeCor::Funcao(f) => {
+            const PASSOS: usize = 64;
+            (0..=PASSOS)
+                .map(|i| {
+                    let t = i as f32 / PASSOS as f32;
+                    (t, f(t))
+                })
+                .collect()
+        }
+    }
+}
+
+/// Pinta a barra: `eixo` vai do mínimo ao máximo (esquerda→direita ou embaixo→em cima).
+fn pintar_barra(ui: &Ui, rect: Rect, paradas: &[(f32, Color32)], orientacao: OrientacaoDaLegenda) {
+    if paradas.len() < 2 {
+        return;
+    }
+    let ponto = |t: f32, lado: f32| match orientacao {
+        OrientacaoDaLegenda::Horizontal => pos2(
+            rect.left() + rect.width() * t,
+            if lado == 0.0 {
+                rect.top()
+            } else {
+                rect.bottom()
+            },
+        ),
+        OrientacaoDaLegenda::Vertical => pos2(
+            if lado == 0.0 {
+                rect.left()
+            } else {
+                rect.right()
+            },
+            rect.bottom() - rect.height() * t,
+        ),
+    };
+    let mut malha = egui::Mesh::default();
+    for (i, (t, c)) in paradas.iter().enumerate() {
+        malha.colored_vertex(ponto(*t, 0.0), *c);
+        malha.colored_vertex(ponto(*t, 1.0), *c);
+        if i > 0 {
+            let b = (2 * i) as u32;
+            malha.add_triangle(b - 2, b - 1, b);
+            malha.add_triangle(b - 1, b + 1, b);
+        }
+    }
+    ui.painter().add(Shape::mesh(malha));
+}
+
+/// Legenda contínua configurável: barra horizontal ou vertical, cores por tokens, paradas ou
+/// mapa de cor do conteúdo, marcas intermediárias e escala logarítmica (ver
+/// [`ConfigLegendaContinua`]). Não interativa; o rótulo acessível é "variável: mínimo a máximo".
+pub fn legenda_continua_com(ui: &mut Ui, cfg: &ConfigLegendaContinua<'_>) -> Response {
     let e = EstiloDs::do_contexto(ui.ctx());
     let fonte = e.fonte_auxiliar();
     let cor_txt = e.cor("color-text-secondary");
-    let altura_barra = e.medidas.icone_p * 0.6;
-    let mut paradas: Vec<Color32> = cores.iter().map(|t| e.cor(t)).collect();
-    if paradas.len() == 1 {
-        paradas.insert(0, e.cor("color-surface-2"));
-    }
+    let cor_marca = e.cor("color-border-visual");
+    let espessura = cfg.espessura.unwrap_or(e.medidas.icone_p * 0.6);
+    let vao = e.medidas.vao;
+    let paradas = paradas_da_barra(&e, &cfg.cor);
+    let texto = |ui: &Ui, t: &str| {
+        ui.painter()
+            .layout_no_wrap(t.to_owned(), fonte.clone(), cor_txt)
+    };
+    let g_min = texto(ui, cfg.minimo);
+    let g_max = texto(ui, cfg.maximo);
+    let g_marcas: Vec<_> = cfg
+        .marcas
+        .iter()
+        .map(|(f, t)| (posicao_da_marca(cfg, *f), texto(ui, t)))
+        .collect();
+    let comprimento = cfg.comprimento.max(1.0);
+    let tique = vao / 2.0;
     let resp = ui
         .vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
-            if !rotulo.is_empty() {
+            ui.spacing_mut().item_spacing.y = vao / 2.0;
+            if !cfg.rotulo.is_empty() {
                 ui.label(
-                    egui::RichText::new(rotulo)
+                    egui::RichText::new(cfg.rotulo)
                         .font(fonte.clone())
                         .color(cor_txt),
                 );
             }
-            let (rect, _) = ui.allocate_exact_size(vec2(largura, altura_barra), Sense::hover());
-            if paradas.len() >= 2 {
-                let mut malha = egui::Mesh::default();
-                let n = paradas.len() - 1;
-                for (i, c) in paradas.iter().enumerate() {
-                    let x = rect.left() + rect.width() * i as f32 / n as f32;
-                    malha.colored_vertex(pos2(x, rect.top()), *c);
-                    malha.colored_vertex(pos2(x, rect.bottom()), *c);
-                    if i > 0 {
-                        let b = (2 * i) as u32;
-                        malha.add_triangle(b - 2, b - 1, b);
-                        malha.add_triangle(b - 1, b + 1, b);
-                    }
-                }
-                ui.painter().add(Shape::mesh(malha));
-            }
-            ui.painter().rect_stroke(
-                rect,
-                e.raio(1),
-                Stroke::new(e.medidas.borda, e.cor("color-border-visual")),
-                StrokeKind::Inside,
-            );
-            ui.horizontal(|ui| {
-                ui.set_width(largura);
-                ui.label(
-                    egui::RichText::new(minimo)
-                        .font(fonte.clone())
-                        .color(cor_txt),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(maximo)
-                            .font(fonte.clone())
-                            .color(cor_txt),
+            match cfg.orientacao {
+                OrientacaoDaLegenda::Horizontal => {
+                    let linha = g_min.size().y.max(g_max.size().y);
+                    let tem_marcas = !g_marcas.is_empty();
+                    let marcas_h = g_marcas.iter().map(|(_, g)| g.size().y).fold(0.0, f32::max);
+                    let altura = espessura
+                        + if tem_marcas { tique + marcas_h } else { 0.0 }
+                        + vao / 2.0
+                        + linha;
+                    let (area, _) =
+                        ui.allocate_exact_size(vec2(comprimento, altura), Sense::hover());
+                    let barra = Rect::from_min_size(area.min, vec2(comprimento, espessura));
+                    pintar_barra(ui, barra, &paradas, cfg.orientacao);
+                    ui.painter().rect_stroke(
+                        barra,
+                        e.raio(1),
+                        Stroke::new(e.medidas.borda, cor_marca),
+                        StrokeKind::Inside,
                     );
-                });
-            });
+                    let mut y = barra.bottom();
+                    if tem_marcas {
+                        for (t, g) in &g_marcas {
+                            let x = barra.left() + comprimento * t;
+                            ui.painter().line_segment(
+                                [pos2(x, barra.bottom()), pos2(x, barra.bottom() + tique)],
+                                Stroke::new(e.medidas.borda, cor_marca),
+                            );
+                            let gx = (x - g.size().x / 2.0)
+                                .clamp(area.left(), area.right() - g.size().x);
+                            ui.painter().galley(
+                                pos2(gx, barra.bottom() + tique),
+                                g.clone(),
+                                cor_txt,
+                            );
+                        }
+                        y += tique + marcas_h;
+                    }
+                    y += vao / 2.0;
+                    ui.painter()
+                        .galley(pos2(area.left(), y), g_min.clone(), cor_txt);
+                    ui.painter().galley(
+                        pos2(area.right() - g_max.size().x, y),
+                        g_max.clone(),
+                        cor_txt,
+                    );
+                }
+                OrientacaoDaLegenda::Vertical => {
+                    let largura_txt = g_marcas
+                        .iter()
+                        .map(|(_, g)| g.size().x)
+                        .chain([g_min.size().x, g_max.size().x])
+                        .fold(0.0, f32::max);
+                    let largura = espessura + vao + largura_txt;
+                    let altura = comprimento.max(g_min.size().y + g_max.size().y);
+                    let (area, _) = ui.allocate_exact_size(vec2(largura, altura), Sense::hover());
+                    let barra = Rect::from_min_size(area.min, vec2(espessura, altura));
+                    pintar_barra(ui, barra, &paradas, cfg.orientacao);
+                    ui.painter().rect_stroke(
+                        barra,
+                        e.raio(1),
+                        Stroke::new(e.medidas.borda, cor_marca),
+                        StrokeKind::Inside,
+                    );
+                    let x_txt = barra.right() + vao;
+                    let centrar = |g: &std::sync::Arc<egui::Galley>, y: f32| {
+                        let gy =
+                            (y - g.size().y / 2.0).clamp(area.top(), area.bottom() - g.size().y);
+                        pos2(x_txt, gy)
+                    };
+                    for (t, g) in &g_marcas {
+                        let y = barra.bottom() - altura * t;
+                        ui.painter().line_segment(
+                            [pos2(barra.right() - tique, y), pos2(barra.right(), y)],
+                            Stroke::new(e.medidas.borda, cor_marca),
+                        );
+                        ui.painter().galley(centrar(g, y), g.clone(), cor_txt);
+                    }
+                    ui.painter()
+                        .galley(pos2(x_txt, area.top()), g_max.clone(), cor_txt);
+                    ui.painter().galley(
+                        pos2(x_txt, area.bottom() - g_min.size().y),
+                        g_min.clone(),
+                        cor_txt,
+                    );
+                }
+            }
         })
         .response;
-    let texto = format!("{rotulo}: {minimo} a {maximo}");
+    let texto = format!("{}: {} a {}", cfg.rotulo, cfg.minimo, cfg.maximo);
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &texto));
     resp
 }

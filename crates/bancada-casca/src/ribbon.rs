@@ -504,6 +504,9 @@ pub enum ModoRibbon {
     Recolhido,
 }
 
+/// Quantos quadros o pedido de abrir um grupo recolhido espera o grupo ficar recolhido.
+const QUADROS_DO_PEDIDO_DE_GRUPO: u8 = 6;
+
 /// Estado do Ribbon que persiste entre quadros.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EstadoRibbon {
@@ -518,6 +521,9 @@ pub struct EstadoRibbon {
     pub bastidores_abertos: bool,
     /// Grupo recolhido cujo painel está aberto, como `"<aba>/<grupo>"`.
     pub grupo_aberto: Option<String>,
+    /// Pedido de abrir o painel de um grupo recolhido (`"<aba>/<grupo>"`) e quadros restantes
+    /// para o grupo aparecer recolhido; o corpo o resolve quando mede os degraus.
+    pub grupo_pedido: Option<(String, u8)>,
     /// A última aba fixa que a pessoa escolheu: para onde a Ribbon volta quando a contextual
     /// ativa some.
     pub ultima_fixa: Option<String>,
@@ -573,6 +579,18 @@ impl EstadoRibbon {
             self.bastidores_abertos = false;
             self.selecionar_aba(id);
         }
+    }
+
+    /// Pede o painel de um grupo recolhido (o `Pedido::AbrirGrupoRecolhido`): ativa a aba, abre o
+    /// corpo no modo recolhido e deixa o pedido valer por alguns quadros, até o Ribbon medir os
+    /// grupos e o grupo aparecer recolhido.
+    pub fn pedir_grupo_recolhido(&mut self, aba: &str, grupo: &str) {
+        self.abrir_aba(aba);
+        if self.modo == ModoRibbon::Recolhido {
+            self.corpo_aberto = true;
+        }
+        self.grupo_aberto = None;
+        self.grupo_pedido = Some((format!("{aba}/{grupo}"), QUADROS_DO_PEDIDO_DE_GRUPO));
     }
 
     /// Clique numa guia. Arquivo abre a vista Arquivo (o foco volta à guia ao fechar). Duplo

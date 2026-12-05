@@ -1,5 +1,13 @@
 # Changelog
 
+## Não lançado (2.0.x)
+
+### Novo
+- **`legenda_continua_com` / `ConfigLegendaContinua`**: legenda contínua com orientação horizontal ou vertical, cores por tokens, paradas (`Color32`) ou função de cor do conteúdo (Viridis, Plasma…), marcas intermediárias e escala logarítmica. `legenda_continua` segue igual e delega.
+- **`Pedido::AbrirGrupoRecolhido { aba, grupo }`** (e `abrir_grupo_recolhido(ctx, aba, grupo)`): abre por código o painel de um grupo recolhido do Ribbon, para capturas; o pedido espera alguns quadros até o grupo aparecer recolhido.
+- **Idioma da casca**: `Idioma { PtBr, EnUs }`, `ConfigCasca::idioma` (padrão `PtBr`) e `Textos::en_us()`; as Ações comuns (`editar.*`, `inserir.simbolo`, `arquivo.*`) têm rótulo, dica e motivo em en-US, e o que não tem tradução cai no pt-BR.
+- **`CelulaNotebook`: modo moldura e estado `Desatualizada`.**
+
 ## 2.0.0 — Design System
 
 Versão principal: o Bancada passa a ser dono da aparência dos apps. Guia de migração em [`docs/migracao-2.0.md`](docs/migracao-2.0.md), decisões em [`docs/adr/`](docs/adr/).

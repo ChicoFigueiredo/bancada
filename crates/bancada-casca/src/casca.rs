@@ -4,7 +4,7 @@
 use crate::acoes::{Acao, ErroAcoes, IdAcao, ListaDeAcoes};
 use crate::app::AppCasca;
 use crate::atalhos::Atalho;
-use crate::i18n::Textos;
+use crate::i18n::{Idioma, Textos};
 use crate::icones::FamiliaDeIcones;
 use crate::navegacao::{EstadoMenu, EstiloMenu, Flutuantes, Historico, Local, Rota};
 use crate::notificacoes::{Ancora, EXPIRACAO_PADRAO_S, EXPIRACOES_S, Notificacoes};
@@ -80,6 +80,9 @@ pub struct ConfigCasca {
     pub icones: FamiliaDeIcones,
     /// Textos (pt-BR da casca + os do app, acrescentados antes).
     pub textos: Textos,
+    /// Idioma dos textos da casca (padrão `PtBr`). Se difere do de `textos`, a casca refaz os
+    /// textos nesse idioma mantendo os recursos que o app acrescentou.
+    pub idioma: Idioma,
     /// Fonte da interface (Manrope no SBF), à frente da proporcional padrão do egui.
     pub fonte_interface: Option<Vec<u8>>,
     /// Definições de fonte do app, se ele quiser trocar as do egui (`set_fonts` uma vez, no
@@ -131,6 +134,7 @@ impl ConfigCasca {
             escala: 1.0,
             icones: FamiliaDeIcones::sem_fonte(),
             textos: Textos::pt_br(),
+            idioma: Idioma::PtBr,
             fonte_interface: None,
             definicoes_de_fontes: None,
             icone_janela: None,
@@ -143,6 +147,12 @@ impl ConfigCasca {
             plataforma: plataforma_padrao(),
             moldura: crate::janela::Moldura::Propria,
         }
+    }
+
+    /// Escolhe o idioma dos textos da casca.
+    pub fn idioma(mut self, idioma: Idioma) -> Self {
+        self.idioma = idioma;
+        self
     }
 
     /// Escolhe a moldura da janela (`window.frame`).
@@ -508,7 +518,7 @@ impl<A: AppCasca> Casca<A> {
                 catalogo,
                 tema,
                 tema_aplicado: false,
-                textos: config.textos,
+                textos: config.textos.com_idioma(config.idioma),
                 icones: config.icones.com_base(),
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
@@ -1124,6 +1134,9 @@ impl<A: AppCasca> Casca<A> {
             Pedido::FecharBastidores => self.estado.ribbon.bastidores_abertos = false,
             Pedido::MostrarPainel(id) => self.mostrar_painel(&id),
             Pedido::AbrirAba(id) => self.estado.ribbon.abrir_aba(&id),
+            Pedido::AbrirGrupoRecolhido { aba, grupo } => {
+                self.estado.ribbon.pedir_grupo_recolhido(&aba, &grupo)
+            }
         }
     }
 

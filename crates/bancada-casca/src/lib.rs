@@ -51,7 +51,7 @@ pub use atalhos::Atalho;
 pub use bancada_unicode;
 pub use casca::{Casca, ConfigCasca, Estado, FORMATO_DAS_PREFERENCIAS, Preferencias, ids};
 pub use comandos_comuns::EstadoEdicao;
-pub use i18n::Textos;
+pub use i18n::{Idioma, Textos};
 pub use icones::FamiliaDeIcones;
 pub use janela::{
     AparenciaDaBarra, CapacidadesDaJanela, Decisao, FechamentoPedido, HostDeJanela,
@@ -67,8 +67,8 @@ pub use notificacoes::{
 };
 pub use paleta::Destino;
 pub use pedidos::{
-    Pedido, abrir, abrir_flutuante, executar, link_item, maximizado, maximizar, mostrar_painel,
-    pedir, restaurar,
+    Pedido, abrir, abrir_flutuante, abrir_grupo_recolhido, executar, link_item, maximizado,
+    maximizar, mostrar_painel, pedir, restaurar,
 };
 pub use persistencia::JanelaSalva;
 #[cfg(all(feature = "plataforma-nativa", not(target_arch = "wasm32")))]
