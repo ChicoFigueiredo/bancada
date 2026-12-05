@@ -418,3 +418,13 @@ fn cor_do_tom_pelo_contexto_acompanha_o_tema_ativo() {
         );
     }
 }
+
+#[test]
+fn tema_gravado_que_sumiu_cai_no_tema_inicial_do_app() {
+    let mut config = bancada_casca::ConfigCasca::padrao("T");
+    config.tema_inicial = "estudio-escuro".into();
+    let mut c = bancada_casca::Casca::nova(AppExemplo::novo(), config)
+        .expect("casca");
+    c.definir_aparencia(Some("tema-que-nao-existe"), None, None);
+    assert_eq!(c.preferencias().tema, "estudio-escuro");
+}

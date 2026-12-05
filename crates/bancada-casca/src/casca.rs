@@ -370,6 +370,9 @@ pub struct Estado {
     /// Passo do egui em que as fontes do app entraram (as do Design System vêm no passo seguinte,
     /// lendo as definições já aplicadas).
     pub(crate) passo_das_fontes: u64,
+    /// O Tema para onde cai um id que o catálogo não tem (preferência de um tema removido):
+    /// o `tema_inicial` da `ConfigCasca`, ou o padrão do Design System.
+    pub(crate) tema_de_reserva: String,
     /// Família de fonte do Design System e traço de ícone em vigor (`None` = fontes do app).
     pub(crate) fontes_do_tema: Option<(Option<String>, crate::icones::TracoDeIcone)>,
     pub(crate) icone_janela: Option<egui::IconData>,
@@ -486,6 +489,7 @@ impl<A: AppCasca> Casca<A> {
             config.densidade,
             config.escala,
         )?);
+        let tema_de_reserva = tema.tema.id.clone();
         let historico = Historico::novo(app.rota_inicial());
         let mut persistencia = Persistencia::nova();
         persistencia.arquivo = config.arquivo_de_preferencias.clone();
@@ -510,6 +514,7 @@ impl<A: AppCasca> Casca<A> {
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
                 passo_das_fontes: 0,
+                tema_de_reserva,
                 fontes_do_tema: None,
                 icone_janela: config.icone_janela,
                 id_app: config.id_app,
@@ -1066,7 +1071,12 @@ impl<A: AppCasca> Casca<A> {
         escala: Option<f32>,
     ) {
         let atual = &self.estado.tema;
-        let tema_id = tema.unwrap_or(&atual.tema.id).to_owned();
+        let mut tema_id = tema.unwrap_or(&atual.tema.id).to_owned();
+        if self.estado.catalogo.tema(&tema_id).is_none() {
+            // Tema gravado que não existe mais: vale o `tema_inicial` do app, não o primeiro do
+            // catálogo.
+            tema_id = self.estado.tema_de_reserva.clone();
+        }
         let densidade = densidade.unwrap_or(atual.densidade);
         let escala = escala.unwrap_or(atual.escala).clamp(0.5, 3.0);
         if let Ok(novo) = TemaAtivo::novo(&self.estado.catalogo, &tema_id, densidade, escala) {

@@ -515,9 +515,11 @@ pub fn montar_visuals(tema: &TemaAtivo) -> egui::Visuals {
         w.inactive.bg_fill = c("slider-track");
         w.inactive.fg_stroke = Stroke::new(m.borda * 1.5, p.tinta);
         w.hovered.bg_fill = c("slider-thumb");
-        w.hovered.fg_stroke = Stroke::new(m.borda * 1.5, c("color-focus"));
+        // O `fg_stroke` de `hovered`/`active` também é a cor do texto forte
+        // (`RichText::strong`) e do texto de widgets em hover: fica na tinta, não no foco.
+        w.hovered.fg_stroke = Stroke::new(m.borda * 1.5, p.tinta);
         w.active.bg_fill = c("slider-thumb");
-        w.active.fg_stroke = Stroke::new(m.borda * 1.5, c("color-focus"));
+        w.active.fg_stroke = Stroke::new(m.borda * 1.5, p.tinta);
     }
     v
 }

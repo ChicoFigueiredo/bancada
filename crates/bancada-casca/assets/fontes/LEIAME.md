@@ -11,7 +11,7 @@ Os arquivos foram reduzidos (subset) e **não** são os originais.
 | `oficina/` | Noto Sans | 400 / 600 | 2.015 | https://github.com/notofonts/notofonts.github.io (main), `fonts/NotoSans/full/ttf/`; OFL de https://github.com/google/fonts `ofl/notosans/` |
 | `estudio/` | Source Sans 3 | 400 / 700 | 3.052 | https://github.com/adobe-fonts/source-sans (branch `release`), `TTF/`; OFL de google/fonts `ofl/sourcesans3/` |
 | `alto-contraste/` | Atkinson Hyperlegible | 400 / 700 | 1.006 | https://github.com/google/fonts (main), `ofl/atkinsonhyperlegible/` |
-| `mono/` | JetBrains Mono | 400 | 2.305 | https://github.com/JetBrains/JetBrainsMono (master), `fonts/ttf/` |
+| `mono/` | JetBrains Mono, sem ligaduras (`calt` removido com `pyftsubset`, para `<=` não virar `≤` em campos de código e de álgebra) | 400 | 2.305 | https://github.com/JetBrains/JetBrainsMono (master), `fonts/ttf/` |
 
 Os TTFs estáticos de Figtree, Noto Sans, Source Sans 3 e JetBrains Mono não existem em
 google/fonts (lá só há as variáveis), por isso vêm dos repositórios oficiais dos projetos.
