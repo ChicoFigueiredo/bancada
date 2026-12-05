@@ -338,6 +338,7 @@ struct CenaCelula {
     texto: String,
     ligado: bool,
     moldura: bool,
+    no_campo: bool,
     somente_leitura: bool,
     eventos: Vec<EventoCelula>,
     escolhas: Vec<Id>,
@@ -352,6 +353,7 @@ impl CenaCelula {
             texto: "abcd".into(),
             ligado,
             moldura,
+            no_campo: false,
             somente_leitura: false,
             eventos: vec![],
             escolhas: vec![],
@@ -369,11 +371,12 @@ impl CenaCelula {
     }
 
     fn quadro(&mut self, ev: Vec<Event>) -> Vec<egui::epaint::ClippedShape> {
-        let (texto, ligado, moldura, leitura) = (
+        let (texto, ligado, moldura, leitura, no_campo) = (
             &mut self.texto,
             self.ligado,
             self.moldura,
             self.somente_leitura,
+            self.no_campo,
         );
         let eventos = &mut self.eventos;
         let escolhas = &mut self.escolhas;
@@ -383,17 +386,23 @@ impl CenaCelula {
                 let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
                     .numero(Some(1))
                     .somente_leitura(leitura)
-                    .com_simbolos(ligado);
+                    .com_simbolos(ligado)
+                    .simbolos_no_campo(no_campo);
                 CelulaNotebook::moldura_sem_saida(ui, "c1", &cfg, |ui| {
                     *largura = ui.available_width();
-                    Some(
-                        ui.add(
-                            TextEdit::singleline(&mut *texto)
-                                .id(id_entrada_celula("c1"))
-                                .frame(egui::Frame::NONE)
-                                .desired_width(f32::INFINITY),
-                        ),
-                    )
+                    let reserva = if no_campo && ligado {
+                        largura_do_botao_de_simbolos(ui)
+                    } else {
+                        0.0
+                    };
+                    let r = ui.add(
+                        TextEdit::singleline(&mut *texto)
+                            .id(id_entrada_celula("c1"))
+                            .frame(egui::Frame::NONE)
+                            .desired_width(ui.available_width() - reserva),
+                    );
+                    // O campo inteiro (com a reserva) é o rect do Ω; o corpo informa o do editor.
+                    Some(r)
                 })
             } else {
                 CelulaNotebook::new("c1", &mut *texto, RotulosCelula::PT_BR)
@@ -545,6 +554,106 @@ fn moldura_reserva_a_largura_do_botao_para_o_corpo_da_entrada() {
     // E o campo de texto termina antes do botão.
     let texto = com.cena.ctx.read_response(CenaCelula::id()).unwrap().rect;
     assert!(texto.right() <= botao.left() + 0.5);
+}
+
+#[test]
+fn moldura_simbolos_no_campo_nao_reserva_largura_e_poe_o_omega_na_borda_do_campo() {
+    let mut sem = CenaCelula::nova("bancada-claro", false, true);
+    sem.quadros(2);
+    let mut canto = CenaCelula::nova("bancada-claro", true, true);
+    canto.quadros(2);
+    let mut c = CenaCelula::nova("bancada-claro", true, true);
+    c.no_campo = true;
+    c.quadros(3);
+    assert!(
+        (sem.largura_do_corpo - c.largura_do_corpo).abs() < 0.5,
+        "a moldura não reserva largura: {} x {}",
+        sem.largura_do_corpo,
+        c.largura_do_corpo
+    );
+    assert!(canto.largura_do_corpo < c.largura_do_corpo - 5.0);
+    let editor = c.cena.ctx.read_response(CenaCelula::id()).unwrap().rect;
+    let botao = c.cena.botao(CenaCelula::id()).expect("botão visível");
+    // O campo vai do editor até o fim da coluna: o Ω fica dentro dele, na borda direita, na
+    // largura reservada (sem cobrir o texto).
+    let mut campo = editor;
+    campo.max.x = campo.max.x.max(botao.right() + 1.0);
+    assert!(
+        campo.expand(1.0).contains_rect(botao),
+        "{botao:?} fora de {campo:?}"
+    );
+    assert!(
+        botao.left() >= editor.right() - 0.5,
+        "o Ω não cobre o editor"
+    );
+    assert!(
+        campo.right() - botao.right() < botao.width(),
+        "borda direita"
+    );
+    // Um único Ω: o botão no canto não existe (o quadro da entrada passa do rect do campo).
+    let n = c
+        .cena
+        .ctx
+        .read_response(CenaCelula::id().with("botao-simbolo"))
+        .map(|_| 1)
+        .unwrap_or(0);
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn moldura_simbolos_no_campo_clique_abre_com_origem_e_config_e_mantem_foco_e_cursor() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::from("abcd");
+    let config = config_do_app();
+    let mut desenho = |ui: &mut egui::Ui| {
+        let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+            .config_de_simbolos(&config)
+            .simbolos_no_campo(true);
+        CelulaNotebook::moldura_sem_saida(ui, "c1", &cfg, |ui| {
+            let reserva = largura_do_botao_de_simbolos(ui);
+            Some(
+                ui.add(
+                    TextEdit::singleline(&mut texto)
+                        .id(id_entrada_celula("c1"))
+                        .frame(egui::Frame::NONE)
+                        .desired_width(ui.available_width() - reserva),
+                ),
+            )
+        });
+    };
+    for _ in 0..3 {
+        cena.quadro(vec![], &mut desenho);
+    }
+    let id = id_entrada_celula("c1");
+    cena.ctx.memory_mut(|m| m.request_focus(id));
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut desenho);
+    }
+    cena.por_cursor(id, 2);
+    cena.quadro(vec![], &mut desenho);
+    clicar_em(&mut cena, id, &mut desenho);
+    assert!(seletor_unicode_aberto(&cena.ctx));
+    assert_eq!(cena.cursor(id), Some((2, 2)));
+    assert!(cena.tem_foco(id));
+    let escolha = escolher_piecewise(&mut cena, &mut desenho);
+    assert_eq!(escolha.as_deref(), Some("piecewise"), "config do app");
+}
+
+#[test]
+fn moldura_simbolos_no_campo_clique_em_celula_inativa_ativa() {
+    let mut c = CenaCelula::nova("bancada-claro", true, true);
+    c.no_campo = true;
+    c.quadros(3);
+    assert!(!c.cena.tem_foco(CenaCelula::id()));
+    c.eventos.clear();
+    c.clicar_no_botao();
+    c.quadros(2);
+    assert!(seletor_unicode_aberto(&c.cena.ctx));
+    assert!(
+        c.eventos.contains(&EventoCelula::EntrouNaEdicao),
+        "{:?}",
+        c.eventos
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

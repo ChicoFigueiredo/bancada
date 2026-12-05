@@ -393,6 +393,7 @@ impl<'a> CelulaNotebook<'a> {
             com_acoes,
             com_simbolos,
             config_simbolos: config_simbolos.as_ref(),
+            simbolos_no_campo: false,
             sem_modos_de_teclado: sem_teclado,
             sem_caixa_de_entrada: false,
             saida_em_largura_total,
@@ -559,6 +560,9 @@ pub struct ConfigMoldura<'a> {
     /// Configuração do seletor aberto pelo botão Ω; `None`: [`ConfigSeletor::math`] (veja
     /// [`ConfigMoldura::config_de_simbolos`]).
     pub config_simbolos: Option<&'a ConfigSeletor>,
+    /// O botão Ω fica dentro do campo do app, sobre a borda direita do rect devolvido pelo
+    /// `corpo_entrada` (veja [`ConfigMoldura::simbolos_no_campo`]).
+    pub simbolos_no_campo: bool,
     /// Sem os atalhos de teclado da célula (veja [`ConfigMoldura::sem_modos_de_teclado`]).
     pub sem_modos_de_teclado: bool,
     /// A casca não desenha a caixa da entrada (veja [`ConfigMoldura::sem_caixa_de_entrada`]).
@@ -599,6 +603,7 @@ impl<'a> ConfigMoldura<'a> {
             com_acoes: true,
             com_simbolos: false,
             config_simbolos: None,
+            simbolos_no_campo: false,
             sem_modos_de_teclado: false,
             sem_caixa_de_entrada: false,
             saida_em_largura_total: false,
@@ -669,6 +674,27 @@ impl<'a> ConfigMoldura<'a> {
     pub fn config_de_simbolos(mut self, config: &'a ConfigSeletor) -> Self {
         self.com_simbolos = true;
         self.config_simbolos = Some(config);
+        self
+    }
+
+    /// Com [`ConfigMoldura::com_simbolos`], põe o botão Ω **dentro do campo do app** (padrão:
+    /// desligado, o botão fica no canto do bloco de entrada). A moldura **não reserva largura**
+    /// nem desenha o Ω no canto: o `corpo_entrada` ocupa toda a coluna da entrada e o botão é
+    /// desenhado depois dele, sobre a borda direita do campo: o `Response::rect` da resposta que o
+    /// corpo devolve, estendido até a borda direita da coluna da entrada (como [`botao_de_simbolos_em_com`](crate::componentes::botao_de_simbolos_em_com)),
+    /// com `origem` = [`id_entrada_celula`] e a config de [`ConfigMoldura::config_de_simbolos`]
+    /// (ou [`ConfigSeletor::math`]). Sem resposta (`None`) não há botão. O app **reserva a
+    /// largura no próprio editor** (por exemplo `desired_width` menos
+    /// [`largura_do_botao_de_simbolos`](crate::componentes::largura_do_botao_de_simbolos)) para
+    /// o texto não passar por baixo dele, e o editor usa o id de [`id_entrada_celula`]. Há um
+    /// único Ω por célula. O clique mantém o foco e o cursor, abre o seletor e emite
+    /// [`EventoCelula::InserirSimbolo`]; numa célula **inativa** (sem foco na entrada) emite
+    /// [`EventoCelula::EntrouNaEdicao`] no lugar (a ativação), e o seletor abre igual (o app o
+    /// consome com [`seletor_unicode`](crate::componentes::seletor_unicode::seletor_unicode)).
+    /// Sem efeito sem `com_simbolos` ou com `somente_leitura`.
+    #[must_use]
+    pub fn simbolos_no_campo(mut self, v: bool) -> Self {
+        self.simbolos_no_campo = v;
         self
     }
 
@@ -834,6 +860,7 @@ where
         com_acoes,
         com_simbolos,
         config_simbolos,
+        simbolos_no_campo,
         sem_modos_de_teclado,
         sem_caixa_de_entrada,
         saida_em_largura_total,
@@ -873,6 +900,7 @@ where
         somente_leitura,
         simbolos: com_simbolos.then_some(id_entrada),
         config_simbolos,
+        simbolos_no_campo,
         sem_caixa: sem_caixa_de_entrada,
         sem_caixa_saida: sem_caixa_de_saida,
         esmaecer: esmaecer_desatualizada,
@@ -960,7 +988,12 @@ where
     }
 
     if pediu_simbolo {
-        evento = Some(EventoCelula::InserirSimbolo);
+        // No campo, o clique numa célula inativa a ativa (o seletor já abriu).
+        evento = Some(if simbolos_no_campo && !editando {
+            EventoCelula::EntrouNaEdicao
+        } else {
+            EventoCelula::InserirSimbolo
+        });
     }
     if evento.is_none()
         && let Some(entrada_resp) = &r_entrada
@@ -996,6 +1029,8 @@ struct Faixa<'a> {
     simbolos: Option<Id>,
     /// Configuração do seletor do botão Ω (`None`: `math`).
     config_simbolos: Option<&'a ConfigSeletor>,
+    /// O Ω fica dentro do campo do app, sem reservar largura.
+    simbolos_no_campo: bool,
     /// Sem a caixa (fundo, borda e margem) da entrada.
     sem_caixa: bool,
     /// Sem a caixa da saída.
@@ -1210,6 +1245,7 @@ fn quadro_da_entrada(
         somente_leitura,
         simbolos,
         config_simbolos,
+        simbolos_no_campo,
         sem_caixa,
         espaco,
         ..
@@ -1234,14 +1270,23 @@ fn quadro_da_entrada(
     let cheia = quadro.content_ui.max_rect();
     let lado = botao_simbolo::lado_na_celula(e);
     let tinha_foco = simbolos.is_some_and(|id| ui.memory(|m| m.has_focus(id)));
-    if simbolos.is_some() {
+    let no_canto = simbolos.filter(|_| !simbolos_no_campo);
+    if no_canto.is_some() {
         let largura = (cheia.width() - lado).max(0.0);
         quadro.content_ui.set_max_width(largura);
     }
     quadro.content_ui.spacing_mut().item_spacing = espaco;
     let resp = corpo(&mut quadro.content_ui);
     let mut clicou = false;
-    if let Some(origem) = simbolos {
+    if let (Some(origem), true, Some(r)) = (simbolos, simbolos_no_campo, resp.as_ref()) {
+        let config = config_simbolos.cloned().unwrap_or_else(ConfigSeletor::math);
+        // O campo vai até a borda direita da coluna: o Ω fica na largura que o app reservou
+        // no editor, sem cobrir o texto (o clique também iria ao `TextEdit` por baixo).
+        let mut campo = r.rect;
+        campo.max.x = campo.max.x.max(cheia.right());
+        clicou = botao_simbolo::botao_de_simbolos_em_com(ui, campo, origem, config).clicked();
+    }
+    if let Some(origem) = no_canto {
         let botao = Rect::from_min_size(pos2(cheia.right() - lado, cheia.top()), vec2(lado, lado));
         // O quadro cobre o botão (largura e altura mínima).
         quadro.content_ui.expand_to_include_rect(botao);
@@ -1256,7 +1301,7 @@ fn quadro_da_entrada(
         };
     }
     let r = quadro.end(ui);
-    if clicou && let Some(origem) = simbolos {
+    if clicou && let Some(origem) = no_canto {
         botao_simbolo::abrir(ui.ctx(), r.rect, origem, config_simbolos);
     }
     (resp, r.rect, clicou)
