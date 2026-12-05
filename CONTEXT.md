@@ -83,3 +83,25 @@ _Evitar_: submenu (é o nome de um Estilo), subitem (é o item recuado do jeito 
 
 **Página ativa do menu**:
 O item do Menu lateral que corresponde à página aberta: o de mesma rota, ou o da rota que é prefixo dela. Os itens que o contêm ficam destacados quando fechados.
+
+### Design System (2.0)
+
+**Família**:
+Direção de arte completa (bancada, bruma, oficina, estudio, alto-contraste): paleta, fonte, métricas, traço dos ícones, lado dos controles da janela. Cada família tem um esquema claro e um escuro.
+_Evitar_: tema (para a família inteira), skin
+
+**Esquema**:
+Claro ou escuro de uma Família. Família + Esquema = Tema (`bancada-claro`).
+
+**Token primitivo / semântico / de componente**:
+Os três níveis do Design System. Primitivo é um papel-base da família (`canvas`, `acao`); semântico é o papel na interface (`color-text-primary`); de componente é o uso num componente (`button-primary-bg`), que sempre aponta para um semântico.
+
+**Modo de compatibilidade**:
+Catálogo que soma os temas `tokens.json`/`temas.json` 1.x do app aos do Design System. Ponte para a migração, não destino.
+
+**Densidade**:
+Compacta, Padrão ou Confortável: altura de controle, respiros e linhas de tabela (28/34/40). O "confortável" do 1.x é o Padrão do 2.0.
+
+**Cor de conteúdo**:
+Cor que pertence ao domínio do app (tabuleiro, partitura, série de gráfico, canvas 3D), e não à interface. É o único lugar em que o app pode usar cor própria.
+_Evitar_: cor do tema
