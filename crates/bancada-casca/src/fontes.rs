@@ -139,6 +139,121 @@ pub fn definicoes_sem_familia(mut base: egui::FontDefinitions) -> egui::FontDefi
     base
 }
 
+// ---------------------------------------------------------------------------------------------
+// Cobertura de glifos
+// ---------------------------------------------------------------------------------------------
+
+/// Que caracteres cada família de fontes do `Context` desenha, lido das tabelas `cmap` das fontes
+/// instaladas (veja [`cobertura`]).
+///
+/// Existe porque `egui::Fonts::has_glyph` (0.36) responde `false` para todo caractere da fonte
+/// que também tem o glifo de substituição `◻` (U+25FB): com as fontes padrão (e com as do Design
+/// System, que não têm `◻`) essa fonte é a NotoEmoji, e quase nenhum emoji "teria glifo".
+#[derive(Debug, Default)]
+pub struct Cobertura {
+    familias: std::collections::BTreeMap<egui::FontFamily, Vec<std::sync::Arc<CmapDaFonte>>>,
+}
+
+#[derive(Debug, Default)]
+struct CmapDaFonte {
+    codigos: std::collections::HashSet<u32>,
+}
+
+impl CmapDaFonte {
+    fn de(dados: &egui::FontData) -> Self {
+        use skrifa::MetadataProvider;
+        let Ok(fonte) = skrifa::FontRef::from_index(dados.font.as_ref(), dados.index) else {
+            return Self::default();
+        };
+        let codigos = fonte
+            .charmap()
+            .mappings()
+            .filter(|(_, g)| *g != skrifa::GlyphId::NOTDEF)
+            .map(|(c, _)| c)
+            .collect();
+        Self { codigos }
+    }
+}
+
+impl Cobertura {
+    /// Lê as tabelas das fontes de `defs` (cada `FontData` uma vez só).
+    #[must_use]
+    pub fn de_definicoes(defs: &egui::FontDefinitions) -> Self {
+        use std::collections::BTreeMap;
+        use std::sync::Arc;
+        let mut lidas: BTreeMap<&str, Arc<CmapDaFonte>> = BTreeMap::new();
+        let mut familias = BTreeMap::new();
+        for (familia, nomes) in &defs.families {
+            let fontes = nomes
+                .iter()
+                .filter_map(|n| {
+                    let dados = defs.font_data.get(n)?;
+                    Some(
+                        lidas
+                            .entry(n.as_str())
+                            .or_insert_with(|| Arc::new(CmapDaFonte::de(dados)))
+                            .clone(),
+                    )
+                })
+                .collect();
+            familias.insert(familia.clone(), fontes);
+        }
+        Self { familias }
+    }
+
+    /// Se alguma fonte da `familia` tem glifo para `c`.
+    #[must_use]
+    pub fn desenha(&self, familia: &egui::FontFamily, c: char) -> bool {
+        self.familias
+            .get(familia)
+            .is_some_and(|fs| fs.iter().any(|f| f.codigos.contains(&(c as u32))))
+    }
+
+    /// As famílias conhecidas, na ordem de `FontDefinitions::families`.
+    pub fn familias(&self) -> impl Iterator<Item = &egui::FontFamily> {
+        self.familias.keys()
+    }
+}
+
+/// A [`Cobertura`] das fontes instaladas no `Context`, guardada nele e refeita quando as
+/// definições de fontes mudam (troca de família do tema, `set_fonts` do app). Antes do primeiro
+/// quadro o egui ainda não tem fontes: a cobertura sai vazia e não fica guardada.
+#[must_use]
+pub fn cobertura(ctx: &egui::Context) -> std::sync::Arc<Cobertura> {
+    use std::hash::{Hash, Hasher};
+    use std::sync::Arc;
+
+    let id = egui::Id::new("bancada-fontes-cobertura");
+    let guardada = ctx.data(|d| d.get_temp::<(u64, Arc<Cobertura>)>(id));
+    let (chave, nova) = ctx.fonts(|f| {
+        let defs = f.definitions();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (familia, nomes) in &defs.families {
+            familia.hash(&mut h);
+            nomes.hash(&mut h);
+        }
+        for (nome, dados) in &defs.font_data {
+            nome.hash(&mut h);
+            dados.font.len().hash(&mut h);
+            (dados.font.as_ptr() as usize).hash(&mut h);
+            dados.index.hash(&mut h);
+        }
+        let chave = h.finish();
+        let em_dia = guardada.as_ref().is_some_and(|(k, _)| *k == chave);
+        let nova = (!em_dia && !defs.families.is_empty())
+            .then(|| Arc::new(Cobertura::de_definicoes(defs)));
+        (chave, nova)
+    });
+    match (nova, guardada) {
+        (Some(c), _) => {
+            ctx.data_mut(|d| d.insert_temp(id, (chave, c.clone())));
+            c
+        }
+        (None, Some((k, c))) if k == chave => c,
+        _ => Arc::new(Cobertura::default()),
+    }
+}
+
 /// Sem a feature `fontes-embutidas`: devolve `base` intacta.
 #[cfg(not(feature = "fontes-embutidas"))]
 pub fn definicoes_com_familia(
@@ -146,6 +261,39 @@ pub fn definicoes_com_familia(
     base: egui::FontDefinitions,
 ) -> egui::FontDefinitions {
     base
+}
+
+#[cfg(test)]
+mod testes_cobertura {
+    use super::*;
+
+    #[test]
+    fn cobertura_ve_o_que_a_fonte_do_glifo_de_substituicao_desenha() {
+        let ctx = egui::Context::default();
+        let mut saida = ctx.run_ui(egui::RawInput::default(), |_| {});
+        saida.textures_delta.clear();
+        let p = egui::FontFamily::Proportional;
+        // A NotoEmoji do egui tem o ◻ e o 😀: `has_glyph` erra, a cobertura não.
+        let has = ctx.fonts_mut(|f| f.has_glyph(&egui::FontId::new(14.0, p.clone()), '😀'));
+        let cob = cobertura(&ctx);
+        assert!(!has, "o egui corrigiu has_glyph? então dá para simplificar");
+        assert!(cob.desenha(&p, '😀'));
+        assert!(cob.desenha(&p, 'a'));
+        assert!(!cob.desenha(&p, '\u{0606}'));
+        // Guardada no Context e refeita quando as fontes mudam.
+        assert!(std::sync::Arc::ptr_eq(&cob, &cobertura(&ctx)));
+        let mut defs = egui::FontDefinitions::default();
+        defs.families
+            .get_mut(&p)
+            .unwrap_or_else(|| unreachable!())
+            .retain(|k| k == "Ubuntu-Light");
+        ctx.set_fonts(defs);
+        let mut saida = ctx.run_ui(egui::RawInput::default(), |_| {});
+        saida.textures_delta.clear();
+        let outra = cobertura(&ctx);
+        assert!(!outra.desenha(&p, '😀'));
+        assert!(outra.desenha(&p, 'a'));
+    }
 }
 
 #[cfg(all(test, feature = "fontes-embutidas"))]
