@@ -154,6 +154,8 @@ pub struct CelulaNotebook<'a> {
     margem: Option<f32>,
     margem_compacta: bool,
     sem_caixa_de_saida: bool,
+    esmaecer_desatualizada: bool,
+    vao_da_margem: f32,
     dica: &'a str,
     rotulos: RotulosCelula<'a>,
 }
@@ -207,6 +209,8 @@ impl<'a> CelulaNotebook<'a> {
             margem: None,
             margem_compacta: false,
             sem_caixa_de_saida: false,
+            esmaecer_desatualizada: true,
+            vao_da_margem: 0.0,
             dica: "",
             rotulos,
         }
@@ -266,10 +270,30 @@ impl<'a> CelulaNotebook<'a> {
     }
 
     /// A configuração do seletor aberto pelo botão Ω de [`CelulaNotebook::com_simbolos`] (itens
-    /// do app, abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`].
+    /// do app, abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`]. **Também liga o
+    /// botão** (implica `com_simbolos(true)`); um `com_simbolos(false)` chamado depois o desliga.
     #[must_use]
     pub fn config_de_simbolos(mut self, config: ConfigSeletor) -> Self {
+        self.com_simbolos = true;
         self.config_simbolos = Some(config);
+        self
+    }
+
+    /// Esmaece a saída em `Desatualizada` (opacidade 0,6; padrão: `true`). Com `false` o conteúdo
+    /// fica com a opacidade plena (útil sem caixa de saída, onde o aviso do app perderia
+    /// contraste); a borda, a margem e a palavra do estado seguem. Veja
+    /// [`ConfigMoldura::esmaecer_desatualizada`].
+    #[must_use]
+    pub fn esmaecer_desatualizada(mut self, v: bool) -> Self {
+        self.esmaecer_desatualizada = v;
+        self
+    }
+
+    /// Espaço, em pontos, entre a margem e a entrada (padrão `0.0`, como antes). Negativo vale
+    /// `0.0`. Veja [`ConfigMoldura::vao_da_margem`].
+    #[must_use]
+    pub fn vao_da_margem(mut self, pontos: f32) -> Self {
+        self.vao_da_margem = pontos.max(0.0);
         self
     }
 
@@ -356,6 +380,8 @@ impl<'a> CelulaNotebook<'a> {
             margem,
             margem_compacta,
             sem_caixa_de_saida,
+            esmaecer_desatualizada,
+            vao_da_margem,
             dica,
             rotulos,
         } = self;
@@ -375,6 +401,8 @@ impl<'a> CelulaNotebook<'a> {
             margem,
             margem_compacta,
             sem_caixa_de_saida,
+            esmaecer_desatualizada,
+            vao_da_margem,
             rotulos,
         };
         let id_entrada = id_da_entrada(salt);
@@ -550,6 +578,12 @@ pub struct ConfigMoldura<'a> {
     pub margem_compacta: bool,
     /// A casca não desenha a caixa da saída (veja [`ConfigMoldura::sem_caixa_de_saida`]).
     pub sem_caixa_de_saida: bool,
+    /// Saída esmaecida em `Desatualizada` (padrão: `true`; veja
+    /// [`ConfigMoldura::esmaecer_desatualizada`]).
+    pub esmaecer_desatualizada: bool,
+    /// Espaço entre a margem e a entrada, em pontos (padrão `0.0`; veja
+    /// [`ConfigMoldura::vao_da_margem`]).
+    pub vao_da_margem: f32,
     /// Textos.
     pub rotulos: RotulosCelula<'a>,
 }
@@ -573,6 +607,8 @@ impl<'a> ConfigMoldura<'a> {
             margem: None,
             margem_compacta: false,
             sem_caixa_de_saida: false,
+            esmaecer_desatualizada: true,
+            vao_da_margem: 0.0,
             rotulos,
         }
     }
@@ -627,10 +663,29 @@ impl<'a> ConfigMoldura<'a> {
 
     /// A configuração do seletor aberto pelo botão Ω de [`ConfigMoldura::com_simbolos`] (itens
     /// do app, abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`]. Guarda só uma
-    /// referência, então a `ConfigMoldura` continua `Copy`.
+    /// referência, então a `ConfigMoldura` continua `Copy`. **Também liga o botão** (implica
+    /// `com_simbolos(true)`); um `com_simbolos(false)` chamado depois o desliga.
     #[must_use]
     pub fn config_de_simbolos(mut self, config: &'a ConfigSeletor) -> Self {
+        self.com_simbolos = true;
         self.config_simbolos = Some(config);
+        self
+    }
+
+    /// Esmaece a saída em `Desatualizada` (opacidade 0,6; padrão: `true`). Com `false` o conteúdo
+    /// fica com a opacidade plena (útil sem caixa de saída, onde o aviso do app perderia
+    /// contraste); a borda, a margem e a palavra do estado seguem.
+    #[must_use]
+    pub fn esmaecer_desatualizada(mut self, v: bool) -> Self {
+        self.esmaecer_desatualizada = v;
+        self
+    }
+
+    /// Espaço, em pontos, entre a margem e a entrada (padrão `0.0`, como antes). Negativo vale
+    /// `0.0`.
+    #[must_use]
+    pub fn vao_da_margem(mut self, pontos: f32) -> Self {
+        self.vao_da_margem = pontos.max(0.0);
         self
     }
 
@@ -787,6 +842,8 @@ where
         margem: _,
         margem_compacta,
         sem_caixa_de_saida,
+        esmaecer_desatualizada,
+        vao_da_margem,
         ref rotulos,
     } = *cfg;
     let (id_margem, id_entrada) = (id_da_margem(salt), id_da_entrada(salt));
@@ -818,6 +875,8 @@ where
         config_simbolos,
         sem_caixa: sem_caixa_de_entrada,
         sem_caixa_saida: sem_caixa_de_saida,
+        esmaecer: esmaecer_desatualizada,
+        vao_da_margem: vao_da_margem.max(0.0),
         compacta: margem_compacta,
         sem_modos_de_teclado,
         espaco,
@@ -839,7 +898,15 @@ where
                     None::<(EstadoCelula, S)>,
                 ));
                 if let Some(corpo) = corpo_saida {
-                    quadro_da_saida(ui, e, estado, espaco, sem_caixa_de_saida, corpo);
+                    quadro_da_saida(
+                        ui,
+                        e,
+                        estado,
+                        espaco,
+                        sem_caixa_de_saida,
+                        esmaecer_desatualizada,
+                        corpo,
+                    );
                 }
             } else {
                 faixa = Some(desenhar_faixa(
@@ -933,6 +1000,10 @@ struct Faixa<'a> {
     sem_caixa: bool,
     /// Sem a caixa da saída.
     sem_caixa_saida: bool,
+    /// Esmaece a saída em `Desatualizada`.
+    esmaecer: bool,
+    /// Espaço entre a margem e a entrada.
+    vao_da_margem: f32,
     /// Margem compacta.
     compacta: bool,
     /// Sem atalhos de teclado: a margem não entra na ordem do Tab.
@@ -976,6 +1047,7 @@ where
         } else {
             Sense::click()
         };
+        ui.add_space(f.vao_da_margem);
         let margem = ui.interact(g, f.id_margem, sentido);
         let nome = format!(
             "{} {}: {}",
@@ -1002,7 +1074,15 @@ where
             }
             let (resp, rect, simbolo) = quadro_da_entrada(ui, f, corpo_entrada);
             if let Some((estado, corpo)) = saida {
-                quadro_da_saida(ui, e, estado, f.espaco, f.sem_caixa_saida, corpo);
+                quadro_da_saida(
+                    ui,
+                    e,
+                    estado,
+                    f.espaco,
+                    f.sem_caixa_saida,
+                    f.esmaecer,
+                    corpo,
+                );
             }
             dentro = Some((resp, rect, simbolo));
         });
@@ -1190,6 +1270,7 @@ fn quadro_da_saida(
     estado: EstadoCelula,
     espaco: Vec2,
     sem_caixa: bool,
+    esmaecer: bool,
     corpo: impl FnOnce(&mut Ui),
 ) {
     if sem_caixa {
@@ -1201,7 +1282,7 @@ fn quadro_da_saida(
                 .layout(Layout::top_down(Align::Min)),
         );
         filho.set_width(filho.available_width());
-        if estado == EstadoCelula::Desatualizada {
+        if esmaecer && estado == EstadoCelula::Desatualizada {
             filho.multiply_opacity(OPACIDADE_DESATUALIZADA);
         }
         filho.spacing_mut().item_spacing = espaco;
@@ -1220,7 +1301,7 @@ fn quadro_da_saida(
     quadro
         .content_ui
         .set_width(quadro.content_ui.available_width());
-    if estado == EstadoCelula::Desatualizada {
+    if esmaecer && estado == EstadoCelula::Desatualizada {
         quadro.content_ui.multiply_opacity(OPACIDADE_DESATUALIZADA);
     }
     quadro.content_ui.spacing_mut().item_spacing = espaco;

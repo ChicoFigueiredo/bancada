@@ -260,6 +260,11 @@ pub struct Preferencias {
     /// Grupos e itens do menu lateral que o usuário abriu (`true`) ou recolheu (`false`).
     #[serde(default)]
     pub menu_aberto: BTreeMap<String, bool>,
+    /// O estilo das barras de rolagem que o app ou o usuário escolheu (`definir_rolagem` ou
+    /// `Pedido::DefinirRolagem`). `None` = nunca escolhido (arquivo antigo, sem o campo): vale
+    /// o `rolagem` da [`ConfigCasca`].
+    #[serde(default)]
+    pub rolagem: Option<EstiloDeRolagem>,
 }
 
 impl serde::Serialize for Preferencias {
@@ -307,6 +312,7 @@ impl Default for Preferencias {
             janela: None,
             estilo_menu: None,
             menu_aberto: BTreeMap::new(),
+            rolagem: None,
         }
     }
 }
@@ -424,6 +430,8 @@ pub struct Estado {
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
     pub(crate) estilo_menu_escolhido: Option<EstiloMenu>,
+    /// O estilo de rolagem escolhido em tempo de execução (ou lido das preferências).
+    pub(crate) rolagem_escolhida: Option<EstiloDeRolagem>,
     /// Aberto/fechado e nível do menu lateral.
     pub menu: EstadoMenu,
     /// As linhas do menu lateral desenhadas no último quadro.
@@ -556,6 +564,7 @@ impl<A: AppCasca> Casca<A> {
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
+                rolagem_escolhida: None,
                 menu: EstadoMenu::default(),
                 linhas_do_menu: Vec::new(),
                 notificacoes: Notificacoes::default(),
@@ -1002,6 +1011,7 @@ impl<A: AppCasca> Casca<A> {
                 .flatten(),
             estilo_menu: self.estado.estilo_menu_escolhido,
             menu_aberto: self.estado.menu.abertos().clone(),
+            rolagem: self.estado.rolagem_escolhida,
         }
     }
 
@@ -1020,6 +1030,9 @@ impl<A: AppCasca> Casca<A> {
         self.estado.modo_foco = p.modo_foco;
         self.estado.estilo_menu_escolhido = p.estilo_menu;
         self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
+        if let Some(r) = p.rolagem {
+            self.definir_rolagem(r);
+        }
         self.estado
             .notificacoes
             .definir_ancora(p.ancora_notificacoes);
@@ -1097,6 +1110,7 @@ impl<A: AppCasca> Casca<A> {
     /// Troca o estilo das barras de rolagem em tempo de execução (o mesmo que
     /// [`Pedido::DefinirRolagem`]); vale a partir do próximo quadro.
     pub fn definir_rolagem(&mut self, rolagem: EstiloDeRolagem) {
+        self.estado.rolagem_escolhida = Some(rolagem);
         if self.estado.tema.rolagem == rolagem {
             return;
         }

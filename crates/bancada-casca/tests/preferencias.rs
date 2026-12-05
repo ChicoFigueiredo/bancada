@@ -6,7 +6,8 @@ mod comum;
 use bancada_casca::egui::{self, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
 use bancada_casca::persistencia::{gravar_arquivo, ler_arquivo};
 use bancada_casca::{
-    Casca, ConfigCasca, Densidade, JanelaSalva, Preferencias, Rota, TemaAtivo, Tom, abrir,
+    Casca, ConfigCasca, Densidade, EstiloDeRolagem, JanelaSalva, Preferencias, Rota, TemaAtivo,
+    Tom, abrir,
 };
 use comum::app_exemplo::AppExemplo;
 use std::path::PathBuf;
@@ -70,6 +71,53 @@ fn json_antigo_sem_os_campos_novos_carrega() {
     assert_eq!(p.ultima_rota, None);
     assert_eq!(p.janela, None);
     assert!(!p.tela_cheia && !p.modo_foco && p.dock.is_none());
+    assert_eq!(p.rolagem, None);
+}
+
+#[test]
+fn rolagem_vai_e_volta_pelo_json_e_arquivo_antigo_deixa_o_do_app() {
+    let p = Preferencias {
+        rolagem: Some(EstiloDeRolagem::Flutuante),
+        ..Default::default()
+    };
+    let json = serde_json::to_string(&p).expect("teste");
+    let volta: Preferencias = serde_json::from_str(&json).expect("teste");
+    assert_eq!(volta.rolagem, Some(EstiloDeRolagem::Flutuante));
+
+    // Arquivo sem o campo: o estilo do app (ConfigCasca) continua valendo.
+    let pasta = Pasta::nova("rolagem-antigo");
+    std::fs::create_dir_all(pasta.arquivo().parent().expect("teste")).expect("teste");
+    std::fs::write(
+        pasta.arquivo(),
+        r#"{"tema":"noite","densidade":"compacta","escala":1.0,
+            "modo_ribbon":"simples","paineis_visiveis":{}}"#,
+    )
+    .expect("teste");
+    let c = casca_com(
+        AppExemplo::config()
+            .arquivo_de_preferencias(pasta.arquivo())
+            .rolagem(EstiloDeRolagem::Flutuante),
+    );
+    assert_eq!(c.tema().rolagem, EstiloDeRolagem::Flutuante);
+}
+
+#[test]
+fn rolagem_escolhida_e_gravada_e_restaurada_ao_reabrir() {
+    let pasta = Pasta::nova("rolagem-volta");
+    let config = || AppExemplo::config().arquivo_de_preferencias(pasta.arquivo());
+    let mut c = casca_com(config());
+    assert_eq!(c.preferencias().rolagem, None);
+    c.definir_rolagem(EstiloDeRolagem::Flutuante);
+    assert_eq!(c.preferencias().rolagem, Some(EstiloDeRolagem::Flutuante));
+    assert_eq!(c.gravar_preferencias_agora(), None);
+    let c2 = casca_com(config());
+    assert_eq!(c2.tema().rolagem, EstiloDeRolagem::Flutuante);
+
+    // Pelo Pedido também grava.
+    let ctx = egui::Context::default();
+    bancada_casca::definir_rolagem(&ctx, EstiloDeRolagem::Solida);
+    quadro(&mut c, &ctx, 1.0);
+    assert_eq!(c.preferencias().rolagem, Some(EstiloDeRolagem::Solida));
 }
 
 #[test]
@@ -423,8 +471,7 @@ fn cor_do_tom_pelo_contexto_acompanha_o_tema_ativo() {
 fn tema_gravado_que_sumiu_cai_no_tema_inicial_do_app() {
     let mut config = bancada_casca::ConfigCasca::padrao("T");
     config.tema_inicial = "estudio-escuro".into();
-    let mut c = bancada_casca::Casca::nova(AppExemplo::novo(), config)
-        .expect("casca");
+    let mut c = bancada_casca::Casca::nova(AppExemplo::novo(), config).expect("casca");
     c.definir_aparencia(Some("tema-que-nao-existe"), None, None);
     assert_eq!(c.preferencias().tema, "estudio-escuro");
 }

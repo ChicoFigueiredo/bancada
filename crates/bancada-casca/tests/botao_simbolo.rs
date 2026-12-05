@@ -1071,3 +1071,75 @@ fn celula_com_config_de_simbolos_abre_o_seletor_do_app() {
         assert_eq!(escolha.as_deref(), Some("piecewise"), "moldura: {moldura}");
     }
 }
+
+#[test]
+fn config_de_simbolos_liga_o_botao_e_com_simbolos_false_depois_desliga() {
+    let config = config_do_app();
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::new();
+    // (liga, desliga depois): botão visível só quando `config_de_simbolos` vale e não foi
+    // desligado depois.
+    for (sufixo_desliga, esperado) in [(false, true), (true, false)] {
+        for moldura in [false, true] {
+            let id = format!("cs-{sufixo_desliga}-{moldura}");
+            let mut desenho = |ui: &mut egui::Ui| {
+                if moldura {
+                    let mut cfg =
+                        ConfigMoldura::new(RotulosCelula::PT_BR).config_de_simbolos(&config);
+                    if sufixo_desliga {
+                        cfg = cfg.com_simbolos(false);
+                    }
+                    CelulaNotebook::moldura_sem_saida(ui, &id, &cfg, |ui| {
+                        Some(
+                            ui.add(
+                                TextEdit::singleline(&mut texto)
+                                    .id(id_entrada_celula(&id))
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(f32::INFINITY),
+                            ),
+                        )
+                    });
+                } else {
+                    let mut c = CelulaNotebook::new(&id, &mut texto, RotulosCelula::PT_BR)
+                        .config_de_simbolos(config.clone());
+                    if sufixo_desliga {
+                        c = c.com_simbolos(false);
+                    }
+                    c.show(ui);
+                }
+            };
+            for _ in 0..3 {
+                cena.quadro(vec![], &mut desenho);
+            }
+            assert_eq!(
+                cena.botao(id_entrada_celula(&id)).is_some(),
+                esperado,
+                "moldura: {moldura}, desliga: {sufixo_desliga}"
+            );
+        }
+    }
+}
+
+#[test]
+fn campo_com_config_de_simbolos_liga_o_botao_sozinho() {
+    let config = config_do_app();
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::new();
+    for (desliga, esperado) in [(false, true), (true, false)] {
+        let id = format!("campo-cs-{desliga}");
+        let mut desenho = |ui: &mut egui::Ui| {
+            let mut c = Campo::novo("Expr")
+                .id(id.as_str())
+                .config_de_simbolos(config.clone());
+            if desliga {
+                c = c.com_simbolos_se(false);
+            }
+            c.simples(ui, &mut texto);
+        };
+        for _ in 0..3 {
+            cena.quadro(vec![], &mut desenho);
+        }
+        let origem = Campo::id_do_texto(id.as_str());
+        assert_eq!(cena.botao(origem).is_some(), esperado, "desliga: {desliga}");
+    }
+}

@@ -2270,3 +2270,83 @@ fn tab_nao_foca_a_margem_com_sem_modos_de_teclado() {
         assert_eq!(na_entrada, sem, "sem_modos_de_teclado={sem}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// esmaecer_desatualizada e vao_da_margem
+// ---------------------------------------------------------------------------------------------
+
+fn opacidade_da_saida(cena: &mut Cena, cfg: &ConfigMoldura<'_>) -> f32 {
+    let mut op = 0.0;
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut |ui| {
+            CelulaNotebook::moldura(
+                ui,
+                "op",
+                cfg,
+                |ui| Some(ui.label("editor")),
+                Some(|ui: &mut egui::Ui| {
+                    op = ui.opacity();
+                    ui.label("saida");
+                }),
+            );
+        });
+    }
+    op
+}
+
+#[test]
+fn desatualizada_esmaece_por_padrao_e_pode_desligar_com_e_sem_caixa() {
+    let mut cena = Cena::nova("bancada-claro");
+    for sem_caixa in [false, true] {
+        let base = ConfigMoldura::new(RotulosCelula::PT_BR)
+            .estado(EstadoCelula::Desatualizada)
+            .sem_caixa_de_saida(sem_caixa);
+        assert!(base.esmaecer_desatualizada);
+        let esmaecida = opacidade_da_saida(&mut cena, &base);
+        assert!(
+            (esmaecida - 0.6).abs() < 0.01,
+            "sem_caixa={sem_caixa}: {esmaecida}"
+        );
+        let plena = opacidade_da_saida(&mut cena, &base.esmaecer_desatualizada(false));
+        assert!((plena - 1.0).abs() < 0.01, "sem_caixa={sem_caixa}: {plena}");
+    }
+    // Outros estados nunca esmaecem.
+    let ok = ConfigMoldura::new(RotulosCelula::PT_BR).estado(EstadoCelula::Ok);
+    assert!((opacidade_da_saida(&mut cena, &ok) - 1.0).abs() < 0.01);
+}
+
+#[test]
+fn celula_notebook_tem_os_mesmos_ajustes_de_esmaecer_e_vao() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut texto = String::new();
+    // Só precisa compilar e desenhar: o caminho é o mesmo da moldura.
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut |ui| {
+            CelulaNotebook::new("n1", &mut texto, RotulosCelula::PT_BR)
+                .estado(EstadoCelula::Desatualizada)
+                .saida(Some("x"))
+                .esmaecer_desatualizada(false)
+                .vao_da_margem(6.0)
+                .show(ui);
+        });
+    }
+}
+
+#[test]
+fn vao_da_margem_afasta_a_entrada_e_o_padrao_nao_muda() {
+    let mut cena = Cena::nova("bancada-claro");
+    let base = ConfigMoldura::new(RotulosCelula::PT_BR);
+    assert_eq!(base.vao_da_margem, 0.0);
+    let zero = medir_moldura(&mut cena, &base, &|_| {}).entrada.unwrap();
+    let doze = medir_moldura(&mut cena, &base.vao_da_margem(12.0), &|_| {})
+        .entrada
+        .unwrap();
+    assert!(
+        ((doze.left() - zero.left()) - 12.0).abs() < 0.01,
+        "{zero:?} x {doze:?}"
+    );
+    let neg = medir_moldura(&mut cena, &base.vao_da_margem(-5.0), &|_| {})
+        .entrada
+        .unwrap();
+    assert!((neg.left() - zero.left()).abs() < 0.01);
+}

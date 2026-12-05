@@ -151,10 +151,20 @@ impl<'a> Campo<'a> {
         self
     }
 
+    /// Liga ou desliga o botão Ω conforme `v` ([`Campo::com_simbolos`] é o `true`). Serve para
+    /// desligar depois de [`Campo::config_de_simbolos`], que também o liga.
+    #[must_use]
+    pub fn com_simbolos_se(mut self, v: bool) -> Self {
+        self.simbolos = v;
+        self
+    }
+
     /// A configuração do seletor aberto pelo botão Ω de [`Campo::com_simbolos`] (itens do app,
-    /// abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`].
+    /// abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`]. **Também liga o botão**
+    /// (implica [`Campo::com_simbolos`]); [`Campo::com_simbolos_se`]`(false)` depois o desliga.
     #[must_use]
     pub fn config_de_simbolos(mut self, config: ConfigSeletor) -> Self {
+        self.simbolos = true;
         self.config_simbolos = Some(config);
         self
     }
