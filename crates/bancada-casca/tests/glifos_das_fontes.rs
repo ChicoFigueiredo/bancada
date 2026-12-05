@@ -204,11 +204,10 @@ mod reservas {
         assert!(soma(&d) < soma(&m) && soma(&m) <= soma(&a));
         // Emojis e matemática ficam (quase) completos com as reservas.
         for (c, sem, total) in &d {
-            // Sobram os emojis do Unicode 16 (a Noto Emoji 3.002 vai até o 15.1) e os símbolos tipo
-            // letra (U+2100-214F) que nenhuma das quatro fontes tem.
+            // Sobram os emojis do Unicode 16 (a Noto Emoji 3.002 vai até o 15.1).
             let tolerado = match c {
                 Categoria::Emojis | Categoria::Conjuntos => 1,
-                Categoria::Matematica => 3,
+                Categoria::Matematica => 1,
                 _ => continue,
             };
             assert!(
@@ -222,7 +221,7 @@ mod reservas {
     fn emojis_e_simbolos_comuns_tem_glifo_com_as_reservas() {
         let defs = definicoes_com_familia("bancada", FontDefinitions::default());
         let cobertos = codigos_das_familias(&defs);
-        let faltam: Vec<char> = "😀🚈🌈☔❤✅∮⨁⟦ℵ∡"
+        let faltam: Vec<char> = "😀🚈🌈☔❤✅∮⨁⟦ℵ∡℘℃™Åₐⁿ"
             .chars()
             .filter(|c| !cobertos.contains(&(*c as u32)))
             .collect();

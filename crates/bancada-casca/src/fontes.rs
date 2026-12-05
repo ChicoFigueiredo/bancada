@@ -46,11 +46,11 @@ pub fn bytes_da_familia(_familia: &str) -> Option<(&'static [u8], &'static [u8])
     None
 }
 
-/// Fontes de reserva de símbolos e emojis (Noto, monocromáticas, subset sem o que o egui já
+/// Fontes de reserva de símbolos e emojis (Noto, monocromáticas, a última, Noto Sans, só com o que as outras não têm; subset sem o que o egui já
 /// cobre; ver `assets/fontes/LEIAME.md`): `(nome, bytes)`, na ordem em que entram como últimas
 /// reservas das famílias proporcional e monoespaçada. Vazio sem a feature `fontes-de-simbolos`.
 #[cfg(feature = "fontes-de-simbolos")]
-pub fn fontes_de_reserva() -> [(&'static str, &'static [u8]); 4] {
+pub fn fontes_de_reserva() -> [(&'static str, &'static [u8]); 5] {
     [
         (
             "emoji",
@@ -67,6 +67,10 @@ pub fn fontes_de_reserva() -> [(&'static str, &'static [u8]); 4] {
         (
             "simbolos2",
             include_bytes!("../assets/fontes/reserva/simbolos2.ttf").as_slice(),
+        ),
+        (
+            "noto-sans",
+            include_bytes!("../assets/fontes/reserva/noto-sans.ttf").as_slice(),
         ),
     ]
 }

@@ -538,7 +538,7 @@ fn so_com_glifo_esconde_emoji_quando_nenhuma_familia_instalada_cobre() {
     // chip com o código hexadecimal.
     let ctx = Context::default();
     ctx.set_fonts(so_fontes_ubuntu());
-    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "chuva"));
     assert!(chips.is_empty(), "chips de código: {chips:?}");
     assert!(emojis.is_empty(), "emojis sem glifo desenhados: {emojis:?}");
 }
@@ -555,7 +555,7 @@ fn so_com_glifo_aceita_emoji_de_familia_nomeada() {
         vec!["NotoEmoji-Regular".to_owned(), "emoji-icon-font".to_owned()],
     );
     ctx.set_fonts(defs);
-    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "chuva"));
     assert!(chips.is_empty(), "chips de código: {chips:?}");
     assert!(
         emojis.iter().any(|(_, f)| *f == nome),

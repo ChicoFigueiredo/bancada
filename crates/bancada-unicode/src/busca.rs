@@ -153,17 +153,36 @@ impl<'a> Consulta<'a> {
         if self.agulhas.iter().all(|a| b.termos.contains(a.as_str())) {
             return Some(Faixa::Termos);
         }
-        if aproximar && self.aproxima(b) {
+        if aproximar && self.aproxima(b, &vec![false; self.tokens.len()]) {
             return Some(Faixa::Aproximacao);
         }
         None
     }
 
-    fn aproxima(&self, b: &Busca) -> bool {
+    /// Para cada palavra da consulta, se ela já é palavra de algum item (começa uma palavra
+    /// de `termos`). Uma palavra assim não é erro de digitação: "raiz" é palavra do português e
+    /// não pode virar "rain" (chuva em inglês) por uma troca de letra.
+    fn palavras_conhecidas<'b>(&self, buscas: impl Iterator<Item = &'b Busca>) -> Vec<bool> {
+        let mut conhecidas = vec![false; self.agulhas.len()];
+        for b in buscas {
+            for (c, a) in conhecidas.iter_mut().zip(&self.agulhas) {
+                *c = *c || b.termos.contains(a.as_str());
+            }
+            if conhecidas.iter().all(|c| *c) {
+                break;
+            }
+        }
+        conhecidas
+    }
+
+    fn aproxima(&self, b: &Busca, conhecidas: &[bool]) -> bool {
         let mut algum_aproximado = false;
-        for (tok, agulha) in self.tokens.iter().zip(&self.agulhas) {
+        for ((tok, agulha), conhecida) in self.tokens.iter().zip(&self.agulhas).zip(conhecidas) {
             if b.termos.contains(agulha.as_str()) {
                 continue;
+            }
+            if *conhecida {
+                return false;
             }
             let n = tok.chars().count();
             if n < 4 {
@@ -395,11 +414,16 @@ pub fn buscar_em(
     // Degrau 5: aproximação, só se os anteriores acharam pouco.
     if parciais < MINIMO_ANTES_DA_APROXIMACAO && !q.norm.is_empty() && codigo.is_none() {
         let ja: std::collections::HashSet<u64> = achados.iter().map(|c| c.ordem).collect();
+        let conhecidas = q.palavras_conhecidas(
+            (0..indice.len())
+                .map(|n| indice.busca_de(n))
+                .chain(buscas_app.iter()),
+        );
         for (n, it) in indice.itens().iter().enumerate() {
             if ja.contains(&(n as u64)) || it.invisivel_ou_combinante || !permitido(it) {
                 continue;
             }
-            if q.aproxima(indice.busca_de(n)) {
+            if q.aproxima(indice.busca_de(n), &conhecidas) {
                 achados.push(Candidato {
                     item: it.clone(),
                     faixa: Faixa::Aproximacao,
@@ -410,7 +434,7 @@ pub fn buscar_em(
         }
         for (n, (it, b)) in apps.iter().zip(&buscas_app).enumerate() {
             let ordem = base_app + n as u64;
-            if !ja.contains(&ordem) && q.aproxima(b) {
+            if !ja.contains(&ordem) && q.aproxima(b, &conhecidas) {
                 achados.push(Candidato {
                     item: it.clone(),
                     faixa: Faixa::Aproximacao,

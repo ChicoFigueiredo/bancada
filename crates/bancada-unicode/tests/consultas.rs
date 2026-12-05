@@ -644,3 +644,21 @@ fn raiz_nao_traz_o_kirat_rai() {
         assert!(posicao(&r, t).is_some(), "{t} continua em 'raiz'");
     }
 }
+
+#[test]
+fn raiz_nao_traz_guarda_chuvas_nem_guarda_sois() {
+    // "raiz" é palavra conhecida (√ ∛ ∜): não é erro de digitação de "rain" (chuva).
+    for c in [ConfigSeletor::math(), ConfigSeletor::texto_multilingue()] {
+        let r = busca("raiz", &c);
+        for t in ["☂", "⛱", "🏖"] {
+            assert!(posicao(&r, t).is_none(), "{t} não casa 'raiz'");
+        }
+        let primeiros: Vec<&str> = r.iter().take(3).map(|x| x.item.texto.as_str()).collect();
+        for t in ["√", "∛", "∜"] {
+            assert!(
+                primeiros.contains(&t),
+                "{t} entre os primeiros: {primeiros:?}"
+            );
+        }
+    }
+}
