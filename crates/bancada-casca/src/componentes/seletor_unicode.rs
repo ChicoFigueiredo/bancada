@@ -216,6 +216,10 @@ struct Estado {
     selecionado: usize,
     linhas: Vec<Linha>,
     chave: Option<(String, Categoria, bool, u32)>,
+    /// Cobertura de glifos usada no último filtro `so_com_glifo`. Guardar o `Arc` (e não só o
+    /// ponteiro) impede que o endereço seja reaproveitado: quando as fontes chegam ou mudam,
+    /// `fontes::cobertura` devolve outro `Arc` e a lista é refeita.
+    cobertura_usada: Option<std::sync::Arc<crate::fontes::Cobertura>>,
     versao_memoria: u32,
     colunas: usize,
     rolar_para_selecao: bool,
@@ -313,6 +317,7 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
         selecionado: 0,
         linhas: Vec::new(),
         chave: None,
+        cobertura_usada: None,
         versao_memoria: 0,
         colunas: 8,
         rolar_para_selecao: false,
@@ -636,7 +641,13 @@ fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(&str) -> bool) -> bool
 
 fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria) {
     let chave = (e.consulta.clone(), e.aba, e.so_aba, e.versao_memoria);
-    if e.chave.as_ref() == Some(&chave) {
+    let cobertura = e.config.so_com_glifo.then(|| crate::fontes::cobertura(ctx));
+    let mesma_cobertura = match (&cobertura, &e.cobertura_usada) {
+        (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    };
+    if e.chave.as_ref() == Some(&chave) && mesma_cobertura {
         return;
     }
     let mudou_a_lista = e
@@ -662,15 +673,15 @@ fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria)
             })
             .collect()
     };
-    if e.config.so_com_glifo {
-        let cobertura = crate::fontes::cobertura(ctx);
+    if let Some(cobertura) = &cobertura {
         e.linhas.retain(|l| {
             item_desenhavel(&l.item, &mut |t| {
-                familia_na_cobertura(&cobertura, t).is_some()
+                familia_na_cobertura(cobertura, t).is_some()
             })
         });
     }
     e.chave = Some(chave);
+    e.cobertura_usada = cobertura;
     if mudou_a_lista {
         e.selecionado = 0;
         e.deslocamento = 0.0;

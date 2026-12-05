@@ -640,3 +640,47 @@ fn emoji_da_noto_emoji_aparece_mesmo_sendo_a_fonte_do_glifo_de_substituicao() {
         "😀 sumiu: {emojis:?}"
     );
 }
+
+#[cfg(feature = "fontes-de-simbolos")]
+#[test]
+fn lista_filtrada_e_refeita_quando_as_fontes_de_reserva_chegam_depois() {
+    // O seletor abre com as fontes padrão do egui (sem ℘); as reservas chegam depois, sem a
+    // busca mudar: a lista filtrada por `so_com_glifo` tem de ser refeita e mostrar o ℘.
+    let ctx = Context::default();
+    let mut tempo = 10.0;
+    let mut quadro = |ctx: &Context| {
+        tempo += 0.1;
+        let entrada = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+            time: Some(tempo),
+            ..RawInput::default()
+        };
+        let mut saida = ctx.run_ui(entrada, |_| {
+            let _ = seletor_unicode(ctx);
+        });
+        saida.textures_delta.clear();
+        textos_com_familia(&saida.shapes)
+    };
+    let tem_p = |t: &[(String, egui::FontFamily)]| t.iter().any(|(t, _)| t.contains('\u{2118}'));
+    Indice::aquecer();
+    quadro(&ctx);
+    let ancora = Rect::from_min_size(pos2(20.0, 20.0), vec2(200.0, 24.0));
+    abrir_seletor_unicode(&ctx, ancora, Id::new("origem-p"), ConfigSeletor::math());
+    bancada_casca::componentes::definir_busca_do_seletor(&ctx, "U+2118");
+    for _ in 0..1000 {
+        let t = quadro(&ctx);
+        if !t.iter().any(|(t, _)| t.starts_with("Carregando")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let antes = quadro(&ctx);
+    assert!(!tem_p(&antes), "℘ apareceu sem as reservas");
+    assert!(antes.iter().any(|(t, _)| t == "U+2118"), "o seletor fechou");
+    ctx.set_fonts(bancada_casca::fontes::definicoes_com_familia(
+        "bancada",
+        egui::FontDefinitions::default(),
+    ));
+    let visto = (0..5).any(|_| tem_p(&quadro(&ctx)));
+    assert!(visto, "a lista não foi refeita quando as fontes chegaram");
+}

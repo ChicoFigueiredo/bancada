@@ -3,6 +3,7 @@
 ## Não lançado (2.0.x)
 
 ### Corrigido
+- **Seletor Unicode: a lista filtrada por `so_com_glifo` é refeita quando as fontes chegam ou mudam** depois de o seletor abrir (antes ficava vazia ou incompleta até a busca mudar). A chave do cache inclui a cobertura de glifos em uso.
 - **Seletor Unicode: "raiz" não traz mais guarda-chuvas e guarda-sóis** (☂ ⛱ 🏖). A aproximação (erro de digitação de uma edição) casava "raiz" com "rain", termo em inglês de chuva. Agora uma palavra da consulta que já é palavra de algum item ("raiz", "rain"...) não é tratada como erro de digitação; "intersecsao" continua achando ∩.
 
 ### Novo
