@@ -300,12 +300,19 @@ impl std::error::Error for ErroAbas {}
 /// nunca seria alcançado).
 pub fn validar_abas(abas: &[Aba], acoes: &ListaDeAcoes) -> Result<(), ErroAbas> {
     let mut ids = HashSet::new();
-    let mut keytips = HashSet::from([KEYTIP_ARQUIVO.to_owned()]);
+    // As letras das quatro abas fixas são reservadas; uma aba do app com o id de uma fixa se
+    // funde a ela e pode repetir a letra dela.
+    let mut keytips: HashSet<String> = AbaFixa::TODAS
+        .iter()
+        .map(|f| f.keytip().to_owned())
+        .collect();
     for aba in abas {
         if !ids.insert(aba.id.as_str()) {
             return Err(ErroAbas::IdRepetido(aba.id.clone()));
         }
-        if !aba.keytip.is_empty() && !keytips.insert(aba.keytip.clone()) {
+        let fixa = AbaFixa::TODAS.iter().copied().find(|f| f.id() == aba.id);
+        let mesma_letra_da_fixa = fixa.is_some_and(|f| f.keytip() == aba.keytip);
+        if !aba.keytip.is_empty() && !mesma_letra_da_fixa && !keytips.insert(aba.keytip.clone()) {
             return Err(ErroAbas::KeyTipRepetido(aba.keytip.clone()));
         }
         let mut letras: Vec<&str> = Vec::new();
@@ -1006,7 +1013,7 @@ mod testes {
 
     fn abas() -> Vec<Aba> {
         vec![
-            Aba::nova("inicio", "Início", "I"),
+            Aba::nova("inicio", "Início", "C"),
             Aba::nova("triagem", "Triagem", "T")
                 .grupo(Grupo::novo("t", "Triagem", &["doc", "descartar", "duvida"]))
                 .grupo(Grupo::novo("l", "Lotes", &["enviar"])),
@@ -1038,7 +1045,7 @@ mod testes {
     fn validacao_pega_acao_inexistente_e_keytip_ambiguo() {
         let lista = acoes();
         assert_eq!(validar_abas(&abas(), &lista), Ok(()));
-        let ruim = vec![Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["nao-existe"]))];
+        let ruim = vec![Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["nao-existe"]))];
         assert!(matches!(
             validar_abas(&ruim, &lista),
             Err(ErroAbas::AcaoInexistente { .. })
@@ -1048,7 +1055,7 @@ mod testes {
             Acao::nova("b", "B").keytip("DS"),
         ])
         .unwrap();
-        let ambigua = vec![Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a", "b"]))];
+        let ambigua = vec![Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a", "b"]))];
         assert!(matches!(
             validar_abas(&ambigua, &lista2),
             Err(ErroAbas::KeyTipDeAcaoAmbiguo { .. })
@@ -1057,7 +1064,18 @@ mod testes {
         assert!(matches!(
             validar_abas(&repetida, &lista),
             Err(ErroAbas::KeyTipRepetido(_))
-        ));
+        )); // As letras das abas fixas são reservadas…
+        for letra in ["I", "N", "X"] {
+            assert!(matches!(
+                validar_abas(&[Aba::nova("x", "X", letra)], &lista),
+                Err(ErroAbas::KeyTipRepetido(_))
+            ));
+        }
+        // …mas a aba do app que se funde à fixa (mesmo id) pode repetir a letra dela.
+        assert_eq!(
+            validar_abas(&[Aba::nova(ABA_INICIO, "Início", KEYTIP_INICIO)], &lista),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1225,9 +1243,9 @@ mod testes {
             crate::acoes::Acao::nova("g.opcoes", "Opções").keytip("O"),
         ])
         .unwrap();
-        let ok = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("g.opcoes"));
+        let ok = Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a"]).lancador("g.opcoes"));
         assert!(validar_abas(&[ok], &lista).is_ok());
-        let ruim = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("nao"));
+        let ruim = Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a"]).lancador("nao"));
         assert!(matches!(
             validar_abas(&[ruim], &lista),
             Err(ErroAbas::AcaoInexistente { .. })

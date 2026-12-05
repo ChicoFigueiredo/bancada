@@ -6,8 +6,8 @@
 /// Família egui (`FontFamily::Name`) para títulos e rótulos fortes.
 pub const FAMILIA_FORTE: &str = "bancada-forte";
 
-/// Prefixo das chaves de `FontData` gerenciadas por este módulo.
-#[cfg(feature = "fontes-embutidas")]
+/// Prefixo das chaves de `FontData` gerenciadas por este módulo (também sem a feature
+/// `fontes-embutidas`: [`definicoes_sem_familia`] limpa o que outra build tenha instalado).
 const PREFIXO: &str = "bancada-ui-";
 
 /// Fonte padrão do egui usada como última reserva de símbolos na família proporcional.

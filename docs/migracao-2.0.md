@@ -75,7 +75,9 @@ Checklist:
 
 **Degrau 1 — subir sem mexer em código (compatibilidade).** Troque o pin para `v2.0.0`. `ConfigCasca::nova(titulo, tokens, temas)` continua aceito: o app ganha os 10 temas do DS na lista e os temas dele continuam lá, com os mesmos ids. Ajustes obrigatórios:
 - `match` em `Densidade` ganha o braço `Padrao`. `Densidade::Confortavel` no código 1.x vira `Densidade::Padrao` (mesmos 32 px).
-- Abas do app chamadas `inicio` ou `exibir` colidem com as fixas: renomeie ou mova os grupos para as fixas.
+- As abas fixas têm ids `casca.aba.arquivo`, `casca.aba.inicio`, `casca.aba.inserir` e `casca.aba.exibir` (`ids::ABA_*`). Uma aba do app com um desses ids se funde à fixa; com outro id, a do app aparece ao lado. Para pôr grupos do app numa aba fixa, use o id dela.
+- Os KeyTips **A**, **I**, **N** e **X** são reservados pelas abas fixas (`ribbon::KEYTIP_*`): `validar_abas` recusa uma aba do app com uma dessas letras. Troque a letra (o math-derive trocou o Notebook de N para O).
+- A casca abre na aba fixa **Início**, e não mais na primeira aba do app. Se o app precisa abrir numa aba própria, peça-a no primeiro quadro com `pedidos::pedir(ctx, Pedido::AbrirAba(id))`.
 - Se o app desenhava a própria faixa de título, remova-a ou use `moldura = Moldura::Nativa`.
 - Preferências 1.x migram sozinhas ao ler (`formato` ausente → `confortavel` vira `padrao`).
 
