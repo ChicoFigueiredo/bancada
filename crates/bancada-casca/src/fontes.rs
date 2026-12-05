@@ -12,7 +12,6 @@ const PREFIXO: &str = "bancada-ui-";
 
 /// Prefixo das fontes de reserva de símbolos (também `bancada-ui-*`, então saem junto com a
 /// família): ficam no fim da proporcional, da monoespaçada e da forte.
-#[cfg(feature = "fontes-embutidas")]
 const PREFIXO_RESERVA: &str = "bancada-ui-reserva-";
 
 /// Fonte padrão do egui usada como última reserva de símbolos na família proporcional.
@@ -176,11 +175,30 @@ pub fn definicoes_com_familia(
 }
 
 /// Tira de `base` as fontes do Design System (`bancada-ui-*`), para um tema de compatibilidade
-/// voltar às fontes do app. Idempotente.
+/// voltar às fontes do app. As reservas de símbolos e emojis (`fontes-de-simbolos`) continuam, no
+/// fim da proporcional e da monoespaçada, para o seletor de símbolos não perder cobertura.
+/// Idempotente.
 pub fn definicoes_sem_familia(mut base: egui::FontDefinitions) -> egui::FontDefinitions {
-    base.font_data.retain(|k, _| !k.starts_with(PREFIXO));
+    let eh_do_ds = |k: &String| k.starts_with(PREFIXO) && !k.starts_with(PREFIXO_RESERVA);
+    base.font_data.retain(|k, _| !eh_do_ds(k));
     for lista in base.families.values_mut() {
         lista.retain(|k| !k.starts_with(PREFIXO));
+    }
+    let reservas: Vec<String> = fontes_de_reserva()
+        .into_iter()
+        .map(|(nome, bytes)| {
+            let chave = format!("{PREFIXO_RESERVA}{nome}");
+            base.font_data
+                .entry(chave.clone())
+                .or_insert_with(|| std::sync::Arc::new(egui::FontData::from_static(bytes)));
+            chave
+        })
+        .collect();
+    for familia_egui in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        base.families
+            .entry(familia_egui)
+            .or_default()
+            .extend(reservas.iter().cloned());
     }
     // A família forte continua existindo (quem a usa não pode entrar em pânico): cai na
     // proporcional do app.
@@ -433,6 +451,38 @@ mod testes {
     }
 
     #[cfg(feature = "fontes-de-simbolos")]
+    #[test]
+    fn sem_familia_mantem_as_reservas_no_fim() {
+        let defs = definicoes_sem_familia(definicoes_com_familia(
+            "bancada",
+            egui::FontDefinitions::default(),
+        ));
+        let n = fontes_de_reserva().len();
+        for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            let lista = &defs.families[&fam];
+            assert!(
+                lista
+                    .iter()
+                    .all(|k| !k.starts_with(PREFIXO) || k.starts_with(PREFIXO_RESERVA))
+            );
+            let fim = &lista[lista.len() - n..];
+            assert!(fim.iter().all(|k| k.starts_with(PREFIXO_RESERVA)));
+            assert_eq!(
+                lista
+                    .iter()
+                    .filter(|k| k.starts_with(PREFIXO_RESERVA))
+                    .count(),
+                n
+            );
+            for k in fim {
+                assert!(defs.font_data.contains_key(k));
+            }
+        }
+        // Idempotente.
+        let de_novo = definicoes_sem_familia(defs.clone());
+        assert_eq!(de_novo.families, defs.families);
+    }
+
     #[test]
     fn reservas_ficam_no_fim_das_tres_familias() {
         let d = definicoes_com_familia("bruma", base_com_app());
