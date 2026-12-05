@@ -45,7 +45,8 @@ pub use grade::{
 pub use notebook::{
     CelulaNotebook, ConfigMoldura, EstadoCelula, EventoCelula, RotulosCelula, cor_da_saida,
     editar_celula, focar_celula, id_entrada_celula, inserir_na_celula, largura_da_margem_celula,
-    pintar_fundo_celula, pintar_margem_celula, reservar_fundo_celula,
+    largura_da_margem_com, pintar_fundo_celula, pintar_margem_celula, pintar_margem_celula_com,
+    reservar_fundo_celula,
 };
 pub use regua::{
     ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom,

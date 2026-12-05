@@ -2155,3 +2155,118 @@ fn sem_modos_de_teclado_na_celula_pronta_tambem() {
         "{eventos:?}"
     );
 }
+
+fn largura_da_margem_medida(cena: &mut Cena, cfg: &ConfigMoldura<'_>) -> f32 {
+    let mut l = 0.0;
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut |ui| {
+            let e = bancada_casca::componentes::EstiloDs::do_contexto(ui.ctx());
+            l = bancada_casca::componentes::midia::largura_da_margem_com(ui, &e, cfg);
+        });
+    }
+    l
+}
+
+#[test]
+fn margem_fixa_e_respeitada_e_compacta_e_menor_e_estavel() {
+    let mut cena = Cena::nova("bancada-claro");
+    let base = ConfigMoldura::new(RotulosCelula::PT_BR).numero(Some(3));
+    let padrao = largura_da_margem_medida(&mut cena, &base);
+    assert!((largura_da_margem_medida(&mut cena, &base.margem(40.0)) - 40.0).abs() < 0.01);
+    assert!(
+        (largura_da_margem_medida(&mut cena, &base.margem(40.0).margem_compacta(true)) - 40.0)
+            .abs()
+            < 0.01
+    );
+    let mut compactas = Vec::new();
+    for estado in [
+        EstadoCelula::Ociosa,
+        EstadoCelula::Executando,
+        EstadoCelula::Ok,
+        EstadoCelula::Erro,
+        EstadoCelula::Desatualizada,
+    ] {
+        let cfg = base.estado(estado).margem_compacta(true);
+        compactas.push(largura_da_margem_medida(&mut cena, &cfg));
+    }
+    assert!(
+        compactas.iter().all(|c| (c - compactas[0]).abs() < 0.01),
+        "{compactas:?}"
+    );
+    assert!(compactas[0] < padrao, "{compactas:?} x {padrao}");
+    // A célula usa a largura da margem: a compacta é mais estreita na moldura também.
+    let mut esq = [0.0_f32; 2];
+    for (i, compacta) in [false, true].into_iter().enumerate() {
+        let cfg = base.margem_compacta(compacta);
+        for _ in 0..2 {
+            cena.quadro(vec![], &mut |ui| {
+                CelulaNotebook::moldura_sem_saida(ui, ("mc", compacta), &cfg, |ui| {
+                    esq[i] = ui.max_rect().left();
+                    Some(ui.label("e"))
+                });
+            });
+        }
+    }
+    assert!(esq[1] < esq[0], "{esq:?}");
+}
+
+#[test]
+fn moldura_sem_caixa_de_saida_e_mais_baixa_e_tem_largura_exata() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut alt = [0.0_f32; 2];
+    let mut larg = [0.0_f32; 2];
+    let mut disp = 0.0;
+    for (i, sem) in [false, true].into_iter().enumerate() {
+        let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+            .estado(EstadoCelula::Erro)
+            .sem_caixa_de_saida(sem);
+        for _ in 0..2 {
+            cena.quadro(vec![], &mut |ui| {
+                disp = ui.available_width();
+                let r = CelulaNotebook::moldura(
+                    ui,
+                    ("sx", sem),
+                    &cfg,
+                    |ui| Some(ui.label("editor")),
+                    Some(|ui: &mut egui::Ui| {
+                        for _ in 0..8 {
+                            ui.label("saída");
+                        }
+                    }),
+                );
+                alt[i] = r.resposta.rect.height();
+                larg[i] = r.resposta.rect.width();
+            });
+        }
+    }
+    assert!(alt[1] < alt[0] - 4.0, "{alt:?}");
+    assert!(
+        (larg[0] - disp).abs() < 0.01 && (larg[1] - disp).abs() < 0.01,
+        "{larg:?} x {disp}"
+    );
+}
+
+#[test]
+fn tab_nao_foca_a_margem_com_sem_modos_de_teclado() {
+    for sem in [false, true] {
+        let mut cena = Cena::nova("bancada-claro");
+        let cfg = if sem {
+            ConfigMoldura::new(RotulosCelula::PT_BR).sem_modos_de_teclado()
+        } else {
+            ConfigMoldura::new(RotulosCelula::PT_BR)
+        };
+        let mut texto = String::new();
+        let mut desenho = |ui: &mut egui::Ui| {
+            CelulaNotebook::moldura_sem_saida(ui, "tab", &cfg, |ui| {
+                Some(ui.add(egui::TextEdit::singleline(&mut texto).id(id_entrada_celula("tab"))))
+            });
+        };
+        for _ in 0..2 {
+            cena.quadro(vec![], &mut desenho);
+        }
+        cena.tecla(Key::Tab, NADA, &mut desenho);
+        let na_entrada = cena.ctx.memory(|m| m.has_focus(id_entrada_celula("tab")));
+        // Sem a opção a margem vem antes da entrada na ordem do Tab.
+        assert_eq!(na_entrada, sem, "sem_modos_de_teclado={sem}");
+    }
+}
