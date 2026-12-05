@@ -508,7 +508,10 @@ fn so_emoji_e_chips(
 ) -> (Vec<String>, Vec<(String, egui::FontFamily)>) {
     let emojis = textos_com_familia(shapes)
         .into_iter()
-        .filter(|(t, _)| t.chars().any(|c| c as u32 >= 0x2600))
+        // Só as amostras (não os rótulos da interface, como "☆ Favorito").
+        .filter(|(t, _)| {
+            t.chars().any(|c| c as u32 >= 0x2600) && !t.chars().any(|c| c.is_ascii_alphabetic())
+        })
         .collect();
     (chips_de_codigo(shapes), emojis)
 }
@@ -623,4 +626,17 @@ fn busca_raiz_com_as_reservas_nao_tem_chip() {
     let ctx = contexto_com_familia();
     let (chips, _) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
     assert!(chips.is_empty(), "chips de código: {chips:?}");
+}
+
+#[test]
+fn emoji_da_noto_emoji_aparece_mesmo_sendo_a_fonte_do_glifo_de_substituicao() {
+    // O egui 0.36 responde `has_glyph == false` para tudo o que a fonte do ◻ (a NotoEmoji)
+    // desenha; o seletor lê a `cmap` e mostra o 😀 em vez de escondê-lo ou virar chip.
+    let ctx = Context::default();
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "grinning face"));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
+    assert!(
+        emojis.iter().any(|(t, _)| t.contains('😀')),
+        "😀 sumiu: {emojis:?}"
+    );
 }

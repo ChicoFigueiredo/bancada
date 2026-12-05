@@ -24,6 +24,10 @@ png = "0.18"
 bancada-unicode = { path = "../bancada-unicode" }
 # Fonte única do Design System: famílias, tokens, versões e contraste (sem egui).
 bancada-design = { path = "../bancada-design" }
+# Tabela de caracteres (cmap) das fontes carregadas: `fontes::cobertura` responde "esta fonte
+# desenha c?" sem o `has_glyph` do egui, que erra para a fonte do glifo de substituição (◻).
+# Já está na árvore via epaint (mesma versão).
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 
 # Desktop: janela por winit (Wayland e X11), acessibilidade e links; serviços da Plataforma
 # (ver `plataforma.rs`), que não existem no wasm.
@@ -60,9 +64,7 @@ plataforma-nativa = ["dep:arboard", "dep:rfd"]
 glow = ["eframe/glow"]
 wgpu = ["eframe/wgpu"]
 
-# Só para os testes de cobertura de glifos das fontes (já está na árvore via epaint).
 [dev-dependencies]
-skrifa = "0.44"
 
 [lints]
 workspace = true

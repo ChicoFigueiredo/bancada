@@ -226,8 +226,6 @@ struct Estado {
     inserir_pendente: Option<usize>,
     selecao_original: Option<(usize, usize)>,
     carregando_iniciado: bool,
-    /// Cache de `ctx.fonts(..).has_glyph` por caractere (para `ConfigSeletor::so_com_glifo`).
-    cobertura: std::collections::HashMap<String, bool>,
 }
 
 type Compartilhado = Arc<Mutex<Estado>>;
@@ -325,7 +323,6 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
         inserir_pendente: None,
         selecao_original,
         carregando_iniciado: false,
-        cobertura: std::collections::HashMap::new(),
     };
     ctx.data_mut(|d| d.insert_temp::<Compartilhado>(id_estado(), Arc::new(Mutex::new(estado))));
     ctx.request_repaint();
@@ -579,24 +576,30 @@ fn sem_glifo_proprio(c: char) -> bool {
 /// [`ConfigSeletor::so_com_glifo`] e o desenho concordam: o que o filtro deixa passar nunca vira
 /// um "chip" com código hexadecimal por falta de glifo.
 fn familia_que_desenha(ctx: &Context, texto: &str) -> Option<FontFamily> {
-    ctx.fonts_mut(|f| {
-        let mut candidatas = vec![FontFamily::Proportional, FontFamily::Monospace];
-        candidatas.extend(
-            f.families()
-                .into_iter()
-                .filter(|fam| !matches!(fam, FontFamily::Proportional | FontFamily::Monospace)),
-        );
-        candidatas.into_iter().find(|fam| {
-            let id = FontId::new(20.0, fam.clone());
-            texto
-                .chars()
-                .filter(|c| !sem_glifo_proprio(*c))
-                .all(|c| f.has_glyph(&id, c))
-        })
+    // Pela `cmap` das fontes, não por `Fonts::has_glyph`: o egui 0.36 diz "sem glifo" para tudo
+    // o que a fonte do glifo de substituição (◻, a NotoEmoji) desenha, ou seja, quase todo emoji.
+    familia_na_cobertura(&crate::fontes::cobertura(ctx), texto)
+}
+
+/// [`familia_que_desenha`] sobre uma cobertura já lida (para filtrar muitos itens de uma vez).
+fn familia_na_cobertura(cobertura: &crate::fontes::Cobertura, texto: &str) -> Option<FontFamily> {
+    let mut candidatas = vec![FontFamily::Proportional, FontFamily::Monospace];
+    candidatas.extend(
+        cobertura
+            .familias()
+            .filter(|fam| !matches!(fam, FontFamily::Proportional | FontFamily::Monospace))
+            .cloned(),
+    );
+    candidatas.into_iter().find(|fam| {
+        texto
+            .chars()
+            .filter(|c| !sem_glifo_proprio(*c))
+            .all(|c| cobertura.desenha(fam, c))
     })
 }
 
 /// Se alguma fonte carregada no `Context` desenha `texto` inteiro (veja [`familia_que_desenha`]).
+#[cfg(test)]
 fn alguma_fonte_desenha(ctx: &Context, texto: &str) -> bool {
     familia_que_desenha(ctx, texto).is_some()
 }
@@ -660,12 +663,10 @@ fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria)
             .collect()
     };
     if e.config.so_com_glifo {
-        let cobertura = &mut e.cobertura;
+        let cobertura = crate::fontes::cobertura(ctx);
         e.linhas.retain(|l| {
             item_desenhavel(&l.item, &mut |t| {
-                *cobertura
-                    .entry(t.to_owned())
-                    .or_insert_with(|| alguma_fonte_desenha(ctx, t))
+                familia_na_cobertura(&cobertura, t).is_some()
             })
         });
     }
