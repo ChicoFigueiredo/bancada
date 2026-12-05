@@ -11,7 +11,7 @@ use super::estilo::EstiloDs;
 use super::seletor_unicode::{ConfigSeletor, abrir_seletor_unicode};
 use crate::i18n::TextosFixos;
 use crate::icones::FamiliaDeIcones;
-use egui::{Align2, Id, Rect, Sense, Ui, WidgetInfo, WidgetType};
+use egui::{Align2, Id, Rect, Response, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
 
 /// Nome do ícone do Design System (o mesmo da Ação `inserir.simbolo`).
 const ICONE: &str = "simbolo-unicode";
@@ -53,9 +53,14 @@ pub(crate) fn botao_simbolo(
     origem: Id,
     tinha_foco: bool,
 ) -> bool {
-    // `Sense::click()` não é focável: Tab não para aqui (o atalho cobre o teclado) e o clique
-    // não leva o foco para o botão.
-    let r = ui.interact(rect, id_do_botao(origem), Sense::click());
+    desenhar(ui, e, rect, origem, tinha_foco).clicked()
+}
+
+/// O desenho e a interação do botão; devolve a resposta (já com dica e nome acessível).
+fn desenhar(ui: &mut Ui, e: &EstiloDs, rect: Rect, origem: Id, tinha_foco: bool) -> Response {
+    // `Sense::CLICK` (a constante) não é focável, ao contrário de `Sense::click()`: Tab não para
+    // aqui (o atalho cobre o teclado) e o clique não leva o foco para o botão.
+    let r = ui.interact(rect, id_do_botao(origem), Sense::CLICK);
     let nome = rotulo(ui);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &nome));
     if tinha_foco && r.is_pointer_button_down_on() {
@@ -77,9 +82,110 @@ pub(crate) fn botao_simbolo(
     let r = r.on_hover_text(nome);
     if r.clicked() {
         ui.memory_mut(|m| m.request_focus(origem));
-        return true;
     }
-    false
+    r
+}
+
+/// O campo de `origem` tinha o foco neste quadro ou no anterior. Para o botão avulso, que é
+/// desenhado **depois** do `TextEdit` (que já devolveu o foco no aperto): o quadro anterior é o
+/// que diz se o campo estava focado antes do aperto.
+fn campo_tinha_foco(ui: &Ui, origem: Id) -> bool {
+    ui.memory(|m| m.has_focus(origem) || m.had_focus_last_frame(origem))
+}
+
+/// Largura que o app deve **reservar** para o botão Ω avulso ao lado (ou sobre a borda direita)
+/// de um campo seu: o botão mais o respiro até a borda. Use para encolher o `TextEdit` antes de
+/// chamar [`botao_de_simbolos_em`] (o texto nunca passa por baixo do botão); com
+/// [`botao_de_simbolos`] numa linha `ui.horizontal`, o próprio layout já soma o espaçamento.
+#[must_use]
+pub fn largura_do_botao_de_simbolos(ui: &Ui) -> f32 {
+    let e = EstiloDs::do_contexto(ui.ctx());
+    lado_na_celula(&e) + e.medidas.vao
+}
+
+/// O botão Ω avulso, no ponto do layout: aloca um quadrado e o desenha ali. Para ficar ao lado de
+/// um `TextEdit` numa linha. Devolve a [`Response`] do botão (`clicked()` no clique).
+///
+/// Mesma aparência e comportamento do botão de [`Campo::com_simbolos`](super::entrada::Campo): ícone
+/// `simbolo-unicode` (cai no "Ω" se a fonte de ícones ainda não está pronta), dica e nome
+/// acessível "Inserir símbolo (Ctrl+Shift+Espaço)" (`Cmd` no macOS) do Fluent da casca; não é
+/// focável por Tab (o atalho cobre o teclado) e **não tira o foco** do campo de `origem` no aperto
+/// do mouse. No clique devolve o foco ao campo e abre o seletor
+/// ([`ConfigSeletor::math`](super::seletor_unicode::ConfigSeletor::math)) ancorado no próprio
+/// botão, com `origem`. Para ancorar no campo todo, use [`botao_de_simbolos_em`].
+///
+/// `origem` é o id do `TextEdit` (`TextEdit::id`). Para inserir a escolha, consuma
+/// [`seletor_unicode`](super::seletor_unicode::seletor_unicode) e chame
+/// [`inserir_no_campo_por_id`](super::seletor_unicode::inserir_no_campo_por_id):
+///
+/// ```ignore
+/// let id = egui::Id::new("expressao");
+/// ui.horizontal(|ui| {
+///     ui.add(egui::TextEdit::singleline(&mut texto).id(id));
+///     botao_de_simbolos(ui, id);
+/// });
+/// if let Some(e) = seletor_unicode(ui.ctx()) {
+///     inserir_no_campo_por_id(ui.ctx(), e.origem, &mut texto, &e.texto);
+/// }
+/// ```
+pub fn botao_de_simbolos(ui: &mut Ui, origem: Id) -> Response {
+    let e = EstiloDs::do_contexto(ui.ctx());
+    let lado = lado_na_celula(&e);
+    let (rect, _) = ui.allocate_exact_size(vec2(lado, lado), Sense::hover());
+    let tinha_foco = campo_tinha_foco(ui, origem);
+    let r = desenhar(ui, &e, rect, origem, tinha_foco);
+    if r.clicked() {
+        abrir(ui.ctx(), rect, origem);
+    }
+    r
+}
+
+/// O botão Ω avulso **sobre a borda direita** de um campo já desenhado (`campo` = o
+/// `Response::rect` do `TextEdit`, com a moldura). Não aloca espaço: o app reserva
+/// [`largura_do_botao_de_simbolos`] à direita do texto (por exemplo `desired_width` menor) e
+/// chama esta função depois de desenhar o campo. O botão fica dentro da borda, centrado na
+/// vertical (no topo, com o respiro do tema, se o campo é multilinha). O seletor abre ancorado em
+/// `campo`. O resto é como em [`botao_de_simbolos`].
+///
+/// O botão **não pode cobrir o texto**: o egui entrega o aperto também ao `TextEdit` por baixo
+/// (e o cursor pularia). Por isso o campo é a moldura do app (aqui um `Frame` com borda) e o
+/// `TextEdit` dentro dela, sem moldura própria, perde a largura reservada:
+///
+/// ```ignore
+/// let id = egui::Id::new("expressao");
+/// let reserva = largura_do_botao_de_simbolos(ui);
+/// let moldura = egui::Frame::new()
+///     .stroke(ui.visuals().widgets.inactive.bg_stroke)
+///     .inner_margin(4.0)
+///     .show(ui, |ui| {
+///         ui.set_width(ui.available_width());
+///         ui.add(
+///             egui::TextEdit::singleline(&mut texto)
+///                 .id(id)
+///                 .frame(egui::Frame::NONE)
+///                 .desired_width(ui.available_width() - reserva),
+///         )
+///     });
+/// botao_de_simbolos_em(ui, moldura.response.rect, id);
+/// ```
+pub fn botao_de_simbolos_em(ui: &mut Ui, campo: Rect, origem: Id) -> Response {
+    let e = EstiloDs::do_contexto(ui.ctx());
+    let vao = e.medidas.vao;
+    // Num campo baixo (um `TextEdit` simples do egui) o botão encolhe para caber na borda.
+    let lado =
+        lado_na_celula(&e).min((campo.height() - 2.0 * e.medidas.borda).max(e.medidas.icone_p));
+    let topo = if campo.height() <= lado + 2.0 * vao + 8.0 {
+        campo.center().y - lado / 2.0
+    } else {
+        campo.top() + vao
+    };
+    let rect = Rect::from_min_size(pos2(campo.right() - vao - lado, topo), vec2(lado, lado));
+    let tinha_foco = campo_tinha_foco(ui, origem);
+    let r = desenhar(ui, &e, rect, origem, tinha_foco);
+    if r.clicked() {
+        abrir(ui.ctx(), campo, origem);
+    }
+    r
 }
 
 /// O ícone `simbolo-unicode` do conjunto-base; se a fonte ainda não está instalada no `Context`

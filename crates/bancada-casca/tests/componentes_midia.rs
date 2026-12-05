@@ -1745,3 +1745,130 @@ fn nada_pinta_magenta_em_nenhum_tema() {
         texto.clear();
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Moldura: espaçamento do app, margem medida, saída em largura total, recuo e largura mínima
+// ---------------------------------------------------------------------------------------------
+
+/// O que os corpos da moldura viram num quadro.
+#[derive(Default)]
+struct Medido {
+    espaco_entrada: Option<egui::Vec2>,
+    espaco_saida: Option<egui::Vec2>,
+    entrada: Option<Rect>,
+    saida: Option<Rect>,
+    celula: Option<Rect>,
+}
+
+fn medir_moldura(
+    cena: &mut Cena,
+    cfg: &ConfigMoldura<'_>,
+    preparar: &dyn Fn(&mut egui::Ui),
+) -> Medido {
+    let mut m = Medido::default();
+    for _ in 0..2 {
+        cena.quadro(vec![], &mut |ui| {
+            preparar(ui);
+            let esperado = ui.spacing().item_spacing;
+            let r = CelulaNotebook::moldura(
+                ui,
+                "med",
+                cfg,
+                |ui| {
+                    m.espaco_entrada = Some(ui.spacing().item_spacing);
+                    assert_eq!(ui.spacing().item_spacing, esperado);
+                    m.entrada = Some(ui.max_rect());
+                    Some(ui.label("editor"))
+                },
+                Some(|ui: &mut egui::Ui| {
+                    m.espaco_saida = Some(ui.spacing().item_spacing);
+                    m.saida = Some(ui.max_rect());
+                    ui.label("saida");
+                }),
+            );
+            m.celula = Some(r.resposta.rect);
+        });
+    }
+    m
+}
+
+#[test]
+fn moldura_devolve_o_espacamento_do_app_aos_corpos() {
+    let mut cena = Cena::nova("bancada-claro");
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR);
+    let m = medir_moldura(&mut cena, &cfg, &|ui| {
+        ui.spacing_mut().item_spacing = vec2(7.0, 9.0);
+    });
+    assert_eq!(m.espaco_entrada, Some(vec2(7.0, 9.0)));
+    assert_eq!(m.espaco_saida, Some(vec2(7.0, 9.0)));
+}
+
+#[test]
+fn moldura_margem_cabe_a_maior_palavra_e_nao_muda_com_o_estado() {
+    let rotulos = RotulosCelula {
+        desatualizada: "desatualizadíssima mesmo",
+        ..RotulosCelula::PT_BR
+    };
+    let mut cena = Cena::nova("bancada-claro");
+    let mut esquerdas = Vec::new();
+    for estado in [
+        EstadoCelula::Ociosa,
+        EstadoCelula::Executando,
+        EstadoCelula::Ok,
+        EstadoCelula::Erro,
+        EstadoCelula::Desatualizada,
+    ] {
+        let cfg = ConfigMoldura::new(rotulos).estado(estado);
+        let m = medir_moldura(&mut cena, &cfg, &|_| {});
+        esquerdas.push(m.entrada.unwrap().left() - m.celula.unwrap().left());
+    }
+    assert!(
+        esquerdas.iter().all(|l| (l - esquerdas[0]).abs() < 0.01),
+        "a margem pula entre estados: {esquerdas:?}"
+    );
+    // Mais larga que o mínimo antigo (2 × altura do controle = 64).
+    assert!(esquerdas[0] > 64.0 + 20.0, "{esquerdas:?}");
+}
+
+#[test]
+fn moldura_saida_em_largura_total_passa_por_baixo_da_margem() {
+    let mut cena = Cena::nova("bancada-claro");
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR);
+    let junto = medir_moldura(&mut cena, &cfg, &|_| {});
+    let larga = medir_moldura(&mut cena, &cfg.saida_em_largura_total(true), &|_| {});
+    let (j, l) = (junto.saida.unwrap(), larga.saida.unwrap());
+    assert!(l.left() < j.left() - 20.0, "{l:?} x {j:?}");
+    assert!(l.width() > j.width() + 20.0);
+    // A saída fica abaixo da entrada nos dois modos.
+    assert!(l.top() > larga.entrada.unwrap().top() + 20.0);
+    // A entrada não muda de lugar.
+    assert!((larga.entrada.unwrap().left() - junto.entrada.unwrap().left()).abs() < 0.01);
+}
+
+#[test]
+fn moldura_tem_recuo_pelo_inset_e_aceita_recuo_zero_e_largura_minima() {
+    let mut cena = Cena::nova("bancada-claro");
+    let padrao = medir_moldura(
+        &mut cena,
+        &ConfigMoldura::new(RotulosCelula::PT_BR),
+        &|_| {},
+    );
+    let zero = medir_moldura(
+        &mut cena,
+        &ConfigMoldura::new(RotulosCelula::PT_BR).recuo(0.0),
+        &|_| {},
+    );
+    let (p, z) = (padrao.entrada.unwrap(), zero.entrada.unwrap());
+    let inset = bancada_casca::componentes::EstiloDs::do_contexto(&cena.ctx)
+        .medidas
+        .inset;
+    assert!(inset > 0.0);
+    assert!(((p.left() - z.left()) - inset).abs() < 1.0, "{p:?} x {z:?}");
+    assert!(((p.top() - z.top()) - inset).abs() < 1.0);
+    assert!(((z.right() - p.right()) - inset).abs() < 1.0);
+
+    // Largura mínima: num espaço de 100 pt a célula ainda mede 300.
+    let cfg = ConfigMoldura::new(RotulosCelula::PT_BR).largura_minima(300.0);
+    let m = medir_moldura(&mut cena, &cfg, &|ui| ui.set_max_width(100.0));
+    assert!(m.celula.unwrap().width() >= 299.0, "{:?}", m.celula);
+}

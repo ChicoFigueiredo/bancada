@@ -10,7 +10,15 @@
 - **Botão Ω nos campos de texto**: `CelulaNotebook::com_simbolos`, `ConfigMoldura::com_simbolos` e `Campo::com_simbolos` (padrão desligado) põem um botão fixo `simbolo-unicode` na borda direita que abre o seletor de símbolos sem tirar o foco do campo; novos `EventoCelula::InserirSimbolo` (o enum não é `#[non_exhaustive]`), `ConfigMoldura::com_simbolos` (campo novo), `Campo::id_do_texto`, `inserir_na_celula` e `inserir_no_campo_por_id`.
 - **`ConfigSeletor::so_com_glifo`** (ligado em `math()`): o seletor Unicode esconde os caracteres que nenhuma fonte carregada no `Context` desenha (U+0606–0608, U+2052, parte do bloco Letterlike), em vez de mostrar quadrado ou hexadecimal.
 
+- **Botão Ω avulso** para um `TextEdit` qualquer do app: `componentes::{botao_de_simbolos(ui, origem), botao_de_simbolos_em(ui, campo, origem), largura_do_botao_de_simbolos(ui)}`. Mesmo desenho do botão dos campos (ícone `simbolo-unicode`, nome e dica Fluent, sem foco por Tab, não tira o foco do campo); o clique abre o seletor `ConfigSeletor::math()` ancorado no campo (em `_em`) ou no botão.
+- **Moldura da célula**: `ConfigMoldura::{saida_em_largura_total, recuo, largura_minima}` (e os mesmos em `CelulaNotebook`), `largura_da_margem_celula(ui, e, rotulos)` e os campos novos `saida_em_largura_total`, `recuo` e `largura_minima` em `ConfigMoldura` (quem monta por literal os acrescenta; `ConfigMoldura::new` não muda).
+- **Idioma em tempo de execução**: `Pedido::DefinirIdioma(Idioma)`, `definir_idioma(ctx, idioma)` e `Casca::definir_idioma`; refaz os `Textos` preservando os recursos do app, e as Ações comuns e os textos fixos mudam no quadro seguinte. `Pedido` não é `#[non_exhaustive]`: um `match` exaustivo do app precisa de braço novo (ou `_`).
+
+### Alterado
+- **Moldura e `CelulaNotebook::show`: margem medida, recuo e espaçamento do app.** (1) A margem (gutter) tinha largura fixa de `2 × altura_controle` e cortava "Desatualizada"; agora é a maior palavra de estado de `RotulosCelula` medida com a fonte (mínimo antigo), igual em todos os estados. (2) A célula ganhou recuo interno de `Medidas::inset` entre a borda do cartão e o conteúdo (antes zero); `.recuo(0.0)` devolve o visual antigo. (3) `corpo_entrada` e `corpo_saida` passam a ver o `item_spacing` do `ui` do app (a moldura o zerava por dentro e isso vazava).
+
 ### Corrigido
+- **Botão Ω focável por Tab**: o botão usava `Sense::click()`, que no egui é focável (o contrário do documentado); agora usa `Sense::CLICK`, e Tab passa direto.
 - **Desabilitado esmaece de novo com Design System**: `disabled_alpha` ficava em 1,0 e rótulo e slider nativos desabilitados eram idênticos aos habilitados; agora é 0,5 e os componentes do DS restauram a opacidade do `Ui` (`sem_esmaecer_de_novo`) para não aplicar o alfa duas vezes.
 - **Busca do seletor Unicode**: "raiz" não traz mais ~50 caracteres KIRAT RAI; a aproximação por erro de digitação só considera palavras de 4 letras ou mais.
 - **Balão do seletor Unicode** não cobre mais a barra de status: fica na área acima dela e abre para cima da âncora quando não cabe embaixo.

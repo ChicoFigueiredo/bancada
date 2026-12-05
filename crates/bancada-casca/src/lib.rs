@@ -67,8 +67,8 @@ pub use notificacoes::{
 };
 pub use paleta::Destino;
 pub use pedidos::{
-    Pedido, abrir, abrir_flutuante, abrir_grupo_recolhido, executar, link_item, maximizado,
-    maximizar, mostrar_painel, pedir, restaurar,
+    Pedido, abrir, abrir_flutuante, abrir_grupo_recolhido, definir_idioma, executar, link_item,
+    maximizado, maximizar, mostrar_painel, pedir, restaurar,
 };
 pub use persistencia::JanelaSalva;
 #[cfg(all(feature = "plataforma-nativa", not(target_arch = "wasm32")))]

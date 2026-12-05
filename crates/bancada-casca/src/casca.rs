@@ -1073,6 +1073,20 @@ impl<A: AppCasca> Casca<A> {
         }
     }
 
+    /// Troca o idioma dos textos da casca em tempo de execução (o mesmo que
+    /// [`Pedido::DefinirIdioma`]). Refaz os [`Textos`] no idioma novo mantendo os recursos que o
+    /// app acrescentou com [`Textos::acrescentar`]; os rótulos das Ações comuns e os textos fixos
+    /// dos componentes saem no idioma novo a partir do próximo quadro. Sem efeito se já é o
+    /// idioma em uso. O app que monta os próprios rótulos com [`Casca::textos`] os relê a cada
+    /// quadro.
+    pub fn definir_idioma(&mut self, idioma: Idioma) {
+        if self.estado.textos.idioma() == idioma {
+            return;
+        }
+        let atuais = std::mem::take(&mut self.estado.textos);
+        self.estado.textos = atuais.com_idioma(idioma);
+    }
+
     /// Troca o Tema, a Densidade ou a Escala (o que vier `Some`).
     pub fn definir_aparencia(
         &mut self,
@@ -1128,6 +1142,7 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Tema(id) => self.definir_aparencia(Some(&id), None, None),
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),
+            Pedido::DefinirIdioma(i) => self.definir_idioma(i),
             Pedido::AbrirPaleta => self.estado.paleta.abrir(),
             Pedido::Maximizar(id) => self.maximizar(id),
             Pedido::Restaurar => self.restaurar(),

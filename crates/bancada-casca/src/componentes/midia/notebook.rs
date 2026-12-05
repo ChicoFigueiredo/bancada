@@ -13,7 +13,7 @@ use crate::componentes::botao_simbolo;
 use crate::componentes::estilo::EstiloDs;
 use egui::{
     Align, Color32, Context, Frame, Id, Key, Layout, Margin, Modifiers, Pos2, Rect, RichText,
-    Sense, Shape, Stroke, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    Sense, Shape, Stroke, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use std::hash::Hash;
 
@@ -145,6 +145,9 @@ pub struct CelulaNotebook<'a> {
     selecionada: bool,
     com_acoes: bool,
     com_simbolos: bool,
+    saida_em_largura_total: bool,
+    recuo: Option<f32>,
+    largura_minima: Option<f32>,
     dica: &'a str,
     rotulos: RotulosCelula<'a>,
 }
@@ -190,6 +193,9 @@ impl<'a> CelulaNotebook<'a> {
             selecionada: false,
             com_acoes: true,
             com_simbolos: false,
+            saida_em_largura_total: false,
+            recuo: None,
+            largura_minima: None,
             dica: "",
             rotulos,
         }
@@ -248,6 +254,29 @@ impl<'a> CelulaNotebook<'a> {
         self
     }
 
+    /// A saída ocupa a largura toda da célula (a margem fica só ao lado da entrada). Veja
+    /// [`ConfigMoldura::saida_em_largura_total`].
+    #[must_use]
+    pub fn saida_em_largura_total(mut self, v: bool) -> Self {
+        self.saida_em_largura_total = v;
+        self
+    }
+
+    /// Recuo interno da célula, em pontos (padrão: `inset` do Tema). Veja
+    /// [`ConfigMoldura::recuo`].
+    #[must_use]
+    pub fn recuo(mut self, pontos: f32) -> Self {
+        self.recuo = Some(pontos.max(0.0));
+        self
+    }
+
+    /// Largura mínima da célula. Veja [`ConfigMoldura::largura_minima`].
+    #[must_use]
+    pub fn largura_minima(mut self, pontos: f32) -> Self {
+        self.largura_minima = Some(pontos.max(0.0));
+        self
+    }
+
     /// Texto de dica da entrada vazia.
     #[must_use]
     pub fn dica(mut self, dica: &'a str) -> Self {
@@ -268,6 +297,9 @@ impl<'a> CelulaNotebook<'a> {
             selecionada,
             com_acoes,
             com_simbolos,
+            saida_em_largura_total,
+            recuo,
+            largura_minima,
             dica,
             rotulos,
         } = self;
@@ -278,6 +310,9 @@ impl<'a> CelulaNotebook<'a> {
             selecionada,
             com_acoes,
             com_simbolos,
+            saida_em_largura_total,
+            recuo,
+            largura_minima,
             rotulos,
         };
         let id_entrada = id_da_entrada(salt);
@@ -381,6 +416,15 @@ pub struct ConfigMoldura<'a> {
     pub com_acoes: bool,
     /// Botão Ω fixo na borda direita da entrada (veja [`ConfigMoldura::com_simbolos`]).
     pub com_simbolos: bool,
+    /// A margem (número e estado) fica só ao lado da entrada e a saída usa a largura toda da
+    /// célula (veja [`ConfigMoldura::saida_em_largura_total`]).
+    pub saida_em_largura_total: bool,
+    /// Recuo interno da célula em pontos; `None` usa `inset` do Tema (veja
+    /// [`ConfigMoldura::recuo`]).
+    pub recuo: Option<f32>,
+    /// Largura mínima da célula inteira; `None`: sem mínimo (veja
+    /// [`ConfigMoldura::largura_minima`]).
+    pub largura_minima: Option<f32>,
     /// Textos.
     pub rotulos: RotulosCelula<'a>,
 }
@@ -395,6 +439,9 @@ impl<'a> ConfigMoldura<'a> {
             selecionada: false,
             com_acoes: true,
             com_simbolos: false,
+            saida_em_largura_total: false,
+            recuo: None,
+            largura_minima: None,
             rotulos,
         }
     }
@@ -444,6 +491,32 @@ impl<'a> ConfigMoldura<'a> {
     #[must_use]
     pub fn com_simbolos(mut self, v: bool) -> Self {
         self.com_simbolos = v;
+        self
+    }
+
+    /// A margem (`[n]` e a palavra do estado) fica só ao lado da entrada, e a saída ocupa a
+    /// largura toda da célula, por baixo da margem também (padrão: desligado, a saída fica
+    /// alinhada à entrada). Útil para saídas largas (tabelas, passos, gráficos).
+    #[must_use]
+    pub fn saida_em_largura_total(mut self, v: bool) -> Self {
+        self.saida_em_largura_total = v;
+        self
+    }
+
+    /// Recuo interno da célula (entre a borda do cartão e o conteúdo), em pontos. Padrão: o
+    /// `inset` das medidas do Tema ([`Medidas::inset`](crate::tema::Medidas)); `0.0` cola o
+    /// conteúdo na borda, como antes da 2.0.x.
+    #[must_use]
+    pub fn recuo(mut self, pontos: f32) -> Self {
+        self.recuo = Some(pontos.max(0.0));
+        self
+    }
+
+    /// Largura mínima da célula inteira (margem e recuo incluídos). A célula ocupa a largura
+    /// disponível; o mínimo só vale quando o espaço é menor (o chamador deve então rolar).
+    #[must_use]
+    pub fn largura_minima(mut self, pontos: f32) -> Self {
+        self.largura_minima = Some(pontos.max(0.0));
         self
     }
 }
@@ -505,6 +578,9 @@ where
         selecionada,
         com_acoes,
         com_simbolos,
+        saida_em_largura_total,
+        recuo,
+        largura_minima,
         ref rotulos,
     } = *cfg;
     let (id_margem, id_entrada) = (id_da_margem(salt), id_da_entrada(salt));
@@ -514,45 +590,57 @@ where
     let mut evento = teclas(&ctx, id_margem, id_entrada, editando, comando);
 
     let inicio_do_fundo = reservar_fundo_celula(ui);
-    let gutter_l = e.medidas.altura_controle * 2.0;
-    let vao = e.medidas.vao;
-    let mut r_margem = None;
-    let mut r_entrada = None;
-    let mut interior = None;
-    let mut pediu_simbolo = false;
+    let recuo = recuo.unwrap_or(e.medidas.inset);
+    // O espaçamento do ui do app: a moldura zera o dela por dentro, mas o conteúdo do app
+    // (`corpo_entrada`/`corpo_saida`) volta a ver este.
+    let espaco = ui.spacing().item_spacing;
+    let gutter_l = largura_da_margem_celula(ui, e, rotulos);
     let com_simbolos = com_simbolos && !somente_leitura;
-    let quadro = ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let (_, g) = ui.allocate_space(vec2(gutter_l, e.medidas.altura_controle * 2.0));
-        let margem = ui.interact(g, id_margem, Sense::click());
-        let nome = format!(
-            "{} {}: {}",
-            rotulos.celula,
-            numero.map_or_else(String::new, |n| n.to_string()),
-            nome_do_estado(rotulos, estado)
-        );
-        margem.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, &nome));
-        r_margem = Some((margem, g));
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = vao;
-            ui.set_width(ui.available_width());
-            let (resp, rect, simbolo) = quadro_da_entrada(
-                ui,
-                e,
-                somente_leitura,
-                com_simbolos.then_some(id_entrada),
-                corpo_entrada,
-            );
-            r_entrada = resp;
-            interior = Some(rect);
-            pediu_simbolo = simbolo;
-            if let Some(corpo) = corpo_saida {
-                quadro_da_saida(ui, e, estado, corpo);
+    let ctx_faixa = Faixa {
+        e,
+        id_margem,
+        gutter_l,
+        numero,
+        estado,
+        rotulos,
+        somente_leitura,
+        simbolos: com_simbolos.then_some(id_entrada),
+        espaco,
+    };
+    let mut faixa = None;
+    let quadro = Frame::new()
+        .inner_margin(Margin::same(recuo.round().clamp(0.0, 127.0) as i8))
+        .show(ui, |ui| {
+            let minimo = largura_minima.map_or(0.0, |m| m - 2.0 * recuo);
+            ui.set_width(ui.available_width().max(minimo));
+            if saida_em_largura_total {
+                ui.spacing_mut().item_spacing = vec2(0.0, e.medidas.vao);
+                faixa = Some(desenhar_faixa(
+                    ui,
+                    &ctx_faixa,
+                    corpo_entrada,
+                    None::<(EstadoCelula, S)>,
+                ));
+                if let Some(corpo) = corpo_saida {
+                    quadro_da_saida(ui, e, estado, espaco, corpo);
+                }
+            } else {
+                faixa = Some(desenhar_faixa(
+                    ui,
+                    &ctx_faixa,
+                    corpo_entrada,
+                    corpo_saida.map(|c| (estado, c)),
+                ));
             }
         });
-    });
+    let Faixa2 {
+        margem,
+        g_rect,
+        r_entrada,
+        interior,
+        pediu_simbolo,
+    } = faixa.expect("a faixa sempre é desenhada");
     let rect = quadro.response.rect;
-    let (margem, g_rect) = r_margem.expect("margem sempre existe");
 
     let foco_nas_acoes = ids_de_acoes(&ctx, salt)
         .iter()
@@ -573,10 +661,8 @@ where
         foco_em(ui, e, g_rect, e.raio(2));
     }
     let entrada_foco = r_entrada.as_ref().is_some_and(|r| r.has_focus());
-    if let Some(i) = interior
-        && entrada_foco
-    {
-        foco_em(ui, e, i, e.raio(2));
+    if entrada_foco {
+        foco_em(ui, e, interior, e.raio(2));
     }
 
     if pediu_simbolo {
@@ -601,6 +687,115 @@ where
         resposta.mark_changed();
     }
     RespostaMidia::nova(resposta, evento)
+}
+
+/// O que a faixa (margem + entrada, e a saída quando fica ao lado) precisa para se desenhar.
+struct Faixa<'a> {
+    e: &'a EstiloDs,
+    id_margem: Id,
+    gutter_l: f32,
+    numero: Option<u32>,
+    estado: EstadoCelula,
+    rotulos: &'a RotulosCelula<'a>,
+    somente_leitura: bool,
+    /// `Some(id do editor)` com o botão Ω.
+    simbolos: Option<Id>,
+    /// Espaçamento do ui do app, devolvido ao conteúdo dele.
+    espaco: Vec2,
+}
+
+/// O que a faixa devolve.
+struct Faixa2 {
+    margem: egui::Response,
+    g_rect: Rect,
+    r_entrada: Option<egui::Response>,
+    interior: Rect,
+    pediu_simbolo: bool,
+}
+
+/// A margem à esquerda e, à direita, a entrada (e a saída, se `saida` vem aqui).
+fn desenhar_faixa<S>(
+    ui: &mut Ui,
+    f: &Faixa<'_>,
+    corpo_entrada: impl FnOnce(&mut Ui) -> Option<egui::Response>,
+    saida: Option<(EstadoCelula, S)>,
+) -> Faixa2
+where
+    S: FnOnce(&mut Ui),
+{
+    let e = f.e;
+    let vao = e.medidas.vao;
+    let mut r_margem = None;
+    let mut dentro = None;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let (_, g) = ui.allocate_space(vec2(f.gutter_l, e.medidas.altura_controle * 2.0));
+        let margem = ui.interact(g, f.id_margem, Sense::click());
+        let nome = format!(
+            "{} {}: {}",
+            f.rotulos.celula,
+            f.numero.map_or_else(String::new, |n| n.to_string()),
+            nome_do_estado(f.rotulos, f.estado)
+        );
+        margem.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, &nome));
+        r_margem = Some((margem, g));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = vao;
+            ui.set_width(ui.available_width());
+            let (resp, rect, simbolo) = quadro_da_entrada(
+                ui,
+                e,
+                f.somente_leitura,
+                f.simbolos,
+                f.espaco,
+                corpo_entrada,
+            );
+            if let Some((estado, corpo)) = saida {
+                quadro_da_saida(ui, e, estado, f.espaco, corpo);
+            }
+            dentro = Some((resp, rect, simbolo));
+        });
+    });
+    let (margem, g_rect) = r_margem.expect("margem sempre existe");
+    let (r_entrada, interior, pediu_simbolo) = dentro.expect("entrada sempre existe");
+    Faixa2 {
+        margem,
+        g_rect,
+        r_entrada,
+        interior,
+        pediu_simbolo,
+    }
+}
+
+/// Largura da margem (gutter) da célula: a maior palavra de estado de `rotulos`, medida com a
+/// fonte auxiliar (mais o indicador giratório de "executando" e o respiro dos controles), nunca
+/// menos que `2 × altura_controle`. Não depende do estado atual: as células não pulam quando o
+/// estado muda. O app que monta a própria célula (com [`pintar_margem_celula`]) usa o mesmo
+/// valor para alocar a margem.
+#[must_use]
+pub fn largura_da_margem_celula(ui: &Ui, e: &EstiloDs, rotulos: &RotulosCelula<'_>) -> f32 {
+    let minimo = e.medidas.altura_controle * 2.0;
+    let fonte = e.fonte_auxiliar();
+    let cor = e.cor("color-text-secondary");
+    let medir = |t: &str| -> f32 {
+        ui.painter()
+            .layout_no_wrap(t.to_owned(), fonte.clone(), cor)
+            .size()
+            .x
+    };
+    // O indicador giratório (diâmetro, vão e traço) fica à esquerda da palavra "executando".
+    let giro = 2.0 * fonte.size * 0.4 + e.medidas.vao / 2.0 + 2.0 * e.medidas.largura_foco;
+    let palavras = [
+        medir(rotulos.ociosa),
+        medir(rotulos.executando) + giro,
+        medir(rotulos.ok),
+        medir(rotulos.erro),
+        medir(rotulos.desatualizada),
+    ];
+    let maior = palavras.into_iter().fold(0.0_f32, f32::max);
+    (maior + 2.0 * e.medidas.respiro_controle)
+        .ceil()
+        .max(minimo)
 }
 
 fn nome_do_estado<'a>(r: &RotulosCelula<'a>, e: EstadoCelula) -> &'a str {
@@ -655,6 +850,7 @@ fn quadro_da_entrada(
     e: &EstiloDs,
     somente_leitura: bool,
     simbolos: Option<Id>,
+    espaco: Vec2,
     corpo: impl FnOnce(&mut Ui) -> Option<egui::Response>,
 ) -> (Option<egui::Response>, Rect, bool) {
     let fundo = if somente_leitura {
@@ -674,6 +870,7 @@ fn quadro_da_entrada(
         let largura = (cheia.width() - lado).max(0.0);
         quadro.content_ui.set_max_width(largura);
     }
+    quadro.content_ui.spacing_mut().item_spacing = espaco;
     let resp = corpo(&mut quadro.content_ui);
     let mut clicou = false;
     if let Some(origem) = simbolos {
@@ -700,7 +897,13 @@ fn quadro_da_entrada(
 
 /// O quadro da saída (`cell-output-bg`); em erro a borda é de perigo, em `Desatualizada` o
 /// conteúdo sai esmaecido e a borda de aviso.
-fn quadro_da_saida(ui: &mut Ui, e: &EstiloDs, estado: EstadoCelula, corpo: impl FnOnce(&mut Ui)) {
+fn quadro_da_saida(
+    ui: &mut Ui,
+    e: &EstiloDs,
+    estado: EstadoCelula,
+    espaco: Vec2,
+    corpo: impl FnOnce(&mut Ui),
+) {
     let mut quadro = Frame::new()
         .fill(e.cor("cell-output-bg"))
         .corner_radius(e.raio(2))
@@ -712,6 +915,7 @@ fn quadro_da_saida(ui: &mut Ui, e: &EstiloDs, estado: EstadoCelula, corpo: impl 
     if estado == EstadoCelula::Desatualizada {
         quadro.content_ui.multiply_opacity(OPACIDADE_DESATUALIZADA);
     }
+    quadro.content_ui.spacing_mut().item_spacing = espaco;
     corpo(&mut quadro.content_ui);
     match estado {
         EstadoCelula::Erro => {
@@ -861,8 +1065,8 @@ pub fn pintar_fundo_celula(
 
 /// Pinta a margem (gutter) `g` da célula: a marca `[n]` (`[*]` executando, `[ ]` sem número) e a
 /// palavra do estado em `rotulos`, na cor do estado (`color-warning` em `Desatualizada`), com o
-/// indicador giratório em `Executando`. O retângulo da margem tem `2 × altura_controle` de
-/// largura; o app que monta a própria célula aloca esse espaço à esquerda do conteúdo.
+/// indicador giratório em `Executando`. O retângulo da margem tem, no mínimo, `2 × altura_controle` de
+/// largura (veja [`largura_da_margem_celula`]); o app que monta a própria célula aloca esse espaço à esquerda do conteúdo.
 pub fn pintar_margem_celula(
     ui: &Ui,
     e: &EstiloDs,

@@ -2,6 +2,7 @@
 //! abrir num painel flutuante, executar uma Ação, trocar o Tema. Ficam numa fila no `Context` e
 //! a casca os atende no fim do quadro. E o widget de **link de item**, que todo nome usa.
 
+use crate::i18n::Idioma;
 use crate::navegacao::{Local, Rota};
 use crate::tema::Densidade;
 use egui::{Response, Ui};
@@ -44,6 +45,13 @@ pub enum Pedido {
     Maximizar(String),
     /// Desfaz o maximizado (sem efeito se não há nada maximizado).
     Restaurar,
+    /// Troca o idioma dos textos da casca em tempo de execução: refaz os [`Textos`] mantendo os
+    /// recursos que o app acrescentou (o mesmo que [`Casca::definir_idioma`]). Os rótulos das
+    /// Ações comuns e os textos fixos dos componentes mudam no quadro seguinte.
+    ///
+    /// [`Textos`]: crate::i18n::Textos
+    /// [`Casca::definir_idioma`]: crate::Casca::definir_idioma
+    DefinirIdioma(Idioma),
 }
 
 fn id_fila() -> egui::Id {
@@ -123,6 +131,11 @@ pub fn maximizado(ctx: &egui::Context) -> Option<String> {
 pub(crate) fn publicar_maximizado(ctx: &egui::Context, id: Option<&str>) {
     let valor = id.map(str::to_owned);
     ctx.data_mut(|d| d.insert_temp(id_maximizado(), valor));
+}
+
+/// Troca o idioma dos textos da casca (ver [`Pedido::DefinirIdioma`]).
+pub fn definir_idioma(ctx: &egui::Context, idioma: Idioma) {
+    pedir(ctx, Pedido::DefinirIdioma(idioma));
 }
 
 /// Executa uma Ação da lista única.

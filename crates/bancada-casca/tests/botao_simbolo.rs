@@ -546,3 +546,227 @@ fn moldura_reserva_a_largura_do_botao_para_o_corpo_da_entrada() {
     let texto = com.cena.ctx.read_response(CenaCelula::id()).unwrap().rect;
     assert!(texto.right() <= botao.left() + 0.5);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Botão avulso (botao_de_simbolos / botao_de_simbolos_em)
+// ---------------------------------------------------------------------------------------------
+
+use bancada_casca::componentes::{
+    botao_de_simbolos, botao_de_simbolos_em, largura_do_botao_de_simbolos,
+};
+
+struct CenaAvulsa {
+    cena: Cena,
+    texto: String,
+    sobre_a_borda: bool,
+    cliques: usize,
+    campo: Option<Rect>,
+    reserva: f32,
+    foco_antes: bool,
+    escolhas: Vec<Id>,
+}
+
+impl CenaAvulsa {
+    fn id() -> Id {
+        Id::new("avulso")
+    }
+
+    fn nova(sobre_a_borda: bool) -> Self {
+        let mut c = Self {
+            cena: Cena::nova("bancada-claro"),
+            texto: "abcd".into(),
+            sobre_a_borda,
+            cliques: 0,
+            campo: None,
+            reserva: 0.0,
+            foco_antes: false,
+            escolhas: vec![],
+        };
+        c.quadros(3);
+        c
+    }
+
+    fn quadro(&mut self, ev: Vec<Event>) {
+        let reserva_ref = &mut self.reserva;
+        let (texto, borda, cliques) = (&mut self.texto, self.sobre_a_borda, &mut self.cliques);
+        let (campo, escolhas) = (&mut self.campo, &mut self.escolhas);
+        self.cena.quadro(ev, &mut |ui| {
+            let id = Self::id();
+            if borda {
+                *reserva_ref = largura_do_botao_de_simbolos(ui);
+                // Moldura do app; o `TextEdit` interno perde a largura do botão (sem sobreposição).
+                let moldura = egui::Frame::new()
+                    .stroke(ui.visuals().widgets.inactive.bg_stroke)
+                    .inner_margin(4.0)
+                    .show(ui, |ui| {
+                        // A moldura ocupa a largura toda; o texto, só o que sobra do botão.
+                        ui.set_width(ui.available_width().min(300.0));
+                        let largura = ui.available_width() - *reserva_ref;
+                        ui.add(
+                            TextEdit::singleline(&mut *texto)
+                                .id(id)
+                                .frame(egui::Frame::NONE)
+                                .desired_width(largura),
+                        )
+                    });
+                *campo = Some(moldura.response.rect);
+                if botao_de_simbolos_em(ui, moldura.response.rect, id).clicked() {
+                    *cliques += 1;
+                }
+            } else {
+                ui.horizontal(|ui| {
+                    let r = ui.add(TextEdit::singleline(&mut *texto).id(id));
+                    *campo = Some(r.rect);
+                    if botao_de_simbolos(ui, id).clicked() {
+                        *cliques += 1;
+                    }
+                });
+            }
+            if let Some(e) = seletor_unicode(ui.ctx()) {
+                escolhas.push(e.origem);
+                inserir_no_campo_por_id(ui.ctx(), e.origem, texto, &e.texto);
+            }
+        });
+    }
+
+    fn quadros(&mut self, n: usize) {
+        for _ in 0..n {
+            self.quadro(vec![]);
+        }
+    }
+
+    fn clicar(&mut self) {
+        let p = self
+            .cena
+            .botao(Self::id())
+            .expect("o botão existe")
+            .center();
+        let botao = |pressed| Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.quadro(vec![Event::PointerMoved(p)]);
+        self.quadro(vec![botao(true)]);
+        if self.foco_antes {
+            assert!(
+                self.cena.tem_foco(Self::id()),
+                "o aperto não tirou o foco do campo"
+            );
+        }
+        self.quadro(vec![botao(false)]);
+    }
+}
+
+#[test]
+fn avulso_aparece_ao_lado_do_campo_ou_dentro_da_borda() {
+    let ao_lado = CenaAvulsa::nova(false);
+    let b = ao_lado.cena.botao(CenaAvulsa::id()).expect("botão");
+    assert!(b.width() > 8.0 && b.left() >= ao_lado.campo.unwrap().right());
+
+    let dentro = CenaAvulsa::nova(true);
+    let (b, campo) = (
+        dentro.cena.botao(CenaAvulsa::id()).expect("botão"),
+        dentro.campo.unwrap(),
+    );
+    assert!(campo.contains_rect(b), "{b:?} fora de {campo:?}");
+    // A largura reservada cobre o botão, e o campo termina antes dele.
+    assert!(dentro.reserva >= b.width());
+    assert!(campo.right() > b.right());
+}
+
+#[test]
+fn avulso_clique_abre_o_seletor_com_a_origem_mantem_foco_e_cursor() {
+    for borda in [false, true] {
+        let mut c = CenaAvulsa::nova(borda);
+        let id = CenaAvulsa::id();
+        c.cena.ctx.memory_mut(|m| m.request_focus(id));
+        c.quadros(2);
+        c.cena.por_cursor(id, 2);
+        c.quadros(1);
+        c.foco_antes = true;
+        c.clicar();
+        assert_eq!(c.cliques, 1, "borda: {borda}");
+        assert!(seletor_unicode_aberto(&c.cena.ctx), "borda: {borda}");
+        assert_eq!(c.cena.cursor(id), Some((2, 2)), "borda: {borda}");
+        assert!(c.escolhas.is_empty());
+        // O foco foi para a busca do seletor; Escape o devolve ao campo, com o cursor no lugar.
+        c.quadro(vec![]);
+        for pressed in [true, false] {
+            c.quadro(vec![Event::Key {
+                key: Key::Escape,
+                physical_key: Some(Key::Escape),
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+        c.quadros(3);
+        assert!(!seletor_unicode_aberto(&c.cena.ctx));
+        assert!(c.cena.tem_foco(id), "foco de volta (borda: {borda})");
+        assert_eq!(c.cena.cursor(id), Some((2, 2)), "borda: {borda}");
+    }
+}
+
+#[test]
+fn avulso_sem_foco_no_campo_abre_e_devolve_o_foco() {
+    let mut c = CenaAvulsa::nova(true);
+    let id = CenaAvulsa::id();
+    assert!(!c.cena.tem_foco(id));
+    let p = c.cena.botao(id).unwrap().center();
+    let botao = |pressed| Event::PointerButton {
+        pos: p,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    c.quadro(vec![Event::PointerMoved(p)]);
+    c.quadro(vec![botao(true)]);
+    c.quadro(vec![botao(false)]);
+    c.quadros(2);
+    assert!(seletor_unicode_aberto(&c.cena.ctx));
+    for pressed in [true, false] {
+        c.quadro(vec![Event::Key {
+            key: Key::Escape,
+            physical_key: Some(Key::Escape),
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+    c.quadros(3);
+    assert!(c.cena.tem_foco(id), "o foco volta ao campo, não ao botão");
+}
+
+#[test]
+fn avulso_nao_e_focavel_por_tab() {
+    let mut c = CenaAvulsa::nova(false);
+    let id = CenaAvulsa::id();
+    c.cena.ctx.memory_mut(|m| m.request_focus(id));
+    c.quadros(2);
+    for pressed in [true, false] {
+        c.quadro(vec![Event::Key {
+            key: Key::Tab,
+            physical_key: Some(Key::Tab),
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+    c.quadros(2);
+    assert!(!c.cena.tem_foco(id.with("botao-simbolo")));
+}
+
+#[test]
+fn avulso_nao_pinta_magenta() {
+    let mut c = CenaAvulsa::nova(true);
+    c.quadros(2);
+    let formas = {
+        c.cena.quadro(vec![], &mut |ui| {
+            let r = ui.add(TextEdit::singleline(&mut c.texto).id(CenaAvulsa::id()));
+            botao_de_simbolos_em(ui, r.rect, CenaAvulsa::id());
+        })
+    };
+    assert!(!magenta(&formas));
+}

@@ -14,6 +14,7 @@
 //! | [`janelas`] | [`DialogoDeConfirmacao`], [`janela_de_ferramentas`] |
 //! | [`estilo`] | [`EstiloDs`]: tokens do Design System (semânticos e por componente) para pintar |
 //! | [`abas`] | [`AbaDeDocumento`], [`EventoDeAbas`], [`abas_de_documento`] |
+//! | [`botao_de_simbolos`] | o botão Ω avulso: [`botao_de_simbolos`], [`botao_de_simbolos_em`], [`largura_do_botao_de_simbolos`] |
 //! | [`seletor_unicode`] | [`abrir_seletor_unicode`], [`seletor_unicode`](seletor_unicode::seletor_unicode), [`inserir_no_campo`] |
 
 pub mod abas;
@@ -40,6 +41,7 @@ pub use abas::{
     AbaDeDocumento, EventoDeAbas, GeometriaDasAbas, abas_de_documento,
     abas_de_documento_com_icones, geometria_das_abas,
 };
+pub use botao_simbolo::{botao_de_simbolos, botao_de_simbolos_em, largura_do_botao_de_simbolos};
 pub use estilo::EstiloDs;
 pub use janelas::{
     BotaoDoDialogo, DialogoDeConfirmacao, JanelaDeFerramentas, ancora_da_janela,

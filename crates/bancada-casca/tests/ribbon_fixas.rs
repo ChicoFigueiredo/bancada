@@ -489,3 +489,39 @@ fn idioma_en_us_traduz_as_acoes_comuns_sem_perder_os_textos_do_app() {
         }
     }
 }
+
+#[test]
+fn pedido_define_idioma_em_execucao_e_preserva_os_textos_do_app() {
+    use bancada_casca::{Idioma, Pedido};
+    let mut config = ConfigCasca::nova("Teste", TOKENS, TEMAS);
+    config.textos.acrescentar("app-x = Texto do app").unwrap();
+    let mut c = Casca::nova(AppEdicao::default(), config).expect("tokens do exemplo");
+    let ctx = egui::Context::default();
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::PtBr);
+    assert_ne!(
+        c.textos().t("casca-inserir-simbolo"),
+        "Insert symbol or emoji"
+    );
+
+    // Pelo Pedido, atendido no fim do quadro.
+    bancada_casca::definir_idioma(&ctx, Idioma::EnUs);
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::EnUs);
+    assert_eq!(
+        c.textos().t("casca-inserir-simbolo"),
+        "Insert symbol or emoji"
+    );
+    assert_eq!(c.textos().t("app-x"), "Texto do app");
+    let acao = bancada_casca::comandos_comuns::acao_inserir_simbolo(c.textos(), true);
+    assert_eq!(acao.rotulo, "Insert symbol or emoji");
+
+    // Direto, e de volta; pedir o idioma em uso não muda nada.
+    c.definir_idioma(Idioma::PtBr);
+    assert_eq!(c.textos().idioma(), Idioma::PtBr);
+    assert_eq!(c.textos().t("app-x"), "Texto do app");
+    c.definir_idioma(Idioma::PtBr);
+    bancada_casca::pedir(&ctx, Pedido::DefinirIdioma(Idioma::EnUs));
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::EnUs);
+}

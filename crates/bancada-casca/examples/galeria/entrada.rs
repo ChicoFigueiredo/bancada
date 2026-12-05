@@ -7,7 +7,11 @@ use bancada_casca::componentes::entrada::{
     grupo_radio, interruptor, intervalo, seletor_de_cor,
 };
 use bancada_casca::componentes::seletor_unicode::{
-    ConfigSeletor, abrir_seletor_unicode, inserir_no_campo, seletor_unicode,
+    ConfigSeletor, abrir_seletor_unicode, inserir_no_campo, inserir_no_campo_por_id,
+    seletor_unicode,
+};
+use bancada_casca::componentes::{
+    botao_de_simbolos, botao_de_simbolos_em, largura_do_botao_de_simbolos,
 };
 use bancada_casca::egui;
 
@@ -300,6 +304,7 @@ pub struct Demo {
     email: String,
     cpf_validado: String,
     simbolos: String,
+    simbolos_avulso: String,
 }
 
 /// O id do campo de texto da demonstração do seletor de símbolos.
@@ -345,6 +350,7 @@ impl Default for Demo {
             email: "pessoa@".into(),
             cpf_validado: "123.456.789-00".into(),
             simbolos: "x = ".into(),
+            simbolos_avulso: "y = ".into(),
         }
     }
 }
@@ -392,6 +398,46 @@ impl Demo {
             && escolha.origem == origem
         {
             inserir_no_campo(ui, &campo, &mut self.simbolos, &escolha.texto);
+        }
+        self.simbolos_avulso(ui);
+    }
+
+    /// O botão Ω avulso, para um `TextEdit` do app (fora do `Campo`): ao lado do campo
+    /// (`botao_de_simbolos`) e sobre a borda direita da moldura do app (`botao_de_simbolos_em`).
+    fn simbolos_avulso(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.label("Botão avulso, ao lado de um TextEdit comum:");
+        let ao_lado = egui::Id::new("g-simbolos-ao-lado");
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.simbolos_avulso).id(ao_lado));
+            botao_de_simbolos(ui, ao_lado);
+        });
+        ui.label("E sobre a borda direita da moldura do app (o texto perde a largura do botão):");
+        let na_borda = egui::Id::new("g-simbolos-na-borda");
+        let reserva = largura_do_botao_de_simbolos(ui);
+        let moldura = egui::Frame::new()
+            .stroke(ui.visuals().widgets.inactive.bg_stroke)
+            .corner_radius(4.0)
+            .inner_margin(4.0)
+            .show(ui, |ui| {
+                ui.set_width(300.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.simbolos_avulso)
+                        .id(na_borda)
+                        .frame(egui::Frame::NONE)
+                        .desired_width(300.0 - reserva),
+                );
+            });
+        botao_de_simbolos_em(ui, moldura.response.rect, na_borda);
+        if let Some(escolha) = seletor_unicode(ui.ctx())
+            && (escolha.origem == ao_lado || escolha.origem == na_borda)
+        {
+            inserir_no_campo_por_id(
+                ui.ctx(),
+                escolha.origem,
+                &mut self.simbolos_avulso,
+                &escolha.texto,
+            );
         }
     }
 
