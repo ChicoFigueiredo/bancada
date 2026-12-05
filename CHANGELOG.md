@@ -1,6 +1,8 @@
 # Changelog
 
-## Não lançado (2.0.x)
+## 2.0.1 — Correções da integração com o math-derive
+
+> Data: 2026-12-05. Tudo o que a integração do math-derive pediu ao Bancada 2.0: seletor de símbolos, célula de notebook, botão Ω, fontes de reserva, barras de rolagem, idioma e correções visuais.
 
 ### Corrigido
 - **Seletor Unicode: a lista filtrada por `so_com_glifo` é refeita quando as fontes chegam ou mudam** depois de o seletor abrir (antes ficava vazia ou incompleta até a busca mudar). A chave do cache inclui a cobertura de glifos em uso.
