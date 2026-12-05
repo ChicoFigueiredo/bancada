@@ -163,10 +163,9 @@ impl<'a, Id: Clone + PartialEq + Hash> MultiSelect<'a, Id> {
             .iter()
             .filter_map(|v| linhas.iter().position(|l| &l.id == v))
             .collect();
-        let largura = c
-            .largura
-            .unwrap_or(e.medidas.altura_controle * 12.0)
-            .min(ui.available_width().max(e.medidas.altura_controle * 3.0));
+        let largura = c.largura.unwrap_or(e.medidas.altura_controle * 12.0).min(
+            crate::componentes::estilo::largura_visivel(ui).max(e.medidas.altura_controle * 3.0),
+        );
         let reservado = e.medidas.respiro_controle * 2.0 + e.medidas.icone_p;
         let altura_chip = altura_do_chip(&e);
         let conteudos: Vec<ConteudoDoChip<'_>> = selecionadas

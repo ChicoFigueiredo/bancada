@@ -32,7 +32,7 @@ fn marca_do_valor<Id: Hash>(v: &Option<Id>) -> Option<u64> {
 fn largura_do_campo(ui: &Ui, e: &EstiloDs, c: &Comuns<'_>) -> f32 {
     c.largura
         .unwrap_or(e.medidas.altura_controle * 8.0)
-        .min(ui.available_width().max(e.medidas.altura_controle * 3.0))
+        .min(crate::componentes::estilo::largura_visivel(ui).max(e.medidas.altura_controle * 3.0))
 }
 
 fn ativo_inicial<Id: PartialEq>(linhas: &[Linha<Id>], valor: &Option<Id>) -> Option<usize> {

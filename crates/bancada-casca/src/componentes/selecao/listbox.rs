@@ -141,10 +141,9 @@ impl<'a, Id: Clone + PartialEq + Hash> Listbox<'a, Id> {
         }
 
         let linha_h = e.medidas.altura_linha.max(e.medidas.altura_controle * 0.85);
-        let largura = c
-            .largura
-            .unwrap_or(e.medidas.altura_controle * 10.0)
-            .min(ui.available_width().max(e.medidas.altura_controle * 3.0));
+        let largura = c.largura.unwrap_or(e.medidas.altura_controle * 10.0).min(
+            crate::componentes::estilo::largura_visivel(ui).max(e.medidas.altura_controle * 3.0),
+        );
         let altura = linha_h * c.linhas as f32 + 2.0 * e.medidas.borda;
 
         crate::componentes::estilo::caber_na_linha(

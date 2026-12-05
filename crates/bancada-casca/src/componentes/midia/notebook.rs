@@ -582,21 +582,22 @@ fn pintar_gutter(
         },
     );
     let linha2 = pos2(topo.x, topo.y + e.medidas.altura_controle * 0.6);
-    if estado == EstadoCelula::Executando && ui.style().animation_time > 0.0 {
-        gira(
-            ui,
-            e,
-            linha2 - vec2(e.fonte_auxiliar().size * 2.6, 0.0),
-            cor_estado,
-        );
-    }
-    p.text(
+    let texto = p.text(
         linha2,
         egui::Align2::CENTER_CENTER,
         nome_do_estado(r, estado),
         e.fonte_auxiliar(),
         cor_estado,
     );
+    if estado == EstadoCelula::Executando && ui.style().animation_time > 0.0 {
+        // À esquerda do texto medido, com um vão: nunca por cima da palavra.
+        let raio = e.fonte_auxiliar().size * 0.4;
+        let centro = pos2(
+            texto.left() - raio - e.medidas.vao / 2.0 - e.medidas.largura_foco,
+            texto.center().y,
+        );
+        gira(ui, e, centro, cor_estado);
+    }
 }
 
 /// Indicador giratório do estado "executando".

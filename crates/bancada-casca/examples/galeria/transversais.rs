@@ -528,7 +528,7 @@ impl Transversais {
                 egui::Grid::new("contraste-grade")
                     .striped(true)
                     .show(ui, |ui| {
-                        for t in ["Resultado", "Papel", "Frente", "Fundo", "Razão", "Mínimo"] {
+                        for t in ["Resultado", "Razão", "Mínimo", "Papel", "Frente", "Fundo"] {
                             ui.label(RichText::new(t).strong());
                         }
                         ui.end_row();
@@ -539,11 +539,13 @@ impl Transversais {
                                 ("FALHA", e.cor("color-danger"))
                             };
                             ui.label(RichText::new(palavra).color(cor).strong());
+                            // Razão e mínimo logo depois do resultado: em janelas estreitas o
+                            // que importa fica visível e o que corta são os hex.
+                            ui.label(RichText::new(format!("{:.2}:1", p.razao)).color(cor));
+                            ui.label(format!("{:.1}:1", p.minimo));
                             ui.label(&p.papel);
                             ui.label(RichText::new(&p.frente).font(e.fonte_mono()));
                             ui.label(RichText::new(&p.fundo).font(e.fonte_mono()));
-                            ui.label(RichText::new(format!("{:.2}:1", p.razao)).color(cor));
-                            ui.label(format!("{:.1}:1", p.minimo));
                             ui.end_row();
                         }
                     });

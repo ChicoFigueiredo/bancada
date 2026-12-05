@@ -297,9 +297,17 @@ fn reserva_sem_legado(semantico: &str, cor: impl Fn(&str) -> Option<Color32>) ->
 /// um layout que quebra linha não faz nada.
 pub(crate) fn caber_na_linha(ui: &mut egui::Ui, largura: f32) {
     let layout = *ui.layout();
-    if layout.is_horizontal() && layout.main_wrap && ui.available_width() < largura {
+    if layout.is_horizontal() && layout.main_wrap && largura_visivel(ui) < largura {
         ui.end_row();
     }
+}
+
+/// A largura que ainda se vê a partir do cursor: o menor entre o espaço disponível e o que
+/// resta até a borda do recorte. Dentro de áreas roláveis ou mais largas que a janela, o
+/// `available_width` passa da borda visível e o campo saía cortado.
+pub(crate) fn largura_visivel(ui: &egui::Ui) -> f32 {
+    let ate_a_borda = ui.clip_rect().right() - ui.cursor().left();
+    ui.available_width().min(ate_a_borda).max(0.0)
 }
 
 #[cfg(test)]
