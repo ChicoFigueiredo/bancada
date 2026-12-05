@@ -1,0 +1,548 @@
+//! O botão Ω dos campos de texto (`com_simbolos`): visível, reserva a largura, abre o seletor
+//! com a origem certa sem tirar o foco nem o cursor do campo, e a escolha entra no cursor.
+#![allow(clippy::unwrap_used)]
+
+use bancada_casca::componentes::entrada::Campo;
+use bancada_casca::componentes::midia::{
+    CelulaNotebook, ConfigMoldura, EventoCelula, RotulosCelula, id_entrada_celula,
+    inserir_na_celula,
+};
+use bancada_casca::componentes::seletor_unicode::{
+    inserir_no_campo_por_id, seletor_unicode, seletor_unicode_aberto,
+};
+use bancada_casca::egui::text::{CCursor, CCursorRange};
+use bancada_casca::egui::{
+    self, Color32, Context, Event, Id, Key, Modifiers, PointerButton, RawInput, Rect, Shape,
+    TextEdit, pos2, vec2,
+};
+use bancada_casca::tema::{CatalogoDeTemas, Densidade, TemaAtivo};
+use bancada_unicode::Indice;
+use std::sync::Arc;
+
+struct Cena {
+    ctx: Context,
+    tempo: f64,
+}
+
+impl Cena {
+    fn nova(tema: &str) -> Self {
+        Indice::aquecer();
+        let ctx = Context::default();
+        let t = TemaAtivo::novo(
+            &CatalogoDeTemas::design_system(),
+            tema,
+            Densidade::Padrao,
+            1.0,
+        )
+        .unwrap();
+        Arc::new(t).aplicar(&ctx);
+        Self { ctx, tempo: 0.0 }
+    }
+
+    fn quadro(
+        &mut self,
+        eventos: Vec<Event>,
+        f: &mut dyn FnMut(&mut egui::Ui),
+    ) -> Vec<egui::epaint::ClippedShape> {
+        self.tempo += 0.1;
+        let entrada = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 700.0))),
+            time: Some(self.tempo),
+            events: eventos,
+            ..RawInput::default()
+        };
+        let mut saida = self.ctx.run_ui(entrada, |ui| f(ui));
+        saida.textures_delta.clear();
+        saida.shapes
+    }
+
+    fn botao(&self, origem: Id) -> Option<Rect> {
+        self.ctx
+            .read_response(origem.with("botao-simbolo"))
+            .map(|r| r.rect)
+    }
+
+    fn tem_foco(&self, id: Id) -> bool {
+        self.ctx.memory(|m| m.has_focus(id))
+    }
+
+    fn cursor(&self, id: Id) -> Option<(usize, usize)> {
+        TextEdit::load_state(&self.ctx, id)
+            .and_then(|s| s.cursor.char_range())
+            .map(|r| {
+                let [a, b] = r.sorted_cursors();
+                (a.index.0, b.index.0)
+            })
+    }
+
+    fn por_cursor(&self, id: Id, pos: usize) {
+        let mut s = TextEdit::load_state(&self.ctx, id).unwrap_or_default();
+        s.cursor
+            .set_char_range(Some(CCursorRange::one(CCursor::new(pos))));
+        TextEdit::store_state(&self.ctx, id, s);
+    }
+}
+
+fn magenta(shapes: &[egui::epaint::ClippedShape]) -> bool {
+    fn na_forma(s: &Shape) -> bool {
+        match s {
+            Shape::Rect(r) => r.fill == Color32::MAGENTA || r.stroke.color == Color32::MAGENTA,
+            Shape::Text(t) => {
+                t.galley
+                    .job
+                    .sections
+                    .iter()
+                    .any(|s| s.format.color == Color32::MAGENTA)
+                    || t.override_text_color == Some(Color32::MAGENTA)
+                    || t.fallback_color == Color32::MAGENTA
+            }
+            Shape::LineSegment { stroke, .. } => stroke.color == Color32::MAGENTA,
+            Shape::Vec(v) => v.iter().any(na_forma),
+            _ => false,
+        }
+    }
+    shapes.iter().any(|c| na_forma(&c.shape))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Campo
+// ---------------------------------------------------------------------------------------------
+
+struct CenaCampo {
+    cena: Cena,
+    texto: String,
+    simbolos: bool,
+    multi: bool,
+    escolhas: Vec<Id>,
+    foco_esperado: Option<Id>,
+}
+
+impl CenaCampo {
+    fn nova(tema: &str, simbolos: bool, multi: bool) -> Self {
+        let mut c = Self {
+            cena: Cena::nova(tema),
+            texto: "abcd".into(),
+            simbolos,
+            multi,
+            escolhas: vec![],
+            foco_esperado: None,
+        };
+        c.quadros(3);
+        c
+    }
+
+    fn id() -> Id {
+        Campo::id_do_texto("c1")
+    }
+
+    fn quadro(&mut self, ev: Vec<Event>) -> Vec<egui::epaint::ClippedShape> {
+        let (texto, simbolos, multi) = (&mut self.texto, self.simbolos, self.multi);
+        let escolhas = &mut self.escolhas;
+        self.cena.quadro(ev, &mut |ui| {
+            let mut campo = Campo::novo("Expressão").id("c1").largura(300.0);
+            if simbolos {
+                campo = campo.com_simbolos();
+            }
+            if multi {
+                campo.multilinha(ui, texto);
+            } else {
+                campo.simples(ui, texto);
+            }
+            if let Some(e) = seletor_unicode(ui.ctx()) {
+                escolhas.push(e.origem);
+                inserir_no_campo_por_id(ui.ctx(), e.origem, texto, &e.texto);
+            }
+        })
+    }
+
+    fn quadros(&mut self, n: usize) {
+        for _ in 0..n {
+            self.quadro(vec![]);
+        }
+    }
+
+    fn clicar_no_botao(&mut self) {
+        let p = self
+            .cena
+            .botao(Self::id())
+            .expect("o botão existe")
+            .center();
+        let botao = |pressed| Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.quadro(vec![Event::PointerMoved(p)]);
+        self.quadro(vec![botao(true)]);
+        // Botão apertado: o campo ainda tem o foco (o egui o tira no aperto; o botão o devolve).
+        if let Some(id) = self.foco_esperado {
+            assert!(self.cena.tem_foco(id), "o aperto não tirou o foco do campo");
+        }
+        self.quadro(vec![botao(false)]);
+    }
+
+    fn enter(&mut self) {
+        self.tecla(Key::Enter);
+    }
+
+    fn tecla(&mut self, key: Key) {
+        for pressed in [true, false] {
+            self.quadro(vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+    }
+}
+
+#[test]
+fn campo_sem_com_simbolos_nao_tem_botao() {
+    let c = CenaCampo::nova("bancada-claro", false, false);
+    assert!(c.cena.botao(CenaCampo::id()).is_none());
+}
+
+#[test]
+fn campo_com_simbolos_mostra_o_botao_sempre_e_sem_magenta() {
+    for tema in ["bancada-claro", "alto-contraste-escuro", "bancada-escuro"] {
+        for multi in [false, true] {
+            let mut c = CenaCampo::nova(tema, true, multi);
+            // Sem foco e sem ponteiro sobre o campo: o botão está lá.
+            let botao = c.cena.botao(CenaCampo::id()).expect("botão visível");
+            assert!(botao.width() > 8.0 && botao.height() > 8.0);
+            let formas = c.quadro(vec![]);
+            assert!(!magenta(&formas), "magenta em {tema} (multi: {multi})");
+        }
+    }
+}
+
+#[test]
+fn campo_reserva_a_largura_do_botao_e_ele_fica_dentro_da_borda() {
+    let c = CenaCampo::nova("bancada-claro", true, false);
+    let botao = c.cena.botao(CenaCampo::id()).unwrap();
+    let texto = c
+        .cena
+        .ctx
+        .read_response(CenaCampo::id())
+        .expect("o TextEdit existe")
+        .rect;
+    assert!(
+        texto.right() <= botao.left() + 0.5,
+        "o texto ({}) não passa por baixo do botão ({})",
+        texto.right(),
+        botao.left()
+    );
+}
+
+#[test]
+fn clique_abre_o_seletor_com_a_origem_certa_e_mantem_foco_e_cursor() {
+    for multi in [false, true] {
+        let mut c = CenaCampo::nova("bancada-claro", true, multi);
+        let id = CenaCampo::id();
+        c.cena.ctx.memory_mut(|m| m.request_focus(id));
+        c.quadros(2);
+        c.cena.por_cursor(id, 2);
+        c.quadros(1);
+        assert!(c.cena.tem_foco(id));
+        assert_eq!(c.cena.cursor(id), Some((2, 2)));
+
+        c.foco_esperado = Some(id);
+        c.clicar_no_botao();
+        assert!(
+            seletor_unicode_aberto(&c.cena.ctx),
+            "o clique abriu o seletor"
+        );
+        assert_eq!(
+            c.cena.cursor(id),
+            Some((2, 2)),
+            "o cursor ficou (multi: {multi})"
+        );
+        assert!(c.escolhas.is_empty());
+        // O foco foi para a busca do seletor (como no atalho); Escape o devolve ao campo, com o
+        // cursor onde estava.
+        assert!(!c.cena.tem_foco(id));
+        c.tecla(Key::Escape);
+        c.quadros(3);
+        assert!(!seletor_unicode_aberto(&c.cena.ctx));
+        assert!(c.cena.tem_foco(id), "foco de volta (multi: {multi})");
+        assert_eq!(c.cena.cursor(id), Some((2, 2)));
+    }
+}
+
+#[test]
+fn clique_com_o_campo_sem_foco_abre_e_devolve_o_foco_ao_campo() {
+    let mut c = CenaCampo::nova("bancada-claro", true, false);
+    let id = CenaCampo::id();
+    assert!(!c.cena.tem_foco(id));
+    c.clicar_no_botao();
+    assert!(seletor_unicode_aberto(&c.cena.ctx));
+    c.tecla(Key::Escape);
+    c.quadros(3);
+    assert!(
+        c.cena.tem_foco(id),
+        "o foco volta ao campo, não fica no botão"
+    );
+}
+
+#[test]
+fn simbolo_escolhido_entra_no_cursor_do_campo() {
+    let mut c = CenaCampo::nova("bancada-claro", true, false);
+    let id = CenaCampo::id();
+    c.cena.ctx.memory_mut(|m| m.request_focus(id));
+    c.quadros(2);
+    c.cena.por_cursor(id, 2);
+    c.quadros(1);
+    c.clicar_no_botao();
+    c.quadros(3);
+    c.quadro(vec![Event::Text("alef".into())]);
+    c.quadros(3);
+    c.enter();
+    c.quadros(3);
+    assert_eq!(c.escolhas, vec![id], "a origem é o TextEdit do campo");
+    assert_eq!(c.texto, "abℵcd", "entrou no cursor, não no fim");
+    assert!(c.cena.tem_foco(id), "o foco voltou ao campo");
+    assert!(!seletor_unicode_aberto(&c.cena.ctx));
+}
+
+#[test]
+fn campo_somente_leitura_e_senha_nao_ganham_o_botao() {
+    let mut cena = Cena::nova("bancada-claro");
+    let mut t = "x".to_owned();
+    let mut visivel = false;
+    for _ in 0..3 {
+        cena.quadro(vec![], &mut |ui| {
+            Campo::novo("A")
+                .id("ro")
+                .com_simbolos()
+                .somente_leitura(true)
+                .simples(ui, &mut t);
+            Campo::novo("B")
+                .id("sn")
+                .com_simbolos()
+                .senha(ui, &mut t, &mut visivel);
+        });
+    }
+    assert!(cena.botao(Campo::id_do_texto("ro")).is_none());
+    assert!(cena.botao(Campo::id_do_texto("sn")).is_none());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Célula de notebook
+// ---------------------------------------------------------------------------------------------
+
+struct CenaCelula {
+    cena: Cena,
+    texto: String,
+    ligado: bool,
+    moldura: bool,
+    somente_leitura: bool,
+    eventos: Vec<EventoCelula>,
+    escolhas: Vec<Id>,
+    largura_do_corpo: f32,
+    foco_esperado: Option<Id>,
+}
+
+impl CenaCelula {
+    fn nova(tema: &str, ligado: bool, moldura: bool) -> Self {
+        let mut c = Self {
+            cena: Cena::nova(tema),
+            texto: "abcd".into(),
+            ligado,
+            moldura,
+            somente_leitura: false,
+            eventos: vec![],
+            escolhas: vec![],
+            largura_do_corpo: 0.0,
+            foco_esperado: None,
+        };
+        for _ in 0..3 {
+            c.quadro(vec![]);
+        }
+        c
+    }
+
+    fn id() -> Id {
+        id_entrada_celula("c1")
+    }
+
+    fn quadro(&mut self, ev: Vec<Event>) -> Vec<egui::epaint::ClippedShape> {
+        let (texto, ligado, moldura, leitura) = (
+            &mut self.texto,
+            self.ligado,
+            self.moldura,
+            self.somente_leitura,
+        );
+        let eventos = &mut self.eventos;
+        let escolhas = &mut self.escolhas;
+        let largura = &mut self.largura_do_corpo;
+        self.cena.quadro(ev, &mut |ui| {
+            let r = if moldura {
+                let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+                    .numero(Some(1))
+                    .somente_leitura(leitura)
+                    .com_simbolos(ligado);
+                CelulaNotebook::moldura_sem_saida(ui, "c1", &cfg, |ui| {
+                    *largura = ui.available_width();
+                    Some(
+                        ui.add(
+                            TextEdit::singleline(&mut *texto)
+                                .id(id_entrada_celula("c1"))
+                                .frame(egui::Frame::NONE)
+                                .desired_width(f32::INFINITY),
+                        ),
+                    )
+                })
+            } else {
+                CelulaNotebook::new("c1", &mut *texto, RotulosCelula::PT_BR)
+                    .numero(Some(1))
+                    .somente_leitura(leitura)
+                    .com_simbolos(ligado)
+                    .show(ui)
+            };
+            eventos.extend(r.evento);
+            if let Some(e) = seletor_unicode(ui.ctx()) {
+                escolhas.push(e.origem);
+                inserir_na_celula(ui.ctx(), "c1", texto, &e.texto);
+            }
+        })
+    }
+
+    fn quadros(&mut self, n: usize) {
+        for _ in 0..n {
+            self.quadro(vec![]);
+        }
+    }
+
+    fn tecla(&mut self, key: Key) {
+        for pressed in [true, false] {
+            self.quadro(vec![Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+    }
+
+    fn clicar_no_botao(&mut self) {
+        let p = self
+            .cena
+            .botao(Self::id())
+            .expect("o botão existe")
+            .center();
+        let botao = |pressed| Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.quadro(vec![Event::PointerMoved(p)]);
+        self.quadro(vec![botao(true)]);
+        // Botão apertado: o campo ainda tem o foco (o egui o tira no aperto; o botão o devolve).
+        if let Some(id) = self.foco_esperado {
+            assert!(self.cena.tem_foco(id), "o aperto não tirou o foco do campo");
+        }
+        self.quadro(vec![botao(false)]);
+    }
+}
+
+#[test]
+fn celula_sem_com_simbolos_nao_tem_botao_nem_evento() {
+    for moldura in [false, true] {
+        let mut c = CenaCelula::nova("bancada-claro", false, moldura);
+        assert!(c.cena.botao(CenaCelula::id()).is_none());
+        c.cena.ctx.memory_mut(|m| m.request_focus(CenaCelula::id()));
+        c.quadros(2);
+        assert!(!c.eventos.contains(&EventoCelula::InserirSimbolo));
+    }
+}
+
+#[test]
+fn celula_mostra_o_botao_sempre_e_sem_magenta() {
+    for tema in ["bancada-claro", "alto-contraste-escuro", "bancada-escuro"] {
+        for moldura in [false, true] {
+            let mut c = CenaCelula::nova(tema, true, moldura);
+            let botao = c.cena.botao(CenaCelula::id()).expect("botão visível");
+            assert!(botao.width() > 8.0);
+            let formas = c.quadro(vec![]);
+            assert!(!magenta(&formas), "magenta em {tema} (moldura: {moldura})");
+        }
+    }
+}
+
+#[test]
+fn celula_clique_emite_evento_abre_com_a_origem_e_mantem_foco_e_cursor() {
+    for moldura in [false, true] {
+        let mut c = CenaCelula::nova("bancada-claro", true, moldura);
+        let id = CenaCelula::id();
+        c.cena.ctx.memory_mut(|m| m.request_focus(id));
+        c.quadros(2);
+        c.cena.por_cursor(id, 2);
+        c.quadros(1);
+        c.eventos.clear();
+        c.foco_esperado = Some(id);
+        c.clicar_no_botao();
+        assert!(
+            c.eventos.contains(&EventoCelula::InserirSimbolo),
+            "{:?}",
+            c.eventos
+        );
+        assert!(seletor_unicode_aberto(&c.cena.ctx));
+        assert_eq!(c.cena.cursor(id), Some((2, 2)));
+        c.tecla(Key::Escape);
+        c.quadros(3);
+        assert!(c.cena.tem_foco(id), "foco no campo (moldura: {moldura})");
+        assert_eq!(c.cena.cursor(id), Some((2, 2)));
+    }
+}
+
+#[test]
+fn celula_simbolo_escolhido_entra_no_cursor_da_entrada() {
+    for moldura in [false, true] {
+        let mut c = CenaCelula::nova("bancada-claro", true, moldura);
+        let id = CenaCelula::id();
+        c.cena.ctx.memory_mut(|m| m.request_focus(id));
+        c.quadros(2);
+        c.cena.por_cursor(id, 2);
+        c.quadros(1);
+        c.clicar_no_botao();
+        c.quadros(3);
+        c.quadro(vec![Event::Text("alef".into())]);
+        c.quadros(3);
+        for pressed in [true, false] {
+            c.quadro(vec![Event::Key {
+                key: Key::Enter,
+                physical_key: Some(Key::Enter),
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+        c.quadros(3);
+        assert_eq!(c.escolhas, vec![id], "origem = id_entrada_celula");
+        assert_eq!(c.texto, "abℵcd", "moldura: {moldura}");
+        assert!(c.cena.tem_foco(id));
+    }
+}
+
+#[test]
+fn moldura_reserva_a_largura_do_botao_para_o_corpo_da_entrada() {
+    let mut sem = CenaCelula::nova("bancada-claro", false, true);
+    sem.quadros(2);
+    let mut com = CenaCelula::nova("bancada-claro", true, true);
+    com.quadros(2);
+    let botao = com.cena.botao(CenaCelula::id()).unwrap();
+    let diferenca = sem.largura_do_corpo - com.largura_do_corpo;
+    assert!(
+        (diferenca - botao.width()).abs() < 1.5,
+        "o corpo perde a largura do botão: {diferenca} x {}",
+        botao.width()
+    );
+    // E o campo de texto termina antes do botão.
+    let texto = com.cena.ctx.read_response(CenaCelula::id()).unwrap().rect;
+    assert!(texto.right() <= botao.left() + 0.5);
+}

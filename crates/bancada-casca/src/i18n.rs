@@ -185,6 +185,10 @@ pub(crate) struct TextosFixos {
     pub mudando: String,
     pub atencao: String,
     pub erro: String,
+    /// "Inserir símbolo (Ctrl+Shift+Espaço)": nome e dica do botão Ω dos campos.
+    simbolo: String,
+    /// O mesmo com `Cmd` (macOS).
+    simbolo_mac: String,
 }
 
 const MARCA_LETRAS: &str = "{letras}";
@@ -207,6 +211,8 @@ impl TextosFixos {
             mudando: t.t("casca-estado-mudando"),
             atencao: t.t("casca-estado-atencao"),
             erro: t.t("casca-estado-erro"),
+            simbolo: t.t("casca-botao-simbolo"),
+            simbolo_mac: t.t("casca-botao-simbolo-mac"),
         }
     }
 
@@ -227,6 +233,15 @@ impl TextosFixos {
 
     pub(crate) fn rodape_do_keytip(&self, letras: &str) -> String {
         self.keytip.replace(MARCA_LETRAS, letras)
+    }
+
+    /// Nome e dica do botão Ω de um campo (`Cmd` no macOS, `Ctrl` nos outros).
+    pub(crate) fn inserir_simbolo(&self, macos: bool) -> &str {
+        if macos {
+            &self.simbolo_mac
+        } else {
+            &self.simbolo
+        }
     }
 
     pub(crate) fn mais_opcoes_de(&self, nome: &str) -> String {
@@ -256,6 +271,20 @@ mod testes {
         assert_eq!(f.rodape_do_keytip("DS"), "Alt, depois DS");
         assert_eq!(f.mais_opcoes_de("Colar"), "Mais opções de Colar");
         assert_eq!(f.erro, "Erro");
+        assert_eq!(
+            f.inserir_simbolo(false),
+            "Inserir símbolo (Ctrl+Shift+Espaço)"
+        );
+        assert_eq!(
+            f.inserir_simbolo(true),
+            "Inserir símbolo (Cmd+Shift+Espaço)"
+        );
+        let en = TextosFixos::de(&Textos::en_us());
+        assert_eq!(
+            en.inserir_simbolo(false),
+            "Insert symbol (Ctrl+Shift+Space)"
+        );
+        assert_eq!(en.inserir_simbolo(true), "Insert symbol (Cmd+Shift+Space)");
         assert_eq!(TextosFixos::default(), f);
         // Um app em outro idioma troca o recurso inteiro; aqui só conferimos que o id existe.
         assert!(t.tem("casca-dica-abre-o-grupo"));

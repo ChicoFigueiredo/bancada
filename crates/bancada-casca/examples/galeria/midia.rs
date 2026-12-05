@@ -11,9 +11,10 @@ use bancada_casca::componentes::midia::{
     EventoScrubber, EventoToolbarCanvas, FaseDoGesto, GradeEditavel, Marcador, Representacao,
     RotulosCamadas, RotulosCelula, RotulosGrade, RotulosRegua, RotulosToolbarCanvas,
     RotulosTransporte, Vista, Vista2D, alternador_de_representacao, canvas,
-    controles_de_transporte, focar_celula, formatar_tempo, id_entrada_celula, lista_de_camadas,
-    regua_de_zoom, scrubber, toolbar_do_canvas,
+    controles_de_transporte, focar_celula, formatar_tempo, id_entrada_celula, inserir_na_celula,
+    lista_de_camadas, regua_de_zoom, scrubber, toolbar_do_canvas,
 };
+use bancada_casca::componentes::seletor_unicode::seletor_unicode;
 use bancada_casca::egui::{self, Key, Modifiers, Pos2, Rect, RichText, Stroke, Ui, pos2, vec2};
 
 pub const FICHAS: &[Ficha] = &[
@@ -577,6 +578,7 @@ impl Demo {
                 .estado(estado)
                 .saida(saida.as_deref())
                 .somente_leitura(c.leitura)
+                .com_simbolos(true)
                 .dica("Digite uma expressão ou use Inserir › Símbolo (Ctrl+.)")
                 .show(ui);
             if let Some(ev) = r.evento
@@ -635,6 +637,25 @@ impl Demo {
             }
         }
         self.moldura(ui);
+        // O seletor de símbolos aberto pelo botão Ω de uma célula (ou pelo da moldura): a escolha
+        // entra no cursor da entrada de origem.
+        let ctx = ui.ctx().clone();
+        if let Some(escolha) = seletor_unicode(&ctx) {
+            if let Some(c) = self
+                .celulas
+                .iter_mut()
+                .find(|c| id_entrada_celula(("celula", c.id)) == escolha.origem)
+            {
+                inserir_na_celula(&ctx, ("celula", c.id), &mut c.codigo, &escolha.texto);
+            } else if id_entrada_celula("celula-moldura") == escolha.origem {
+                inserir_na_celula(
+                    &ctx,
+                    "celula-moldura",
+                    &mut self.moldura_codigo,
+                    &escolha.texto,
+                );
+            }
+        }
         if self.celulas.is_empty() {
             legenda(ui, "Notebook vazio.");
             if ui.button("Adicionar célula").clicked() {
@@ -677,7 +698,8 @@ impl Demo {
         let estado = self.moldura_estado;
         let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
             .numero(Some(9))
-            .estado(estado);
+            .estado(estado)
+            .com_simbolos(true);
         let codigo = &mut self.moldura_codigo;
         CelulaNotebook::moldura(
             ui,

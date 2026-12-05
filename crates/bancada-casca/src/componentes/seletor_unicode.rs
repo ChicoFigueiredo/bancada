@@ -23,6 +23,10 @@
 //! `bancada-unicode` que a API usa são reexportados aqui e em `bancada_casca::bancada_unicode`.
 //! [`definir_busca_do_seletor`] preenche a busca por código.
 //!
+//! O botão Ω fixo dentro do campo (`Campo::com_simbolos`, `CelulaNotebook::com_simbolos`,
+//! `ConfigMoldura::com_simbolos`) abre este seletor com `origem` = id do `TextEdit`; a escolha
+//! volta por aqui e entra com [`inserir_no_campo_por_id`].
+//!
 //! # Teclado
 //!
 //! O foco abre na busca e a seleção do campo de origem fica intacta. `Tab` e `Shift+Tab`
@@ -360,11 +364,17 @@ pub fn fechar_seletor_unicode(ctx: &Context) {
 /// A mudança acontece de uma vez, num só quadro, então o desfazer do `TextEdit` a trata como um
 /// passo. Devolve `false` se `texto` está vazio.
 pub fn inserir_no_campo(ui: &Ui, resposta: &Response, buffer: &mut String, texto: &str) -> bool {
+    inserir_no_campo_por_id(ui.ctx(), resposta.id, buffer, texto)
+}
+
+/// Como [`inserir_no_campo`], mas pelo id do `TextEdit` (o [`InsercaoUnicode::origem`]), sem a
+/// `Response`. Serve a campos que a casca desenha por dentro (a entrada de uma
+/// [`CelulaNotebook`](super::midia::CelulaNotebook), o `Campo` do DS), onde o app só tem o id:
+/// `inserir_no_campo_por_id(ctx, escolha.origem, &mut texto, &escolha.texto)`.
+pub fn inserir_no_campo_por_id(ctx: &Context, id: Id, buffer: &mut String, texto: &str) -> bool {
     if texto.is_empty() {
         return false;
     }
-    let ctx = ui.ctx();
-    let id = resposta.id;
     let mut estado = TextEdit::load_state(ctx, id).unwrap_or_default();
     let total = buffer.chars().count();
     let (ini, fim) = match estado.cursor.char_range() {

@@ -44,11 +44,12 @@ pub use grade::{
 };
 pub use notebook::{
     CelulaNotebook, ConfigMoldura, EstadoCelula, EventoCelula, RotulosCelula, cor_da_saida,
-    editar_celula, focar_celula, id_entrada_celula, pintar_fundo_celula, pintar_margem_celula,
-    reservar_fundo_celula,
+    editar_celula, focar_celula, id_entrada_celula, inserir_na_celula, pintar_fundo_celula,
+    pintar_margem_celula, reservar_fundo_celula,
 };
 pub use regua::{
-    ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom, regua_de_zoom_com_rotulos,
+    ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom,
+    regua_de_zoom_com_rotulos,
 };
 pub use transporte::{
     ConfigScrubber, ConfigTransporte, EstadoTransporte, EventoScrubber, EventoTransporte, Marcador,

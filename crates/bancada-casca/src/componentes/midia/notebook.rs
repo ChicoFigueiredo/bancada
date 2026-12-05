@@ -9,6 +9,7 @@
 use super::comum::{
     BotaoCompacto, Conteudo, Glifo, RespostaMidia, SETAS_ESC, botao_compacto, foco_em,
 };
+use crate::componentes::botao_simbolo;
 use crate::componentes::estilo::EstiloDs;
 use egui::{
     Align, Color32, Context, Frame, Id, Key, Layout, Margin, Modifiers, Pos2, Rect, RichText,
@@ -63,6 +64,15 @@ pub enum EventoCelula {
     EntrouNaEdicao,
     /// O texto da entrada mudou.
     Editada,
+    /// Clique no botão Ω da entrada ([`CelulaNotebook::com_simbolos`]): a casca já abriu o
+    /// seletor de símbolos ancorado na entrada, com `origem` = [`id_entrada_celula`]; o app só
+    /// precisa consumir [`seletor_unicode`](crate::componentes::seletor_unicode::seletor_unicode)
+    /// (veja [`inserir_na_celula`]). O evento serve para o app saber qual célula pediu.
+    ///
+    /// Variante nova num enum que não é `#[non_exhaustive]`: um `match` do app sem braço `_`
+    /// deixa de compilar na atualização. Avaliado e mantido assim de propósito (o enum é a API
+    /// 2.0 estável e esta variante só aparece com `com_simbolos(true)`); está na migração.
+    InserirSimbolo,
     /// Clique na margem: a célula foi selecionada.
     Selecionada,
 }
@@ -134,6 +144,7 @@ pub struct CelulaNotebook<'a> {
     somente_leitura: bool,
     selecionada: bool,
     com_acoes: bool,
+    com_simbolos: bool,
     dica: &'a str,
     rotulos: RotulosCelula<'a>,
 }
@@ -178,6 +189,7 @@ impl<'a> CelulaNotebook<'a> {
             somente_leitura: false,
             selecionada: false,
             com_acoes: true,
+            com_simbolos: false,
             dica: "",
             rotulos,
         }
@@ -225,6 +237,17 @@ impl<'a> CelulaNotebook<'a> {
         self
     }
 
+    /// Liga (padrão: desligado) o botão Ω fixo na borda direita da entrada: abre o seletor de
+    /// símbolos ancorado na entrada (origem = [`id_entrada_celula`]) e emite
+    /// [`EventoCelula::InserirSimbolo`]. A entrada perde a largura do botão; o foco e o cursor
+    /// ficam no campo. Some com `somente_leitura`. Nome e dica: "Inserir símbolo
+    /// (Ctrl+Shift+Espaço)" (`Cmd` no macOS), do Fluent da casca.
+    #[must_use]
+    pub fn com_simbolos(mut self, v: bool) -> Self {
+        self.com_simbolos = v;
+        self
+    }
+
     /// Texto de dica da entrada vazia.
     #[must_use]
     pub fn dica(mut self, dica: &'a str) -> Self {
@@ -244,6 +267,7 @@ impl<'a> CelulaNotebook<'a> {
             somente_leitura,
             selecionada,
             com_acoes,
+            com_simbolos,
             dica,
             rotulos,
         } = self;
@@ -253,6 +277,7 @@ impl<'a> CelulaNotebook<'a> {
             somente_leitura,
             selecionada,
             com_acoes,
+            com_simbolos,
             rotulos,
         };
         let id_entrada = id_da_entrada(salt);
@@ -354,6 +379,8 @@ pub struct ConfigMoldura<'a> {
     pub selecionada: bool,
     /// Ações ao pairar/focar.
     pub com_acoes: bool,
+    /// Botão Ω fixo na borda direita da entrada (veja [`ConfigMoldura::com_simbolos`]).
+    pub com_simbolos: bool,
     /// Textos.
     pub rotulos: RotulosCelula<'a>,
 }
@@ -367,6 +394,7 @@ impl<'a> ConfigMoldura<'a> {
             somente_leitura: false,
             selecionada: false,
             com_acoes: true,
+            com_simbolos: false,
             rotulos,
         }
     }
@@ -405,6 +433,41 @@ impl<'a> ConfigMoldura<'a> {
         self.com_acoes = v;
         self
     }
+
+    /// Liga (padrão: desligado) o botão Ω fixo na borda direita da área de entrada. Na moldura o
+    /// editor é do app: a **casca desenha o botão** sobre a borda direita do quadro da entrada e
+    /// **reserva a largura dele** (o `corpo_entrada` recebe um `ui` já sem essa largura; use a
+    /// largura disponível, não um valor fixo). O clique abre o seletor ancorado no quadro com
+    /// `origem` = [`id_entrada_celula`] (o editor principal precisa usar esse id), mantém o foco
+    /// e o cursor do editor e emite [`EventoCelula::InserirSimbolo`]. Some com `somente_leitura`.
+    /// Para inserir a escolha use [`inserir_na_celula`] ou o caminho do próprio editor.
+    #[must_use]
+    pub fn com_simbolos(mut self, v: bool) -> Self {
+        self.com_simbolos = v;
+        self
+    }
+}
+
+/// Insere `texto` (a escolha do seletor, [`InsercaoUnicode::texto`]) no cursor da entrada da
+/// célula `id_salt`, como [`inserir_no_campo`]: uma edição só, cursor depois do texto e foco de
+/// volta na entrada. Chame quando
+/// [`seletor_unicode`](crate::componentes::seletor_unicode::seletor_unicode) devolver uma
+/// escolha cuja `origem` é [`id_entrada_celula`]`(id_salt)`. Devolve `false` se `texto` é vazio.
+///
+/// [`InsercaoUnicode::texto`]: crate::componentes::seletor_unicode::InsercaoUnicode::texto
+/// [`inserir_no_campo`]: crate::componentes::seletor_unicode::inserir_no_campo
+pub fn inserir_na_celula(
+    ctx: &Context,
+    id_salt: impl Hash + std::fmt::Debug,
+    entrada: &mut String,
+    texto: &str,
+) -> bool {
+    crate::componentes::seletor_unicode::inserir_no_campo_por_id(
+        ctx,
+        id_entrada_celula(id_salt),
+        entrada,
+        texto,
+    )
 }
 
 /// O id que o editor do app usa (`TextEdit::id`) para a célula `id_salt` entrar no modo edição;
@@ -441,6 +504,7 @@ where
         somente_leitura,
         selecionada,
         com_acoes,
+        com_simbolos,
         ref rotulos,
     } = *cfg;
     let (id_margem, id_entrada) = (id_da_margem(salt), id_da_entrada(salt));
@@ -455,6 +519,8 @@ where
     let mut r_margem = None;
     let mut r_entrada = None;
     let mut interior = None;
+    let mut pediu_simbolo = false;
+    let com_simbolos = com_simbolos && !somente_leitura;
     let quadro = ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let (_, g) = ui.allocate_space(vec2(gutter_l, e.medidas.altura_controle * 2.0));
@@ -470,9 +536,16 @@ where
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = vao;
             ui.set_width(ui.available_width());
-            let (resp, rect) = quadro_da_entrada(ui, e, somente_leitura, corpo_entrada);
+            let (resp, rect, simbolo) = quadro_da_entrada(
+                ui,
+                e,
+                somente_leitura,
+                com_simbolos.then_some(id_entrada),
+                corpo_entrada,
+            );
             r_entrada = resp;
             interior = Some(rect);
+            pediu_simbolo = simbolo;
             if let Some(corpo) = corpo_saida {
                 quadro_da_saida(ui, e, estado, corpo);
             }
@@ -506,6 +579,9 @@ where
         foco_em(ui, e, i, e.raio(2));
     }
 
+    if pediu_simbolo {
+        evento = Some(EventoCelula::InserirSimbolo);
+    }
     if evento.is_none()
         && let Some(entrada_resp) = &r_entrada
         && entrada_resp.gained_focus()
@@ -572,13 +648,15 @@ fn teclas(
 }
 
 /// O quadro do campo de entrada (`field-bg`, borda de foco); o conteúdo é do chamador. Devolve a
-/// resposta do editor e o retângulo do quadro.
+/// resposta do editor, o retângulo do quadro e se o botão Ω (`simbolos` = id do editor) foi
+/// clicado. Com o botão, o `ui` do conteúdo já perde a largura dele (fica à direita, no topo).
 fn quadro_da_entrada(
     ui: &mut Ui,
     e: &EstiloDs,
     somente_leitura: bool,
+    simbolos: Option<Id>,
     corpo: impl FnOnce(&mut Ui) -> Option<egui::Response>,
-) -> (Option<egui::Response>, Rect) {
+) -> (Option<egui::Response>, Rect, bool) {
     let fundo = if somente_leitura {
         e.cor("field-bg-readonly")
     } else {
@@ -589,7 +667,21 @@ fn quadro_da_entrada(
         .corner_radius(e.raio(2))
         .inner_margin(Margin::same(e.medidas.vao.round() as i8))
         .begin(ui);
+    let cheia = quadro.content_ui.max_rect();
+    let lado = botao_simbolo::lado_na_celula(e);
+    let tinha_foco = simbolos.is_some_and(|id| ui.memory(|m| m.has_focus(id)));
+    if simbolos.is_some() {
+        let largura = (cheia.width() - lado).max(0.0);
+        quadro.content_ui.set_max_width(largura);
+    }
     let resp = corpo(&mut quadro.content_ui);
+    let mut clicou = false;
+    if let Some(origem) = simbolos {
+        let botao = Rect::from_min_size(pos2(cheia.right() - lado, cheia.top()), vec2(lado, lado));
+        // O quadro cobre o botão (largura e altura mínima).
+        quadro.content_ui.expand_to_include_rect(botao);
+        clicou = botao_simbolo::botao_simbolo(ui, e, botao, origem, tinha_foco);
+    }
     let foco = resp.as_ref().is_some_and(|r| r.has_focus());
     quadro.frame.stroke = Stroke::new(
         e.medidas.borda,
@@ -600,7 +692,10 @@ fn quadro_da_entrada(
         },
     );
     let r = quadro.end(ui);
-    (resp, r.rect)
+    if clicou && let Some(origem) = simbolos {
+        botao_simbolo::abrir(ui.ctx(), r.rect, origem);
+    }
+    (resp, r.rect, clicou)
 }
 
 /// O quadro da saída (`cell-output-bg`); em erro a borda é de perigo, em `Desatualizada` o

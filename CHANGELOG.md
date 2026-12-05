@@ -7,6 +7,7 @@
 - **`Pedido::AbrirGrupoRecolhido { aba, grupo }`** (e `abrir_grupo_recolhido(ctx, aba, grupo)`): abre por código o painel de um grupo recolhido do Ribbon, para capturas; o pedido espera alguns quadros até o grupo aparecer recolhido.
 - **Idioma da casca**: `Idioma { PtBr, EnUs }`, `ConfigCasca::idioma` (padrão `PtBr`) e `Textos::en_us()`; as Ações comuns (`editar.*`, `inserir.simbolo`, `arquivo.*`) têm rótulo, dica e motivo em en-US, e o que não tem tradução cai no pt-BR.
 - **`CelulaNotebook`: modo moldura e estado `Desatualizada`.**
+- **Botão Ω nos campos de texto**: `CelulaNotebook::com_simbolos`, `ConfigMoldura::com_simbolos` e `Campo::com_simbolos` (padrão desligado) põem um botão fixo `simbolo-unicode` na borda direita que abre o seletor de símbolos sem tirar o foco do campo; novos `EventoCelula::InserirSimbolo` (o enum não é `#[non_exhaustive]`), `ConfigMoldura::com_simbolos` (campo novo), `Campo::id_do_texto`, `inserir_na_celula` e `inserir_no_campo_por_id`.
 - **`ConfigSeletor::so_com_glifo`** (ligado em `math()`): o seletor Unicode esconde os caracteres que nenhuma fonte carregada no `Context` desenha (U+0606–0608, U+2052, parte do bloco Letterlike), em vez de mostrar quadrado ou hexadecimal.
 
 ### Corrigido

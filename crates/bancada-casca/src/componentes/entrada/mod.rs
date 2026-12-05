@@ -36,6 +36,7 @@ pub use faixa::{deslizante, deslizante_com_passo, intervalo, intervalo_com_passo
 pub use mascara::{aplicar_mascara, campo_mascarado, desmascarar, mascara_completa};
 pub use numero::{Limites, campo_numero, formatar_numero, ler_numero};
 
+use super::botao_simbolo;
 use super::estilo::EstiloDs;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
@@ -112,6 +113,7 @@ pub struct Campo<'a> {
     pub(crate) largura: Option<f32>,
     pub(crate) linhas: usize,
     pub(crate) limpavel: bool,
+    pub(crate) simbolos: bool,
     pub(crate) hoje: Option<Data>,
     pub(crate) textos: TextosDoCampo<'a>,
 }
@@ -125,6 +127,34 @@ impl<'a> Campo<'a> {
             linhas: 4,
             ..Self::default()
         }
+    }
+
+    /// Liga (padrão: desligado) o botão Ω fixo na borda direita do campo (só em [`Campo::simples`]
+    /// e [`Campo::multilinha`], editáveis). Clique abre o seletor de símbolos ancorado no campo,
+    /// com `origem` = [`Campo::id_do_texto`]; o foco e o cursor ficam no campo e a largura do
+    /// botão é reservada (o texto não passa por baixo). Quem consome a escolha é o app:
+    ///
+    /// ```ignore
+    /// let origem = Campo::id_do_texto("expr");
+    /// Campo::novo("Expressão").id("expr").com_simbolos().simples(ui, &mut expr);
+    /// if let Some(e) = seletor_unicode(ui.ctx()) && e.origem == origem {
+    ///     inserir_no_campo_por_id(ui.ctx(), origem, &mut expr, &e.texto);
+    /// }
+    /// ```
+    ///
+    /// Nome e dica: "Inserir símbolo (Ctrl+Shift+Espaço)" (`Cmd` no macOS), do Fluent da casca.
+    #[must_use]
+    pub fn com_simbolos(mut self) -> Self {
+        self.simbolos = true;
+        self
+    }
+
+    /// O id do `TextEdit` interno de um campo montado com `.id(id_salt)`: o
+    /// `InsercaoUnicode::origem` do seletor aberto pelo botão Ω e o id para
+    /// `inserir_no_campo_por_id`.
+    #[must_use]
+    pub fn id_do_texto(id_salt: impl Hash + std::fmt::Debug) -> Id {
+        Id::new(id_salt).with("texto")
     }
 
     /// Texto de ajuda sob o campo (substituído pelo erro quando há erro).
@@ -283,6 +313,7 @@ impl<'a> Campo<'a> {
         let largura = self.largura_efetiva(ui, &e);
         let leitura = self.somente_leitura;
         let pode_limpar = self.limpavel && !leitura && !texto.is_empty() && !multi;
+        let com_simbolos = self.simbolos && !leitura && senha.is_none();
         self.envolver(ui, self.textos.formato_invalido, |ui, rid| {
             moldura(ui, &e, largura, leitura, self.erro.is_some(), |ui| {
                 let h = altura_interna(&e);
@@ -300,7 +331,8 @@ impl<'a> Campo<'a> {
                         margem_vertical(&e, h)
                     },
                 };
-                let r = ui.horizontal(|ui| {
+                let tinha_foco = ui.memory(|m| m.has_focus(cfg.id));
+                let corpo = |ui: &mut Ui| {
                     ui.spacing_mut().item_spacing.x = e.medidas.vao / 2.0;
                     let alternar = senha.as_deref().map(|v| {
                         if *v {
@@ -310,7 +342,8 @@ impl<'a> Campo<'a> {
                         }
                     });
                     let reserva = alternar.map_or(0.0, |t| largura_do_botao(ui, &e, t))
-                        + if pode_limpar { h } else { 0.0 };
+                        + if pode_limpar { h } else { 0.0 }
+                        + if com_simbolos { h } else { 0.0 };
                     cfg.largura = (ui.available_width() - reserva).max(h);
                     let mut origem: &str = texto.as_str();
                     let mut r = if leitura {
@@ -331,8 +364,24 @@ impl<'a> Campo<'a> {
                         r.mark_changed();
                         r.request_focus();
                     }
+                    if com_simbolos {
+                        let (rect, _) = ui.allocate_exact_size(vec2(h, h), Sense::hover());
+                        if botao_simbolo::botao_simbolo(ui, &e, rect, cfg.id, tinha_foco) {
+                            // Ancora no campo todo (moldura), não só no botão.
+                            let campo = r.rect.union(rect).expand2(vec2(
+                                e.medidas.respiro_controle,
+                                (e.medidas.altura_controle - h) / 2.0,
+                            ));
+                            botao_simbolo::abrir(ui.ctx(), campo, cfg.id);
+                        }
+                    }
                     r
-                });
+                };
+                let r = if multi {
+                    ui.horizontal_top(corpo)
+                } else {
+                    ui.horizontal(corpo)
+                };
                 (r.inner.labelled_por(rid), false)
             })
         })
