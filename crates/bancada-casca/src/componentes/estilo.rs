@@ -310,6 +310,27 @@ pub(crate) fn largura_visivel(ui: &egui::Ui) -> f32 {
     ui.available_width().min(ate_a_borda).max(0.0)
 }
 
+/// Roda `pintar` com a opacidade do `Ui` restaurada quando ele está desabilitado.
+///
+/// `Ui::disable` multiplica a opacidade do pintor por `Visuals::disabled_alpha` (0,5): os
+/// widgets nativos do egui esmaecem assim. Os componentes do Design System já escolhem as cores
+/// do estado desabilitado nos próprios tokens (`color-text-disabled`, `button-disabled-fg`);
+/// deixar o multiplicador agir de novo daria alfa ao quadrado e apagaria o texto (no alto
+/// contraste, AAA, ficava ilegível). A opacidade volta ao valor anterior ao fim, então os
+/// irmãos nativos no mesmo `Ui` continuam esmaecidos.
+pub(crate) fn sem_esmaecer_de_novo<R>(
+    ui: &mut egui::Ui,
+    pintar: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let antes = ui.opacity();
+    if !ui.is_enabled() {
+        ui.set_opacity(1.0);
+    }
+    let r = pintar(ui);
+    ui.set_opacity(antes);
+    r
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod testes {
@@ -337,6 +358,50 @@ mod testes {
                 assert!(e.tentar_cor(nome).is_some(), "{} sem {nome}", t.id);
             }
         }
+    }
+
+    #[test]
+    fn com_design_system_o_desabilitado_nativo_esmaece() {
+        let tokens = include_str!("../../dados-de-exemplo/tokens.json");
+        let temas = include_str!("../../dados-de-exemplo/temas.json");
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        for t in cat.temas() {
+            let ctx = Context::default();
+            let a = Arc::new(TemaAtivo::novo(&cat, &t.id, Densidade::Padrao, 1.0).unwrap());
+            a.aplicar(&ctx);
+            let alfa = ctx.global_style().visuals.disabled_alpha;
+            assert!(
+                alfa < 1.0,
+                "{}: widget nativo desabilitado não esmaece",
+                t.id
+            );
+        }
+    }
+
+    #[test]
+    fn componente_do_ds_desabilitado_nao_aplica_o_alfa_duas_vezes() {
+        use crate::componentes::testes::executar;
+        let tokens = include_str!("../../dados-de-exemplo/tokens.json");
+        let temas = include_str!("../../dados-de-exemplo/temas.json");
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        let ctx = Context::default();
+        let id = cat.temas()[0].id.clone();
+        Arc::new(TemaAtivo::novo(&cat, &id, Densidade::Padrao, 1.0).unwrap()).aplicar(&ctx);
+        executar(&ctx, |ui| {
+            ui.add_enabled_ui(false, |ui| {
+                let nativo = ui.opacity();
+                assert!(nativo < 1.0, "o Ui desabilitado esmaece o nativo");
+                let dentro = sem_esmaecer_de_novo(ui, |ui| ui.opacity());
+                assert!(
+                    (dentro - 1.0).abs() < f32::EPSILON,
+                    "o DS pinta sem 2o alfa"
+                );
+                assert!(
+                    (ui.opacity() - nativo).abs() < f32::EPSILON,
+                    "restaura ao sair"
+                );
+            });
+        });
     }
 
     #[test]

@@ -627,3 +627,20 @@ fn desempenho_com_indice_quente() {
         assert!(maior < 2000, "pior consulta em debug: {maior} ms");
     }
 }
+
+#[test]
+fn raiz_nao_traz_o_kirat_rai() {
+    let c = ConfigSeletor::math();
+    let r = busca("raiz", &c);
+    assert!(!r.is_empty(), "raiz acha as raízes matemáticas");
+    for x in &r {
+        let cp = x.item.codigos[0];
+        assert!(
+            !(0x16D40..=0x16D7F).contains(&cp),
+            "U+{cp:04X} (KIRAT RAI) não casa 'raiz'"
+        );
+    }
+    for t in ["√", "∛", "∜"] {
+        assert!(posicao(&r, t).is_some(), "{t} continua em 'raiz'");
+    }
+}

@@ -504,11 +504,10 @@ pub fn montar_visuals(tema: &TemaAtivo) -> egui::Visuals {
     v.disabled_alpha = 0.5;
     if let Some(ds) = &tema.tema.ds {
         let c = |n: &str| ds::cor_egui(ds.exigir(n));
-        // Com o Design System os componentes pintam o estado desabilitado com os próprios
-        // tokens (`color-text-disabled`, `button-disabled-fg`): multiplicar o alfa de novo
-        // apagaria o texto (no alto contraste, AAA, ficava ilegível). Os widgets nativos do
-        // egui desabilitados continuam esmaecidos pelo `gray_out`.
-        v.disabled_alpha = 1.0;
+        // `disabled_alpha` (0,5) esmaece os widgets nativos do egui (rótulo, slider) num `Ui`
+        // desabilitado. Os componentes do Design System pintam o desabilitado com os próprios
+        // tokens (`color-text-disabled`, `button-disabled-fg`) e restauram a opacidade do `Ui`
+        // com `sem_esmaecer_de_novo`, para não aplicar o alfa duas vezes.
         // Deslizante nativo: o egui pinta o trilho e a alça em repouso com `inactive.bg_fill` e
         // o contorno da alça com `fg_stroke`. O trilho precisa se destacar do painel
         // (`slider-track`, a superfície mais forte) e a alça ganha contorno funcional.

@@ -27,73 +27,75 @@ pub enum Origem {
 
 /// Botão de texto com o [`EstiloBotao`] pedido (24 pt de altura, raio de 4 pt).
 pub fn botao_de_texto(ui: &mut Ui, rotulo: &str, estilo: EstiloBotao) -> Response {
-    let t = Tinta::do_contexto(ui.ctx());
-    let fonte = FontId::proportional(13.0);
-    let cor_base = match estilo {
-        EstiloBotao::Primario => t.sobre_acento,
-        _ => t.normal,
-    };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(rotulo.to_owned(), fonte, cor_base);
-    let tamanho = vec2(galley.size().x + 3.0 * GRADE, ALTURA_COMPACTA);
-    let (rect, resp) = ui.allocate_exact_size(tamanho, Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), rotulo));
-    if ui.is_rect_visible(rect) {
-        let ativo = ui.is_enabled();
-        let (fundo, contorno) = match estilo {
-            EstiloBotao::Primario => (
-                if resp.is_pointer_button_down_on() {
-                    t.acento.gamma_multiply(0.85)
-                } else if resp.hovered() {
-                    t.acento.gamma_multiply(0.92)
-                } else {
-                    t.acento
-                },
-                egui::Stroke::NONE,
-            ),
-            EstiloBotao::Quieto => (
-                if resp.is_pointer_button_down_on() {
-                    t.superficie_4
-                } else if resp.hovered() {
-                    t.superficie_3
-                } else {
-                    egui::Color32::TRANSPARENT
-                },
-                egui::Stroke::NONE,
-            ),
-            EstiloBotao::Padrao => (
-                if resp.is_pointer_button_down_on() {
-                    t.superficie_4
-                } else if resp.hovered() {
-                    t.superficie_3
-                } else {
-                    t.superficie_2
-                },
-                egui::Stroke::new(1.0, t.borda_forte),
-            ),
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let t = Tinta::do_contexto(ui.ctx());
+        let fonte = FontId::proportional(13.0);
+        let cor_base = match estilo {
+            EstiloBotao::Primario => t.sobre_acento,
+            _ => t.normal,
         };
-        ui.painter()
-            .rect(rect, t.raio_m, fundo, contorno, egui::StrokeKind::Inside);
-        let cor = if ativo { cor_base } else { t.desabilitada };
-        ui.painter().galley(
-            pos2(
-                rect.center().x - galley.size().x / 2.0,
-                rect.center().y - galley.size().y / 2.0,
-            ),
-            galley,
-            cor,
-        );
-        if resp.has_focus() {
-            ui.painter().rect_stroke(
-                rect.expand(1.0),
-                t.raio_m,
-                egui::Stroke::new(2.0, t.foco),
-                egui::StrokeKind::Outside,
+        let galley = ui
+            .painter()
+            .layout_no_wrap(rotulo.to_owned(), fonte, cor_base);
+        let tamanho = vec2(galley.size().x + 3.0 * GRADE, ALTURA_COMPACTA);
+        let (rect, resp) = ui.allocate_exact_size(tamanho, Sense::click());
+        resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), rotulo));
+        if ui.is_rect_visible(rect) {
+            let ativo = ui.is_enabled();
+            let (fundo, contorno) = match estilo {
+                EstiloBotao::Primario => (
+                    if resp.is_pointer_button_down_on() {
+                        t.acento.gamma_multiply(0.85)
+                    } else if resp.hovered() {
+                        t.acento.gamma_multiply(0.92)
+                    } else {
+                        t.acento
+                    },
+                    egui::Stroke::NONE,
+                ),
+                EstiloBotao::Quieto => (
+                    if resp.is_pointer_button_down_on() {
+                        t.superficie_4
+                    } else if resp.hovered() {
+                        t.superficie_3
+                    } else {
+                        egui::Color32::TRANSPARENT
+                    },
+                    egui::Stroke::NONE,
+                ),
+                EstiloBotao::Padrao => (
+                    if resp.is_pointer_button_down_on() {
+                        t.superficie_4
+                    } else if resp.hovered() {
+                        t.superficie_3
+                    } else {
+                        t.superficie_2
+                    },
+                    egui::Stroke::new(1.0, t.borda_forte),
+                ),
+            };
+            ui.painter()
+                .rect(rect, t.raio_m, fundo, contorno, egui::StrokeKind::Inside);
+            let cor = if ativo { cor_base } else { t.desabilitada };
+            ui.painter().galley(
+                pos2(
+                    rect.center().x - galley.size().x / 2.0,
+                    rect.center().y - galley.size().y / 2.0,
+                ),
+                galley,
+                cor,
             );
+            if resp.has_focus() {
+                ui.painter().rect_stroke(
+                    rect.expand(1.0),
+                    t.raio_m,
+                    egui::Stroke::new(2.0, t.foco),
+                    egui::StrokeKind::Outside,
+                );
+            }
         }
-    }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    })
 }
 
 /// Botão de valor, **quieto** (sem contorno): o rótulo é o valor atual e o clique abre o seletor
@@ -104,61 +106,63 @@ pub fn botao_de_texto(ui: &mut Ui, rotulo: &str, estilo: EstiloBotao) -> Respons
 /// O ponto não é o único sinal: a dica de acessibilidade do botão diz "próprio" quando o valor é
 /// definido no nível, para quem não enxerga a cor.
 pub fn botao_de_valor(ui: &mut Ui, rotulo: &str, origem: Origem, aberto: bool) -> Response {
-    let t = Tinta::do_contexto(ui.ctx());
-    let cor = match origem {
-        Origem::Herdada => t.suave,
-        Origem::Propria => t.destaque,
-    };
-    let texto: WidgetText = egui::RichText::new(rotulo).size(13.0).color(cor).into();
-    let galley = texto.into_galley(
-        ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
-        egui::TextStyle::Button,
-    );
-    let ponto = if origem == Origem::Propria { 10.0 } else { 0.0 };
-    let tamanho = vec2(galley.size().x + 2.0 * GRADE * 2.0 + ponto, ALTURA_COMPACTA);
-    let (rect, resp) = ui.allocate_exact_size(tamanho, Sense::click());
-    resp.widget_info(|| {
-        let nome = if origem == Origem::Propria {
-            format!("{rotulo} •")
-        } else {
-            rotulo.to_owned()
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let t = Tinta::do_contexto(ui.ctx());
+        let cor = match origem {
+            Origem::Herdada => t.suave,
+            Origem::Propria => t.destaque,
         };
-        WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), aberto, nome)
-    });
-    if ui.is_rect_visible(rect) {
-        let fundo = if aberto {
-            t.destaque_sutil
-        } else if resp.is_pointer_button_down_on() {
-            t.superficie_4
-        } else if resp.hovered() {
-            t.superficie_3
-        } else {
-            egui::Color32::TRANSPARENT
-        };
-        ui.painter().rect_filled(rect, t.raio_m, fundo);
-        let mut x = rect.left() + 2.0 * GRADE;
-        if origem == Origem::Propria {
-            ui.painter()
-                .circle_filled(pos2(x + 2.5, rect.center().y), 2.5, t.destaque);
-            x += ponto;
-        }
-        ui.painter().galley(
-            pos2(x, rect.center().y - galley.size().y / 2.0),
-            galley,
-            cor,
+        let texto: WidgetText = egui::RichText::new(rotulo).size(13.0).color(cor).into();
+        let galley = texto.into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
         );
-        if resp.has_focus() {
-            ui.painter().rect_stroke(
-                rect,
-                t.raio_m,
-                egui::Stroke::new(2.0, t.foco),
-                egui::StrokeKind::Inside,
+        let ponto = if origem == Origem::Propria { 10.0 } else { 0.0 };
+        let tamanho = vec2(galley.size().x + 2.0 * GRADE * 2.0 + ponto, ALTURA_COMPACTA);
+        let (rect, resp) = ui.allocate_exact_size(tamanho, Sense::click());
+        resp.widget_info(|| {
+            let nome = if origem == Origem::Propria {
+                format!("{rotulo} •")
+            } else {
+                rotulo.to_owned()
+            };
+            WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), aberto, nome)
+        });
+        if ui.is_rect_visible(rect) {
+            let fundo = if aberto {
+                t.destaque_sutil
+            } else if resp.is_pointer_button_down_on() {
+                t.superficie_4
+            } else if resp.hovered() {
+                t.superficie_3
+            } else {
+                egui::Color32::TRANSPARENT
+            };
+            ui.painter().rect_filled(rect, t.raio_m, fundo);
+            let mut x = rect.left() + 2.0 * GRADE;
+            if origem == Origem::Propria {
+                ui.painter()
+                    .circle_filled(pos2(x + 2.5, rect.center().y), 2.5, t.destaque);
+                x += ponto;
+            }
+            ui.painter().galley(
+                pos2(x, rect.center().y - galley.size().y / 2.0),
+                galley,
+                cor,
             );
+            if resp.has_focus() {
+                ui.painter().rect_stroke(
+                    rect,
+                    t.raio_m,
+                    egui::Stroke::new(2.0, t.foco),
+                    egui::StrokeKind::Inside,
+                );
+            }
         }
-    }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    })
 }
 
 #[cfg(test)]

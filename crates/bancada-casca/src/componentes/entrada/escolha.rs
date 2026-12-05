@@ -109,242 +109,251 @@ fn anel(ui: &Ui, e: &EstiloDs, resp: &Response, rect: Rect, raio: egui::CornerRa
 /// Caixa de seleção com três estados (`check-*`). O clique, Espaço e Enter alternam
 /// ([`Triestado::proximo`]); `changed()` diz que o estado mudou.
 pub fn caixa_triestado(ui: &mut Ui, estado: &mut Triestado, rotulo: &str) -> Response {
-    let e = EstiloDs::do_contexto(ui.ctx());
-    let lado = e.medidas.icone_p;
-    let id = ui.auto_id_with("bancada-triestado");
-    let (mut resp, c) = com_rotulo(ui, &e, id, vec2(lado, lado), rotulo, Sense::click());
-    let ativo = ui.is_enabled();
-    if resp.clicked() {
-        *estado = estado.proximo();
-        resp.mark_changed();
-    }
-    let atual = *estado;
-    resp.widget_info(|| {
-        WidgetInfo::selected(
-            WidgetType::Checkbox,
-            ativo,
-            atual == Triestado::Marcado,
-            rotulo,
-        )
-    });
-    if ui.is_rect_visible(c) {
-        let ligado = *estado != Triestado::Desmarcado;
-        let raio = e.raio(1);
-        let (fundo, borda) = if !ativo {
-            (e.cor("check-bg"), e.cor("color-text-disabled"))
-        } else if ligado {
-            (e.cor("check-on-bg"), e.cor("check-on-bg"))
-        } else if resp.hovered() {
-            (e.cor("button-quiet-hover"), e.cor("color-text-secondary"))
-        } else {
-            (e.cor("check-bg"), e.cor("check-border"))
-        };
-        ui.painter().rect(
-            c,
-            raio,
-            fundo,
-            Stroke::new(e.medidas.borda, borda),
-            StrokeKind::Inside,
-        );
-        let marca = Stroke::new(
-            (e.medidas.borda * 1.5).max(1.5),
-            if ativo {
-                e.cor("check-on-fg")
-            } else {
-                e.cor("color-text-disabled")
-            },
-        );
-        let p = |x: f32, y: f32| pos2(c.left() + x * c.width(), c.top() + y * c.height());
-        match *estado {
-            Triestado::Marcado => {
-                ui.painter()
-                    .line_segment([p(0.22, 0.52), p(0.42, 0.72)], marca);
-                ui.painter()
-                    .line_segment([p(0.42, 0.72), p(0.78, 0.30)], marca);
-            }
-            Triestado::Indeterminado => {
-                ui.painter()
-                    .line_segment([p(0.25, 0.5), p(0.75, 0.5)], marca);
-            }
-            Triestado::Desmarcado => {}
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        let lado = e.medidas.icone_p;
+        let id = ui.auto_id_with("bancada-triestado");
+        let (mut resp, c) = com_rotulo(ui, &e, id, vec2(lado, lado), rotulo, Sense::click());
+        let ativo = ui.is_enabled();
+        if resp.clicked() {
+            *estado = estado.proximo();
+            resp.mark_changed();
         }
-        anel(ui, &e, &resp, c, raio);
-    }
-    resp
+        let atual = *estado;
+        resp.widget_info(|| {
+            WidgetInfo::selected(
+                WidgetType::Checkbox,
+                ativo,
+                atual == Triestado::Marcado,
+                rotulo,
+            )
+        });
+        if ui.is_rect_visible(c) {
+            let ligado = *estado != Triestado::Desmarcado;
+            let raio = e.raio(1);
+            let (fundo, borda) = if !ativo {
+                (e.cor("check-bg"), e.cor("color-text-disabled"))
+            } else if ligado {
+                (e.cor("check-on-bg"), e.cor("check-on-bg"))
+            } else if resp.hovered() {
+                (e.cor("button-quiet-hover"), e.cor("color-text-secondary"))
+            } else {
+                (e.cor("check-bg"), e.cor("check-border"))
+            };
+            ui.painter().rect(
+                c,
+                raio,
+                fundo,
+                Stroke::new(e.medidas.borda, borda),
+                StrokeKind::Inside,
+            );
+            let marca = Stroke::new(
+                (e.medidas.borda * 1.5).max(1.5),
+                if ativo {
+                    e.cor("check-on-fg")
+                } else {
+                    e.cor("color-text-disabled")
+                },
+            );
+            let p = |x: f32, y: f32| pos2(c.left() + x * c.width(), c.top() + y * c.height());
+            match *estado {
+                Triestado::Marcado => {
+                    ui.painter()
+                        .line_segment([p(0.22, 0.52), p(0.42, 0.72)], marca);
+                    ui.painter()
+                        .line_segment([p(0.42, 0.72), p(0.78, 0.30)], marca);
+                }
+                Triestado::Indeterminado => {
+                    ui.painter()
+                        .line_segment([p(0.25, 0.5), p(0.75, 0.5)], marca);
+                }
+                Triestado::Desmarcado => {}
+            }
+            anel(ui, &e, &resp, c, raio);
+        }
+        resp
+    })
 }
 
 /// Grupo de radio na direção do layout atual: a bolinha escolhida é `escolhido` (índice em
 /// `opcoes`). `↑`/`←` e `↓`/`→` movem foco e escolha, dando a volta. Só o item escolhido recebe
 /// Tab (os demais, só as setas). `changed()` diz que a escolha mudou.
 pub fn grupo_radio(ui: &mut Ui, escolhido: &mut usize, opcoes: &[&str]) -> Response {
-    let e = EstiloDs::do_contexto(ui.ctx());
-    let base = ui.auto_id_with("bancada-radio");
-    let lado = e.medidas.icone_p;
-    let ativo = ui.is_enabled();
-    let n = opcoes.len();
-    if n == 0 {
-        return ui.allocate_response(vec2(0.0, 0.0), Sense::hover());
-    }
-    let ponto_de_tab = if *escolhido < n { *escolhido } else { 0 };
-    let mut grupo: Option<Response> = None;
-    let mut mudou = false;
-    let mut mover: Option<usize> = None;
-    for (i, rotulo) in opcoes.iter().enumerate() {
-        let sentido = if i == ponto_de_tab {
-            Sense::click()
-        } else {
-            Sense::CLICK
-        };
-        let id: Id = base.with(i);
-        let (resp, c) = com_rotulo(ui, &e, id, vec2(lado, lado), rotulo, sentido);
-        let marcado = i == *escolhido;
-        resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, ativo, marcado, *rotulo));
-        if resp.clicked() && !marcado {
-            *escolhido = i;
-            mudou = true;
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        let base = ui.auto_id_with("bancada-radio");
+        let lado = e.medidas.icone_p;
+        let ativo = ui.is_enabled();
+        let n = opcoes.len();
+        if n == 0 {
+            return ui.allocate_response(vec2(0.0, 0.0), Sense::hover());
         }
-        if resp.has_focus() {
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(
-                    resp.id,
-                    EventFilter {
-                        horizontal_arrows: true,
-                        vertical_arrows: true,
-                        tab: false,
-                        escape: false,
-                    },
-                );
-            });
-            let delta = ui.input_mut(|inp| {
-                if inp.consume_key(Modifiers::NONE, Key::ArrowDown)
-                    || inp.consume_key(Modifiers::NONE, Key::ArrowRight)
-                {
-                    1
-                } else if inp.consume_key(Modifiers::NONE, Key::ArrowUp)
-                    || inp.consume_key(Modifiers::NONE, Key::ArrowLeft)
-                {
-                    n - 1
-                } else {
-                    0
-                }
-            });
-            if delta != 0 {
-                mover = Some((i + delta) % n);
-            }
-        }
-        if ui.is_rect_visible(c) {
-            let centro = c.center();
-            let raio = lado / 2.0;
-            let (fundo, borda) = if !ativo {
-                (e.cor("check-bg"), e.cor("color-text-disabled"))
-            } else if marcado {
-                (e.cor("check-bg"), e.cor("check-on-bg"))
-            } else if resp.hovered() {
-                (e.cor("button-quiet-hover"), e.cor("color-text-secondary"))
+        let ponto_de_tab = if *escolhido < n { *escolhido } else { 0 };
+        let mut grupo: Option<Response> = None;
+        let mut mudou = false;
+        let mut mover: Option<usize> = None;
+        for (i, rotulo) in opcoes.iter().enumerate() {
+            let sentido = if i == ponto_de_tab {
+                Sense::click()
             } else {
-                (e.cor("check-bg"), e.cor("check-border"))
+                Sense::CLICK
             };
-            let p = ui.painter();
-            p.circle(
-                centro,
-                raio - e.medidas.borda / 2.0,
-                fundo,
-                Stroke::new(e.medidas.borda, borda),
-            );
-            if marcado {
-                p.circle_filled(
-                    centro,
-                    raio * 0.5,
-                    if ativo {
-                        e.cor("check-on-bg")
-                    } else {
-                        e.cor("color-text-disabled")
-                    },
-                );
+            let id: Id = base.with(i);
+            let (resp, c) = com_rotulo(ui, &e, id, vec2(lado, lado), rotulo, sentido);
+            let marcado = i == *escolhido;
+            resp.widget_info(|| {
+                WidgetInfo::selected(WidgetType::RadioButton, ativo, marcado, *rotulo)
+            });
+            if resp.clicked() && !marcado {
+                *escolhido = i;
+                mudou = true;
             }
             if resp.has_focus() {
-                p.circle_stroke(
-                    centro,
-                    raio + e.medidas.afastamento_foco + e.medidas.largura_foco / 2.0,
-                    e.anel_de_foco(),
-                );
+                ui.memory_mut(|m| {
+                    m.set_focus_lock_filter(
+                        resp.id,
+                        EventFilter {
+                            horizontal_arrows: true,
+                            vertical_arrows: true,
+                            tab: false,
+                            escape: false,
+                        },
+                    );
+                });
+                let delta = ui.input_mut(|inp| {
+                    if inp.consume_key(Modifiers::NONE, Key::ArrowDown)
+                        || inp.consume_key(Modifiers::NONE, Key::ArrowRight)
+                    {
+                        1
+                    } else if inp.consume_key(Modifiers::NONE, Key::ArrowUp)
+                        || inp.consume_key(Modifiers::NONE, Key::ArrowLeft)
+                    {
+                        n - 1
+                    } else {
+                        0
+                    }
+                });
+                if delta != 0 {
+                    mover = Some((i + delta) % n);
+                }
             }
+            if ui.is_rect_visible(c) {
+                let centro = c.center();
+                let raio = lado / 2.0;
+                let (fundo, borda) = if !ativo {
+                    (e.cor("check-bg"), e.cor("color-text-disabled"))
+                } else if marcado {
+                    (e.cor("check-bg"), e.cor("check-on-bg"))
+                } else if resp.hovered() {
+                    (e.cor("button-quiet-hover"), e.cor("color-text-secondary"))
+                } else {
+                    (e.cor("check-bg"), e.cor("check-border"))
+                };
+                let p = ui.painter();
+                p.circle(
+                    centro,
+                    raio - e.medidas.borda / 2.0,
+                    fundo,
+                    Stroke::new(e.medidas.borda, borda),
+                );
+                if marcado {
+                    p.circle_filled(
+                        centro,
+                        raio * 0.5,
+                        if ativo {
+                            e.cor("check-on-bg")
+                        } else {
+                            e.cor("color-text-disabled")
+                        },
+                    );
+                }
+                if resp.has_focus() {
+                    p.circle_stroke(
+                        centro,
+                        raio + e.medidas.afastamento_foco + e.medidas.largura_foco / 2.0,
+                        e.anel_de_foco(),
+                    );
+                }
+            }
+            grupo = Some(match grupo {
+                None => resp,
+                Some(g) => g.union(resp),
+            });
         }
-        grupo = Some(match grupo {
-            None => resp,
-            Some(g) => g.union(resp),
-        });
-    }
-    if let Some(novo) = mover {
-        *escolhido = novo;
-        mudou = true;
-        ui.memory_mut(|m| m.request_focus(base.with(novo)));
-    }
-    let mut grupo = grupo.unwrap_or_else(|| ui.allocate_response(vec2(0.0, 0.0), Sense::hover()));
-    if mudou {
-        grupo.mark_changed();
-    }
-    grupo
+        if let Some(novo) = mover {
+            *escolhido = novo;
+            mudou = true;
+            ui.memory_mut(|m| m.request_focus(base.with(novo)));
+        }
+        let mut grupo =
+            grupo.unwrap_or_else(|| ui.allocate_response(vec2(0.0, 0.0), Sense::hover()));
+        if mudou {
+            grupo.mark_changed();
+        }
+        grupo
+    })
 }
 
 /// Interruptor (switch, `switch-*`): efeito imediato, ao contrário da caixa (que espera
 /// confirmação). Clique, Espaço e Enter alternam; `changed()` diz que mudou.
 pub fn interruptor(ui: &mut Ui, ligado: &mut bool, rotulo: &str) -> Response {
-    let e = EstiloDs::do_contexto(ui.ctx());
-    let alt = e.medidas.icone_p * 1.25;
-    let id = ui.auto_id_with("bancada-interruptor");
-    let (mut resp, c) = com_rotulo(ui, &e, id, vec2(alt * 1.8, alt), rotulo, Sense::click());
-    let ativo = ui.is_enabled();
-    if resp.clicked() {
-        *ligado = !*ligado;
-        resp.mark_changed();
-    }
-    let on = *ligado;
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ativo, on, rotulo));
-    if ui.is_rect_visible(c) {
-        let raio = egui::CornerRadius::same(255);
-        let trilho = if !ativo {
-            e.cor("color-surface-3")
-        } else if on {
-            e.cor("switch-track-on")
-        } else {
-            e.cor("switch-track")
-        };
-        let p = ui.painter();
-        p.rect_filled(c, raio, trilho);
-        if !on {
-            p.rect_stroke(
-                c,
-                raio,
-                Stroke::new(
-                    e.medidas.borda,
-                    if ativo {
-                        e.cor("check-border")
-                    } else {
-                        e.cor("color-text-disabled")
-                    },
-                ),
-                StrokeKind::Inside,
-            );
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        let alt = e.medidas.icone_p * 1.25;
+        let id = ui.auto_id_with("bancada-interruptor");
+        let (mut resp, c) = com_rotulo(ui, &e, id, vec2(alt * 1.8, alt), rotulo, Sense::click());
+        let ativo = ui.is_enabled();
+        if resp.clicked() {
+            *ligado = !*ligado;
+            resp.mark_changed();
         }
-        let folga = alt * 0.16;
-        let d = alt - 2.0 * folga;
-        let x = if on {
-            c.right() - folga - d / 2.0
-        } else {
-            c.left() + folga + d / 2.0
-        };
-        let centro: Pos2 = pos2(x, c.center().y);
-        p.circle_filled(
-            centro,
-            d / 2.0,
-            if ativo {
-                e.cor("switch-thumb")
+        let on = *ligado;
+        resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ativo, on, rotulo));
+        if ui.is_rect_visible(c) {
+            let raio = egui::CornerRadius::same(255);
+            let trilho = if !ativo {
+                e.cor("color-surface-3")
+            } else if on {
+                e.cor("switch-track-on")
             } else {
-                e.cor("color-text-disabled")
-            },
-        );
-        anel(ui, &e, &resp, c, raio);
-    }
-    resp
+                e.cor("switch-track")
+            };
+            let p = ui.painter();
+            p.rect_filled(c, raio, trilho);
+            if !on {
+                p.rect_stroke(
+                    c,
+                    raio,
+                    Stroke::new(
+                        e.medidas.borda,
+                        if ativo {
+                            e.cor("check-border")
+                        } else {
+                            e.cor("color-text-disabled")
+                        },
+                    ),
+                    StrokeKind::Inside,
+                );
+            }
+            let folga = alt * 0.16;
+            let d = alt - 2.0 * folga;
+            let x = if on {
+                c.right() - folga - d / 2.0
+            } else {
+                c.left() + folga + d / 2.0
+            };
+            let centro: Pos2 = pos2(x, c.center().y);
+            p.circle_filled(
+                centro,
+                d / 2.0,
+                if ativo {
+                    e.cor("switch-thumb")
+                } else {
+                    e.cor("color-text-disabled")
+                },
+            );
+            anel(ui, &e, &resp, c, raio);
+        }
+        resp
+    })
 }

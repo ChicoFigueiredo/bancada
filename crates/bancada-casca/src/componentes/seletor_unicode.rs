@@ -215,6 +215,8 @@ struct Estado {
     inserir_pendente: Option<usize>,
     selecao_original: Option<(usize, usize)>,
     carregando_iniciado: bool,
+    /// Cache de `ctx.fonts(..).has_glyph` por caractere (para `ConfigSeletor::so_com_glifo`).
+    cobertura: std::collections::HashMap<char, bool>,
 }
 
 type Compartilhado = Arc<Mutex<Estado>>;
@@ -299,6 +301,7 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
         inserir_pendente: None,
         selecao_original,
         carregando_iniciado: false,
+        cobertura: std::collections::HashMap::new(),
     };
     ctx.data_mut(|d| d.insert_temp::<Compartilhado>(id_estado(), Arc::new(Mutex::new(estado))));
     ctx.request_repaint();
@@ -500,7 +503,37 @@ fn t<'a>(locale: &str, pt: &'a str, en: &'a str) -> &'a str {
     if portugues(locale) { pt } else { en }
 }
 
-fn recarregar(e: &mut Estado, indice: &Indice, memoria: &Memoria) {
+/// Caracteres que não têm glifo próprio por desenho: seletores de variação, junções, a moldura
+/// de teclado e as marcas de etiqueta dos emojis compostos. Ficam fora da checagem de cobertura.
+fn sem_glifo_proprio(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200C}' | '\u{200D}' | '\u{20E3}' | '\u{FE00}'..='\u{FE0F}'
+    ) || ('\u{E0020}'..='\u{E007F}').contains(&c)
+        || ('\u{E0100}'..='\u{E01EF}').contains(&c)
+}
+
+/// Se alguma fonte carregada no `Context` (proporcional ou monoespaçada, com as reservas) tem o
+/// glifo de `c`. Só vale depois do primeiro quadro (antes disso o egui ainda não tem fontes).
+fn alguma_fonte_desenha(ctx: &Context, c: char) -> bool {
+    ctx.fonts_mut(|f| {
+        f.has_glyph(&FontId::proportional(20.0), c) || f.has_glyph(&FontId::monospace(20.0), c)
+    })
+}
+
+/// Se algum glifo carregado desenha o item (`tem_glifo` responde por caractere). Itens do app e
+/// invisíveis/combinantes (mostrados por sigla e código) passam sempre.
+fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(char) -> bool) -> bool {
+    if matches!(item.fonte, Fonte::App { .. }) || item.invisivel_ou_combinante {
+        return true;
+    }
+    item.texto
+        .chars()
+        .filter(|c| !sem_glifo_proprio(*c))
+        .all(tem_glifo)
+}
+
+fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria) {
     let chave = (e.consulta.clone(), e.aba, e.so_aba, e.versao_memoria);
     if e.chave.as_ref() == Some(&chave) {
         return;
@@ -528,6 +561,16 @@ fn recarregar(e: &mut Estado, indice: &Indice, memoria: &Memoria) {
             })
             .collect()
     };
+    if e.config.so_com_glifo {
+        let cobertura = &mut e.cobertura;
+        e.linhas.retain(|l| {
+            item_desenhavel(&l.item, &mut |c| {
+                *cobertura
+                    .entry(c)
+                    .or_insert_with(|| alguma_fonte_desenha(ctx, c))
+            })
+        });
+    }
     e.chave = Some(chave);
     if mudou_a_lista {
         e.selecionado = 0;
@@ -712,8 +755,34 @@ fn tratar_teclas(ctx: &Context, e: &mut Estado, rtl: bool) -> Option<Option<Inse
 
 // -- desenho --------------------------------------------------------------------------------
 
-fn posicao_do_balao(ctx: &Context, ancora: Rect, altura: f32) -> egui::Pos2 {
+/// A tecla da memória temporária do `Context` com o topo da barra de status (a casca grava a
+/// cada quadro). Sem ela, o balão usa a janela inteira.
+fn id_limite_inferior() -> Id {
+    Id::new("bancada.seletor_unicode.limite_inferior")
+}
+
+/// Informa o `y` até onde um balão pode descer (o topo da barra de status). A casca chama a
+/// cada quadro depois de montar a barra; um app sem a casca não precisa chamar.
+pub(crate) fn definir_limite_inferior(ctx: &Context, y: f32) {
+    ctx.data_mut(|d| d.insert_temp(id_limite_inferior(), y));
+}
+
+/// A área onde o balão cabe: a janela, menos a barra de status embaixo.
+fn area_do_balao(ctx: &Context) -> Rect {
     let tela = ctx.content_rect();
+    let limite = ctx
+        .data(|d| d.get_temp::<f32>(id_limite_inferior()))
+        .filter(|y| y.is_finite() && *y > tela.top())
+        .map_or(tela.bottom(), |y| y.min(tela.bottom()));
+    Rect::from_min_max(tela.min, pos2(tela.right(), limite))
+}
+
+fn posicao_do_balao(ctx: &Context, ancora: Rect, altura: f32) -> egui::Pos2 {
+    posicao_na_area(area_do_balao(ctx), ancora, altura)
+}
+
+/// Abaixo da âncora se couber em `tela`; senão acima dela; senão colado na borda de baixo.
+fn posicao_na_area(tela: Rect, ancora: Rect, altura: f32) -> egui::Pos2 {
     let folga = 4.0;
     let abaixo = ancora.left_bottom() + vec2(0.0, folga);
     let mut x = abaixo.x;
@@ -1275,14 +1344,14 @@ pub fn seletor_unicode(ctx: &Context) -> Option<InsercaoUnicode> {
 
     {
         let m = travar(&memoria_arc).clone();
-        recarregar(e, indice, &m);
+        recarregar(e, ctx, indice, &m);
     }
     if let Some(resultado) = tratar_teclas(ctx, e, rtl) {
         return resultado;
     }
     {
         let m = travar(&memoria_arc).clone();
-        recarregar(e, indice, &m);
+        recarregar(e, ctx, indice, &m);
     }
     if let Some(z) = e.foco_pendente.take() {
         if z != Zona::Busca {
@@ -1310,7 +1379,7 @@ pub fn seletor_unicode(ctx: &Context) -> Option<InsercaoUnicode> {
     let saida = Area::new(id_area())
         .order(Order::Foreground)
         .fixed_pos(pos)
-        .constrain(true)
+        .constrain_to(area_do_balao(ctx))
         .show(ctx, |ui| {
             moldura.show(ui, |ui| desenhar(ui, e, &cores, rtl, &memoria));
         });
@@ -1374,6 +1443,66 @@ fn desenhar_carregando(ctx: &Context, e: &Estado, cores: &Cores) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_com_glifo_esconde_o_que_nenhuma_fonte_desenha() {
+        let ctx = Context::default();
+        let mut saida = ctx.run_ui(egui::RawInput::default(), |_| {});
+        saida.textures_delta.clear();
+        assert!(bancada_unicode::ConfigSeletor::math().so_com_glifo);
+        assert!(!bancada_unicode::ConfigSeletor::default().so_com_glifo);
+        let mut tem = |c: char| alguma_fonte_desenha(&ctx, c);
+        assert!(
+            item_desenhavel(&item_do_app("a"), &mut tem),
+            "app passa sempre"
+        );
+        let mut unicode = item_do_app("α");
+        unicode.fonte = Fonte::Unicode;
+        assert!(item_desenhavel(&unicode, &mut tem), "grego tem glifo");
+        // U+0606 (raiz cúbica árabe-índica) não tem glifo nas fontes padrão do egui.
+        let mut sem = item_do_app("\u{0606}");
+        sem.fonte = Fonte::Unicode;
+        assert!(!alguma_fonte_desenha(&ctx, '\u{0606}'));
+        assert!(!item_desenhavel(&sem, &mut tem), "sem glifo some");
+        // Seletor de variação e junção não entram na conta.
+        let mut emoji = item_do_app("a\u{FE0F}\u{200D}");
+        emoji.fonte = Fonte::Unicode;
+        assert!(item_desenhavel(&emoji, &mut tem));
+    }
+
+    fn tela() -> Rect {
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0))
+    }
+
+    #[test]
+    fn balao_abre_para_cima_quando_nao_cabe_acima_da_barra_de_status() {
+        // Janela de 700, barra de status a partir de 676: a âncora em 400 deixaria o balão
+        // (altura 300) descer até 704 e cobrir a barra.
+        let util = Rect::from_min_max(tela().min, pos2(1000.0, 676.0));
+        let ancora = Rect::from_min_size(pos2(100.0, 380.0), vec2(200.0, 20.0));
+        let p = posicao_na_area(util, ancora, 300.0);
+        assert!(p.y + 300.0 <= util.bottom(), "não passa do limite: {p:?}");
+        assert!(p.y < ancora.top(), "abriu para cima da âncora");
+        // Sem o limite (janela inteira) ele cabe embaixo.
+        let p = posicao_na_area(tela(), ancora, 280.0);
+        assert!(p.y > ancora.bottom());
+    }
+
+    #[test]
+    fn area_do_balao_para_no_topo_da_barra_de_status() {
+        let ctx = Context::default();
+        let mut saida = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(tela()),
+                ..egui::RawInput::default()
+            },
+            |_| {},
+        );
+        saida.textures_delta.clear();
+        assert!((area_do_balao(&ctx).bottom() - 700.0).abs() < f32::EPSILON);
+        definir_limite_inferior(&ctx, 676.0);
+        assert!((area_do_balao(&ctx).bottom() - 676.0).abs() < f32::EPSILON);
+    }
 
     fn item_do_app(texto: &str) -> Item {
         let mut it = Item {

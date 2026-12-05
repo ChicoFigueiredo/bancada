@@ -170,8 +170,13 @@ impl<'a> Consulta<'a> {
                 return false;
             }
             let max = if n >= 8 { 2 } else { 1 };
-            let achou = palavras(&b.termos)
-                .any(|w| w.len().abs_diff(tok.len()) <= max && proximas(tok, w, max));
+            // A palavra do nome também precisa ter 4 letras ou mais: sem isso "raiz" aproximava
+            // "RAI" (nome de 50 letras KIRAT RAI) por uma remoção.
+            let achou = palavras(&b.termos).any(|w| {
+                w.chars().count() >= 4
+                    && w.len().abs_diff(tok.len()) <= max
+                    && proximas(tok, w, max)
+            });
             if !achou {
                 return false;
             }

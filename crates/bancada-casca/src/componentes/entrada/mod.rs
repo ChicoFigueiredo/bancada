@@ -230,43 +230,45 @@ impl<'a> Campo<'a> {
         msg_invalido: &str,
         corpo: impl FnOnce(&mut Ui, Option<Id>) -> (Response, bool),
     ) -> Response {
-        let e = EstiloDs::do_contexto(ui.ctx());
-        super::estilo::caber_na_linha(ui, self.largura_efetiva(ui, &e));
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
-            let cor_rotulo = if ui.is_enabled() {
-                e.cor("field-label")
-            } else {
-                e.cor("color-text-disabled")
-            };
-            let rid = (!self.rotulo.is_empty()).then(|| {
-                let texto = RichText::new(self.rotulo)
-                    .font(e.fonte_corpo())
-                    .color(cor_rotulo);
-                ui.add(
-                    egui::Label::new(texto)
-                        .selectable(false)
-                        .wrap_mode(egui::TextWrapMode::Extend),
-                )
-                .id
-            });
-            let (resposta, invalido) = corpo(ui, rid);
-            let mensagem = self
-                .erro
-                .map(|m| (m, true))
-                .or(invalido.then_some((msg_invalido, true)))
-                .or(self.ajuda.map(|a| (a, false)));
-            if let Some((texto, erro)) = mensagem {
-                let cor = if erro {
-                    e.cor("field-border-error")
+        crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+            let e = EstiloDs::do_contexto(ui.ctx());
+            super::estilo::caber_na_linha(ui, self.largura_efetiva(ui, &e));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
+                let cor_rotulo = if ui.is_enabled() {
+                    e.cor("field-label")
                 } else {
-                    e.cor("field-help")
+                    e.cor("color-text-disabled")
                 };
-                ui.label(RichText::new(texto).font(e.fonte_auxiliar()).color(cor));
-            }
-            resposta
+                let rid = (!self.rotulo.is_empty()).then(|| {
+                    let texto = RichText::new(self.rotulo)
+                        .font(e.fonte_corpo())
+                        .color(cor_rotulo);
+                    ui.add(
+                        egui::Label::new(texto)
+                            .selectable(false)
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    )
+                    .id
+                });
+                let (resposta, invalido) = corpo(ui, rid);
+                let mensagem = self
+                    .erro
+                    .map(|m| (m, true))
+                    .or(invalido.then_some((msg_invalido, true)))
+                    .or(self.ajuda.map(|a| (a, false)));
+                if let Some((texto, erro)) = mensagem {
+                    let cor = if erro {
+                        e.cor("field-border-error")
+                    } else {
+                        e.cor("field-help")
+                    };
+                    ui.label(RichText::new(texto).font(e.fonte_auxiliar()).color(cor));
+                }
+                resposta
+            })
+            .inner
         })
-        .inner
     }
 
     fn campo_de_texto(

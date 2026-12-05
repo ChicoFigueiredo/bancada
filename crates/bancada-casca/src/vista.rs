@@ -20,8 +20,8 @@ use egui::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
-mod barra_de_titulo;
 pub(crate) mod arquivo;
+mod barra_de_titulo;
 pub(crate) mod dica;
 mod estados;
 pub mod glifos;
@@ -1437,7 +1437,7 @@ fn barra_de_status<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
     let erros = casca.estado.erros.clone();
     let icones = casca.estado.icones.clone();
     let mut clicado = None;
-    egui::Panel::bottom("casca.status")
+    let painel = egui::Panel::bottom("casca.status")
         .exact_size(m.altura_status)
         .frame(
             Frame::new()
@@ -1497,6 +1497,11 @@ fn barra_de_status<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui) {
                 });
             });
         });
+    // Balões (seletor Unicode) param acima da barra de status.
+    crate::componentes::seletor_unicode::definir_limite_inferior(
+        ui.ctx(),
+        painel.response.rect.top(),
+    );
     if let Some(id) = clicado {
         casca.app.ao_clicar_status(ui.ctx(), &id);
     }

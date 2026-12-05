@@ -273,127 +273,129 @@ fn largura_da_reserva(b: &Botao<'_>, icone: Option<&egui::Galley>, icone_p: f32)
 }
 
 fn desenhar(ui: &mut Ui, b: Botao<'_>) -> Response {
-    let e = EstiloDs::do_contexto(ui.ctx());
-    let m = e.medidas;
-    let forma = b.forma;
-    let habilitado = ui.is_enabled() && b.motivo.is_none();
-    let ativo = habilitado && !b.ocupado;
-    let selecionado = b.selecionado == Some(true);
-    let fg = paleta(
-        &e,
-        b.variante,
-        !habilitado,
-        selecionado,
-        b.padrao,
-        false,
-        false,
-    )
-    .fg;
-
-    let mostra_rotulo = !(b.somente_icone && b.icone.is_some()) && !forma.seta_unica;
-    let rotulo = mostra_rotulo.then(|| {
-        ui.painter()
-            .layout_no_wrap(b.rotulo.to_owned(), e.fonte_corpo(), fg)
-    });
-    let icone = b.icone.as_ref().map(|rt| {
-        WidgetText::from(rt.clone()).into_galley(
-            ui,
-            Some(TextWrapMode::Extend),
-            f32::INFINITY,
-            TextStyle::Button,
-        )
-    });
-    let lado_seta = m.icone_p * 0.6;
-    let tem_icone = icone.is_some();
-    let largura_icone = largura_da_reserva(&b, icone.as_deref(), m.icone_p);
-    let tem_reserva = largura_icone > 0.0;
-    let largura_texto = rotulo.as_ref().map_or(0.0, |g| g.size().x);
-    let quadrado = (b.somente_icone && tem_icone) || forma.seta_unica;
-    let largura = if quadrado {
-        m.altura_controle
-    } else {
-        let miolo = largura_icone
-            + if tem_reserva && mostra_rotulo {
-                m.vao
-            } else {
-                0.0
-            }
-            + largura_texto
-            + if forma.seta_final {
-                m.vao + lado_seta
-            } else {
-                0.0
-            };
-        (2.0 * m.respiro_controle + miolo).max(m.altura_controle)
-    };
-    let tamanho = if forma.largura_total {
-        vec2(ui.available_width().max(largura), m.altura_controle)
-    } else {
-        vec2(largura, m.altura_controle)
-    };
-    let sentido = if ativo {
-        Sense::click()
-    } else {
-        Sense::focusable_noninteractive()
-    };
-    let (rect, mut resp) = match b.id {
-        Some(id) => {
-            let (rect, _) = ui.allocate_exact_size(tamanho, Sense::hover());
-            (rect, ui.interact(rect, id, sentido))
-        }
-        None => ui.allocate_exact_size(tamanho, sentido),
-    };
-
-    // Ação padrão: o Enter, sem foco em outro controle, vale como clique.
-    if b.padrao
-        && ativo
-        && !resp.has_focus()
-        && ui.input(|i| i.key_pressed(Key::Enter))
-        && ui.memory(|mem| mem.focused().is_none())
-    {
-        resp.flags.insert(Flags::FAKE_PRIMARY_CLICKED);
-    }
-
-    let (rotulo_a11y, ligado) = (b.rotulo, b.selecionado);
-    resp.widget_info(|| match ligado {
-        Some(l) => WidgetInfo::selected(WidgetType::Button, ativo, l, rotulo_a11y),
-        None => WidgetInfo::labeled(WidgetType::Button, ativo, rotulo_a11y),
-    });
-
-    if ui.is_rect_visible(rect) {
-        let raio = forma.cantos.unwrap_or_else(|| e.raio(2));
-        let p = paleta(
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        let m = e.medidas;
+        let forma = b.forma;
+        let habilitado = ui.is_enabled() && b.motivo.is_none();
+        let ativo = habilitado && !b.ocupado;
+        let selecionado = b.selecionado == Some(true);
+        let fg = paleta(
             &e,
             b.variante,
             !habilitado,
             selecionado,
             b.padrao,
-            ativo && resp.hovered(),
-            ativo && resp.is_pointer_button_down_on(),
-        );
-        let borda = p.borda.map_or(Stroke::NONE, |c| Stroke::new(m.borda, c));
-        ui.painter()
-            .rect(rect, raio, p.fundo, borda, StrokeKind::Inside);
-        if forma.divisor {
-            let x = rect.left() + m.borda / 2.0;
-            ui.painter().line_segment(
-                [
-                    Pos2::new(x, rect.top() + 4.0),
-                    Pos2::new(x, rect.bottom() - 4.0),
-                ],
-                Stroke::new(m.borda, p.fg.gamma_multiply(0.4)),
-            );
-        }
-        pintar_conteudo(ui, &e, &b, &forma, rect, &p, rotulo, icone, lado_seta);
-        e.desenhar_foco(ui, &resp, raio);
-    }
+            false,
+            false,
+        )
+        .fg;
 
-    if let Some(motivo) = b.motivo {
-        resp = resp.on_hover_text(motivo);
-    } else if b.somente_icone || forma.seta_unica {
-        resp = resp.on_hover_text(b.rotulo);
-    }
-    resp
+        let mostra_rotulo = !(b.somente_icone && b.icone.is_some()) && !forma.seta_unica;
+        let rotulo = mostra_rotulo.then(|| {
+            ui.painter()
+                .layout_no_wrap(b.rotulo.to_owned(), e.fonte_corpo(), fg)
+        });
+        let icone = b.icone.as_ref().map(|rt| {
+            WidgetText::from(rt.clone()).into_galley(
+                ui,
+                Some(TextWrapMode::Extend),
+                f32::INFINITY,
+                TextStyle::Button,
+            )
+        });
+        let lado_seta = m.icone_p * 0.6;
+        let tem_icone = icone.is_some();
+        let largura_icone = largura_da_reserva(&b, icone.as_deref(), m.icone_p);
+        let tem_reserva = largura_icone > 0.0;
+        let largura_texto = rotulo.as_ref().map_or(0.0, |g| g.size().x);
+        let quadrado = (b.somente_icone && tem_icone) || forma.seta_unica;
+        let largura = if quadrado {
+            m.altura_controle
+        } else {
+            let miolo = largura_icone
+                + if tem_reserva && mostra_rotulo {
+                    m.vao
+                } else {
+                    0.0
+                }
+                + largura_texto
+                + if forma.seta_final {
+                    m.vao + lado_seta
+                } else {
+                    0.0
+                };
+            (2.0 * m.respiro_controle + miolo).max(m.altura_controle)
+        };
+        let tamanho = if forma.largura_total {
+            vec2(ui.available_width().max(largura), m.altura_controle)
+        } else {
+            vec2(largura, m.altura_controle)
+        };
+        let sentido = if ativo {
+            Sense::click()
+        } else {
+            Sense::focusable_noninteractive()
+        };
+        let (rect, mut resp) = match b.id {
+            Some(id) => {
+                let (rect, _) = ui.allocate_exact_size(tamanho, Sense::hover());
+                (rect, ui.interact(rect, id, sentido))
+            }
+            None => ui.allocate_exact_size(tamanho, sentido),
+        };
+
+        // Ação padrão: o Enter, sem foco em outro controle, vale como clique.
+        if b.padrao
+            && ativo
+            && !resp.has_focus()
+            && ui.input(|i| i.key_pressed(Key::Enter))
+            && ui.memory(|mem| mem.focused().is_none())
+        {
+            resp.flags.insert(Flags::FAKE_PRIMARY_CLICKED);
+        }
+
+        let (rotulo_a11y, ligado) = (b.rotulo, b.selecionado);
+        resp.widget_info(|| match ligado {
+            Some(l) => WidgetInfo::selected(WidgetType::Button, ativo, l, rotulo_a11y),
+            None => WidgetInfo::labeled(WidgetType::Button, ativo, rotulo_a11y),
+        });
+
+        if ui.is_rect_visible(rect) {
+            let raio = forma.cantos.unwrap_or_else(|| e.raio(2));
+            let p = paleta(
+                &e,
+                b.variante,
+                !habilitado,
+                selecionado,
+                b.padrao,
+                ativo && resp.hovered(),
+                ativo && resp.is_pointer_button_down_on(),
+            );
+            let borda = p.borda.map_or(Stroke::NONE, |c| Stroke::new(m.borda, c));
+            ui.painter()
+                .rect(rect, raio, p.fundo, borda, StrokeKind::Inside);
+            if forma.divisor {
+                let x = rect.left() + m.borda / 2.0;
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(x, rect.top() + 4.0),
+                        Pos2::new(x, rect.bottom() - 4.0),
+                    ],
+                    Stroke::new(m.borda, p.fg.gamma_multiply(0.4)),
+                );
+            }
+            pintar_conteudo(ui, &e, &b, &forma, rect, &p, rotulo, icone, lado_seta);
+            e.desenhar_foco(ui, &resp, raio);
+        }
+
+        if let Some(motivo) = b.motivo {
+            resp = resp.on_hover_text(motivo);
+        } else if b.somente_icone || forma.seta_unica {
+            resp = resp.on_hover_text(b.rotulo);
+        }
+        resp
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

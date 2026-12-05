@@ -7,6 +7,12 @@
 - **`Pedido::AbrirGrupoRecolhido { aba, grupo }`** (e `abrir_grupo_recolhido(ctx, aba, grupo)`): abre por código o painel de um grupo recolhido do Ribbon, para capturas; o pedido espera alguns quadros até o grupo aparecer recolhido.
 - **Idioma da casca**: `Idioma { PtBr, EnUs }`, `ConfigCasca::idioma` (padrão `PtBr`) e `Textos::en_us()`; as Ações comuns (`editar.*`, `inserir.simbolo`, `arquivo.*`) têm rótulo, dica e motivo em en-US, e o que não tem tradução cai no pt-BR.
 - **`CelulaNotebook`: modo moldura e estado `Desatualizada`.**
+- **`ConfigSeletor::so_com_glifo`** (ligado em `math()`): o seletor Unicode esconde os caracteres que nenhuma fonte carregada no `Context` desenha (U+0606–0608, U+2052, parte do bloco Letterlike), em vez de mostrar quadrado ou hexadecimal.
+
+### Corrigido
+- **Desabilitado esmaece de novo com Design System**: `disabled_alpha` ficava em 1,0 e rótulo e slider nativos desabilitados eram idênticos aos habilitados; agora é 0,5 e os componentes do DS restauram a opacidade do `Ui` (`sem_esmaecer_de_novo`) para não aplicar o alfa duas vezes.
+- **Busca do seletor Unicode**: "raiz" não traz mais ~50 caracteres KIRAT RAI; a aproximação por erro de digitação só considera palavras de 4 letras ou mais.
+- **Balão do seletor Unicode** não cobre mais a barra de status: fica na área acima dela e abre para cima da âncora quando não cabe embaixo.
 
 ## 2.0.0 — Design System
 
