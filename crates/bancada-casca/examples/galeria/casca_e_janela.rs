@@ -6,7 +6,9 @@ use crate::ficha::{Estado, Ficha};
 use bancada_casca::casca::ids;
 use bancada_casca::egui::{self, RichText};
 use bancada_casca::janela::{CapacidadesDaJanela, HostDeJanela};
-use bancada_casca::{Pedido, abrir_flutuante, executar, link_item, pedir};
+use bancada_casca::{
+    EstiloDeRolagem, Pedido, abrir_flutuante, definir_rolagem, executar, link_item, pedir,
+};
 
 const ESTADOS_BASE: &[Estado] = &[
     Estado::Padrao,
@@ -280,6 +282,18 @@ pub const FICHAS: &[Ficha] = &[
         acessibilidade: "Alvos mínimos de toque seguem a Densidade e crescem com a Escala; a Escala é gravada nas Preferências.",
         exemplo: "pedir(ctx, Pedido::Escala(1.25));",
     },
+    Ficha {
+        nome: "Barras de rolagem",
+        api: "ConfigCasca::rolagem, Pedido::DefinirRolagem, definir_rolagem, EstiloDeRolagem",
+        proposito: "Barra de rolagem sempre visível nas áreas roláveis (`egui::ScrollArea`), com largura da Densidade.",
+        quando_usar: "Sólida (padrão) reserva espaço e nunca some; Flutuante cobre o conteúdo, fina, e engrossa no hover.",
+        tokens: &["color-control-bg", "color-text-primary"],
+        variantes: &["Sólida", "Flutuante"],
+        estados: &[Estado::Padrao, Estado::Hover, Estado::Pressionado],
+        teclado: "Roda do mouse e arrastar a alça; PageUp/PageDown e setas dentro da área.",
+        acessibilidade: "A alça parada tem contraste de pelo menos 3:1 com o trilho em todos os temas.",
+        exemplo: "definir_rolagem(ctx, EstiloDeRolagem::Flutuante);",
+    },
 ];
 
 /// O nome do host como o usuário o conhece (o `Debug` da enumeração escreveria "MacOs").
@@ -382,6 +396,23 @@ impl Demo {
                 }
             }
         });
+        cabecalho(ui, 12);
+        ui.horizontal(|ui| {
+            if ui.button("Sólida").clicked() {
+                definir_rolagem(&ctx, EstiloDeRolagem::Solida);
+            }
+            if ui.button("Flutuante").clicked() {
+                definir_rolagem(&ctx, EstiloDeRolagem::Flutuante);
+            }
+        });
+        egui::ScrollArea::vertical()
+            .id_salt("demo-rolagem")
+            .max_height(96.0)
+            .show(ui, |ui| {
+                for i in 1..=20 {
+                    ui.label(format!("Linha {i} da área rolável"));
+                }
+            });
     }
 }
 

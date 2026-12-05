@@ -140,3 +140,4 @@ Checklist:
 - RTL: o egui não suporta `Grid` invertido, então a galeria só espelha os painéis.
 - Acessibilidade: o egui 0.36 não expõe `expanded`, `level`, `haspopup` nem estado misto do checkbox. As fichas registram cada caso.
 - Movimento reduzido: o egui não lê a preferência do sistema. `animation_time == 0` ou `feedback::definir_movimento_reduzido` desligam as animações.
+- **Barras de rolagem (2.0.x):** o tema da casca define `spacing.scroll`: barra sólida visível (10 px na Densidade padrão), que reserva espaço ao lado do conteúdo. O app que forçava `ScrollStyle::solid()` pode remover o código; `ConfigCasca::rolagem(EstiloDeRolagem::Flutuante)` ou `definir_rolagem(ctx, ..)` escolhem a barra fina sobre o conteúdo (ainda visível parada). Quem fixa `style.spacing.scroll` no próprio `Context` depois da casca continua mandando.

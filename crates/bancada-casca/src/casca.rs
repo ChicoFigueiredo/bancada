@@ -13,7 +13,7 @@ use crate::pedidos::{self, Pedido};
 use crate::persistencia::{self, JanelaSalva, Persistencia};
 use crate::plataforma::{Plataforma, plataforma_padrao};
 use crate::ribbon::{self, EstadoRibbon, KeyTips, ModoRibbon, ResultadoKeyTip};
-use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, TemaAtivo};
+use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, EstiloDeRolagem, TemaAtivo};
 use egui::{Key, PointerButton};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -74,6 +74,8 @@ pub struct ConfigCasca {
     pub tema_inicial: String,
     pub densidade: Densidade,
     pub escala: f32,
+    /// Estilo das barras de rolagem (padrão: sólida, sempre visível). Ver [`EstiloDeRolagem`].
+    pub rolagem: EstiloDeRolagem,
     /// Os ícones do app. A casca sempre acrescenta embaixo o conjunto-base
     /// ([`FamiliaDeIcones::com_base`]) como reserva: o glifo do app vence quando o nome existe
     /// nos dois; o que o app não define cai no conjunto-base em vez de ficar sem ícone.
@@ -132,6 +134,7 @@ impl ConfigCasca {
             tema_inicial: String::new(),
             densidade: Densidade::Padrao,
             escala: 1.0,
+            rolagem: EstiloDeRolagem::default(),
             icones: FamiliaDeIcones::sem_fonte(),
             textos: Textos::pt_br(),
             idioma: Idioma::PtBr,
@@ -152,6 +155,12 @@ impl ConfigCasca {
     /// Escolhe o idioma dos textos da casca.
     pub fn idioma(mut self, idioma: Idioma) -> Self {
         self.idioma = idioma;
+        self
+    }
+
+    /// Escolhe o estilo das barras de rolagem.
+    pub fn rolagem(mut self, rolagem: EstiloDeRolagem) -> Self {
+        self.rolagem = rolagem;
         self
     }
 
@@ -493,12 +502,10 @@ impl<A: AppCasca> Casca<A> {
         } else {
             config.tema_inicial.as_str()
         };
-        let tema = Arc::new(TemaAtivo::novo(
-            &catalogo,
-            tema_inicial,
-            config.densidade,
-            config.escala,
-        )?);
+        let tema = Arc::new(
+            TemaAtivo::novo(&catalogo, tema_inicial, config.densidade, config.escala)?
+                .com_rolagem(config.rolagem),
+        );
         let tema_de_reserva = tema.tema.id.clone();
         let historico = Historico::novo(app.rota_inicial());
         let mut persistencia = Persistencia::nova();
@@ -1087,6 +1094,17 @@ impl<A: AppCasca> Casca<A> {
         self.estado.textos = atuais.com_idioma(idioma);
     }
 
+    /// Troca o estilo das barras de rolagem em tempo de execução (o mesmo que
+    /// [`Pedido::DefinirRolagem`]); vale a partir do próximo quadro.
+    pub fn definir_rolagem(&mut self, rolagem: EstiloDeRolagem) {
+        if self.estado.tema.rolagem == rolagem {
+            return;
+        }
+        let novo = (*self.estado.tema).clone().com_rolagem(rolagem);
+        self.estado.tema = Arc::new(novo);
+        self.estado.tema_aplicado = false;
+    }
+
     /// Troca o Tema, a Densidade ou a Escala (o que vier `Some`).
     pub fn definir_aparencia(
         &mut self,
@@ -1103,8 +1121,9 @@ impl<A: AppCasca> Casca<A> {
         }
         let densidade = densidade.unwrap_or(atual.densidade);
         let escala = escala.unwrap_or(atual.escala).clamp(0.5, 3.0);
+        let rolagem = atual.rolagem;
         if let Ok(novo) = TemaAtivo::novo(&self.estado.catalogo, &tema_id, densidade, escala) {
-            self.estado.tema = Arc::new(novo);
+            self.estado.tema = Arc::new(novo.com_rolagem(rolagem));
             self.estado.tema_aplicado = false;
         }
     }
@@ -1143,6 +1162,7 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),
             Pedido::DefinirIdioma(i) => self.definir_idioma(i),
+            Pedido::DefinirRolagem(r) => self.definir_rolagem(r),
             Pedido::AbrirPaleta => self.estado.paleta.abrir(),
             Pedido::Maximizar(id) => self.maximizar(id),
             Pedido::Restaurar => self.restaurar(),
@@ -1376,7 +1396,11 @@ impl<A: AppCasca> Casca<A> {
                     _ => return true,
                 };
                 let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers).or_else(|| {
-                    crate::comandos_comuns::refazer_por_ctrl_shift_z(&quadro.acoes, *key, *modifiers)
+                    crate::comandos_comuns::refazer_por_ctrl_shift_z(
+                        &quadro.acoes,
+                        *key,
+                        *modifiers,
+                    )
                 }) else {
                     return true;
                 };

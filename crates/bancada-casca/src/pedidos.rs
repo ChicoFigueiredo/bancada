@@ -4,7 +4,7 @@
 
 use crate::i18n::Idioma;
 use crate::navegacao::{Local, Rota};
-use crate::tema::Densidade;
+use crate::tema::{Densidade, EstiloDeRolagem};
 use egui::{Response, Ui};
 
 /// Um pedido à casca.
@@ -52,6 +52,11 @@ pub enum Pedido {
     /// [`Textos`]: crate::i18n::Textos
     /// [`Casca::definir_idioma`]: crate::Casca::definir_idioma
     DefinirIdioma(Idioma),
+    /// Troca o estilo das barras de rolagem (sólida ou flutuante visível); vale no quadro
+    /// seguinte (o mesmo que [`Casca::definir_rolagem`]).
+    ///
+    /// [`Casca::definir_rolagem`]: crate::Casca::definir_rolagem
+    DefinirRolagem(EstiloDeRolagem),
 }
 
 fn id_fila() -> egui::Id {
@@ -136,6 +141,11 @@ pub(crate) fn publicar_maximizado(ctx: &egui::Context, id: Option<&str>) {
 /// Troca o idioma dos textos da casca (ver [`Pedido::DefinirIdioma`]).
 pub fn definir_idioma(ctx: &egui::Context, idioma: Idioma) {
     pedir(ctx, Pedido::DefinirIdioma(idioma));
+}
+
+/// Troca o estilo das barras de rolagem (ver [`Pedido::DefinirRolagem`]).
+pub fn definir_rolagem(ctx: &egui::Context, rolagem: EstiloDeRolagem) {
+    pedir(ctx, Pedido::DefinirRolagem(rolagem));
 }
 
 /// Executa uma Ação da lista única.

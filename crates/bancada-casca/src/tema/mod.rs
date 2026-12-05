@@ -62,6 +62,70 @@ impl Densidade {
     }
 }
 
+/// Como as barras de rolagem (`egui::ScrollArea`) aparecem. O egui só pinta a alça com a cor da
+/// tinta (`ink`) em opacidades por estado e o trilho com `color-control-bg`, então o estilo
+/// escolhe geometria e opacidades, não cores de widget (que o deslizante e outros dividem).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EstiloDeRolagem {
+    /// Barra sempre visível, de largura fixa, que reserva espaço ao lado do conteúdo (não o
+    /// cobre). Padrão: nunca some, então o usuário sempre vê que há mais conteúdo.
+    #[default]
+    Solida,
+    /// Barra fina sobre o conteúdo, sem reservar espaço, que engrossa ao passar o mouse. Fica
+    /// visível mesmo parada (alça com opacidade mínima alta), ao contrário do padrão do egui.
+    Flutuante,
+}
+
+impl EstiloDeRolagem {
+    pub const TODOS: [EstiloDeRolagem; 2] = [EstiloDeRolagem::Solida, EstiloDeRolagem::Flutuante];
+
+    /// O `ScrollStyle` do egui para este estilo, com a largura da barra vinda das [`Medidas`].
+    pub fn estilo_egui(self, m: &Medidas) -> egui::style::ScrollStyle {
+        let largura = m.largura_rolagem;
+        match self {
+            // O `solid()` do egui pinta a alça com `widgets.*.bg_fill` (o mesmo do deslizante,
+            // com `slider-thumb` escuro no hover: a alça sumiria). Aqui a barra é "flutuante"
+            // do ponto de vista do egui, com largura fixa e espaço reservado, e a cor vem da
+            // tinta por opacidade de estado.
+            EstiloDeRolagem::Solida => egui::style::ScrollStyle {
+                floating: true,
+                bar_width: largura,
+                floating_width: largura,
+                floating_allocated_width: largura + 4.0,
+                bar_inner_margin: 2.0,
+                bar_outer_margin: 2.0,
+                handle_min_length: (largura * 2.5).round(),
+                foreground_color: true,
+                dormant_background_opacity: 1.0,
+                active_background_opacity: 1.0,
+                interact_background_opacity: 1.0,
+                dormant_handle_opacity: 0.7,
+                active_handle_opacity: 0.8,
+                interact_handle_opacity: 0.9,
+                ..egui::style::ScrollStyle::solid()
+            },
+            EstiloDeRolagem::Flutuante => egui::style::ScrollStyle {
+                bar_width: largura,
+                floating_width: (largura * 0.4).round().max(3.0),
+                floating_allocated_width: 0.0,
+                bar_inner_margin: 2.0,
+                bar_outer_margin: 1.0,
+                handle_min_length: (largura * 2.5).round(),
+                dormant_background_opacity: 0.0,
+                active_background_opacity: 0.6,
+                interact_background_opacity: 0.9,
+                dormant_handle_opacity: 0.45,
+                active_handle_opacity: 0.6,
+                interact_handle_opacity: 0.9,
+                ..egui::style::ScrollStyle::floating()
+            },
+        }
+    }
+}
+
 /// Escalas oferecidas nas Opções (multiplicam todas as medidas).
 pub const ESCALAS: [f32; 6] = [0.9, 1.0, 1.1, 1.25, 1.5, 1.75];
 
@@ -198,6 +262,8 @@ pub struct TemaAtivo {
     pub densidade: Densidade,
     pub escala: f32,
     pub medidas: Medidas,
+    /// Estilo das barras de rolagem (padrão: [`EstiloDeRolagem::Solida`]).
+    pub rolagem: EstiloDeRolagem,
     tokens: Arc<Tokens>,
 }
 
@@ -234,6 +300,8 @@ pub struct Medidas {
     /// Barra de título própria e barra de ferramentas.
     pub altura_titulo: f32,
     pub altura_toolbar: f32,
+    /// Largura da barra de rolagem (10 px na Densidade padrão; 8 na compacta, 12 na confortável).
+    pub largura_rolagem: f32,
 }
 
 impl Medidas {
@@ -275,6 +343,7 @@ impl Medidas {
             borda: m.borda,
             altura_titulo: m.barra_titulo,
             altura_toolbar: m.toolbar,
+            largura_rolagem: (10.0 + 2.0 * passo).max(6.0),
         }
     }
 
@@ -336,6 +405,13 @@ impl Medidas {
             borda: 1.0,
             altura_titulo: 32.0,
             altura_toolbar: m("ribbon-simple-h", 40.0),
+            largura_rolagem: if compacta {
+                8.0
+            } else if confortavel {
+                12.0
+            } else {
+                10.0
+            },
         }
         .confortavel_se(confortavel)
     }
@@ -379,8 +455,15 @@ impl TemaAtivo {
                 None => Medidas::de(catalogo.tokens(), densidade),
             },
             tokens: Arc::new(catalogo.tokens().clone()),
+            rolagem: EstiloDeRolagem::default(),
             tema,
         })
+    }
+
+    /// O mesmo Tema com outro estilo de barra de rolagem.
+    pub fn com_rolagem(mut self, rolagem: EstiloDeRolagem) -> Self {
+        self.rolagem = rolagem;
+        self
     }
 
     pub fn tokens(&self) -> &Tokens {
@@ -583,6 +666,7 @@ pub fn montar_estilo(tema: &TemaAtivo) -> Style {
     sp.menu_margin = Margin::same((m.respiro_painel / 4.0).round() as i8);
     sp.icon_width = m.icone_p;
     sp.icon_width_inner = m.icone_p - 6.0;
+    sp.scroll = tema.rolagem.estilo_egui(m);
     // Deslizantes: alça redonda e trilho preenchido até a alça na cor de destaque (o trilho
     // vazio sozinho some em fundos escuros).
     estilo.visuals.handle_shape = egui::style::HandleShape::Circle;
