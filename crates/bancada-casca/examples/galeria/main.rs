@@ -22,6 +22,7 @@ mod transversais;
 
 use bancada_casca::componentes::estilo::EstiloDs;
 use bancada_casca::egui::{self, RichText};
+use bancada_casca::tema::Densidade;
 use bancada_casca::{
     Aba, Acao, AppCasca, Casca, ConfigCasca, Elo, Grupo, GrupoNavegacao, ItemNavegacao, Local,
     PainelDock, Rota, SegmentoStatus, abrir,
@@ -344,7 +345,7 @@ impl AppCasca for Galeria {
                 .map_or(r.to_owned(), |(_, t, _)| (*t).to_owned())
         };
         if r == "inicio" {
-            vec![Elo::texto("Galeria do Bancada")]
+            vec![Elo::texto(titulo)]
         } else {
             vec![
                 Elo::link("Galeria do Bancada", "inicio"),
@@ -408,7 +409,7 @@ impl AppCasca for Galeria {
         let v = Vigente::do_contexto(ui.ctx());
         let e = EstiloDs::do_contexto(ui.ctx());
         ui.label(format!("Tema: {}", v.id));
-        ui.label(format!("Densidade: {:?}", v.densidade));
+        ui.label(format!("Densidade: {}", nome_da_densidade(v.densidade)));
         ui.label(format!("Escala: {:.0}%", v.escala * 100.0));
         ui.label(format!(
             "Elevação: {}",
@@ -438,6 +439,19 @@ impl AppCasca for Galeria {
     }
 
     fn ao_executar(&mut self, _ctx: &egui::Context, _id: &str) {}
+
+    fn ao_inserir_simbolo(&mut self, ctx: &egui::Context) {
+        entrada::pedir_seletor(ctx);
+    }
+}
+
+/// O nome em pt-BR da Densidade (o `Debug` da enumeração não tem acento).
+fn nome_da_densidade(d: Densidade) -> &'static str {
+    match d {
+        Densidade::Compacta => "Compacta",
+        Densidade::Padrao => "Padrão",
+        Densidade::Confortavel => "Confortável",
+    }
 }
 
 /// `BANCADA_CENA` = `rota` ou `rota|tema` (por exemplo `familia:acoes|bruma-escuro`).

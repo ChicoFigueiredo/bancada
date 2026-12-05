@@ -300,12 +300,19 @@ impl std::error::Error for ErroAbas {}
 /// nunca seria alcançado).
 pub fn validar_abas(abas: &[Aba], acoes: &ListaDeAcoes) -> Result<(), ErroAbas> {
     let mut ids = HashSet::new();
-    let mut keytips = HashSet::from([KEYTIP_ARQUIVO.to_owned()]);
+    // As letras das quatro abas fixas são reservadas; uma aba do app com o id de uma fixa se
+    // funde a ela e pode repetir a letra dela.
+    let mut keytips: HashSet<String> = AbaFixa::TODAS
+        .iter()
+        .map(|f| f.keytip().to_owned())
+        .collect();
     for aba in abas {
         if !ids.insert(aba.id.as_str()) {
             return Err(ErroAbas::IdRepetido(aba.id.clone()));
         }
-        if !aba.keytip.is_empty() && !keytips.insert(aba.keytip.clone()) {
+        let fixa = AbaFixa::TODAS.iter().copied().find(|f| f.id() == aba.id);
+        let mesma_letra_da_fixa = fixa.is_some_and(|f| f.keytip() == aba.keytip);
+        if !aba.keytip.is_empty() && !mesma_letra_da_fixa && !keytips.insert(aba.keytip.clone()) {
             return Err(ErroAbas::KeyTipRepetido(aba.keytip.clone()));
         }
         let mut letras: Vec<&str> = Vec::new();
@@ -497,6 +504,9 @@ pub enum ModoRibbon {
     Recolhido,
 }
 
+/// Quantos quadros o pedido de abrir um grupo recolhido espera o grupo ficar recolhido.
+const QUADROS_DO_PEDIDO_DE_GRUPO: u8 = 6;
+
 /// Estado do Ribbon que persiste entre quadros.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EstadoRibbon {
@@ -511,6 +521,9 @@ pub struct EstadoRibbon {
     pub bastidores_abertos: bool,
     /// Grupo recolhido cujo painel está aberto, como `"<aba>/<grupo>"`.
     pub grupo_aberto: Option<String>,
+    /// Pedido de abrir o painel de um grupo recolhido (`"<aba>/<grupo>"`) e quadros restantes
+    /// para o grupo aparecer recolhido; o corpo o resolve quando mede os degraus.
+    pub grupo_pedido: Option<(String, u8)>,
     /// A última aba fixa que a pessoa escolheu: para onde a Ribbon volta quando a contextual
     /// ativa some.
     pub ultima_fixa: Option<String>,
@@ -566,6 +579,18 @@ impl EstadoRibbon {
             self.bastidores_abertos = false;
             self.selecionar_aba(id);
         }
+    }
+
+    /// Pede o painel de um grupo recolhido (o `Pedido::AbrirGrupoRecolhido`): ativa a aba, abre o
+    /// corpo no modo recolhido e deixa o pedido valer por alguns quadros, até o Ribbon medir os
+    /// grupos e o grupo aparecer recolhido.
+    pub fn pedir_grupo_recolhido(&mut self, aba: &str, grupo: &str) {
+        self.abrir_aba(aba);
+        if self.modo == ModoRibbon::Recolhido {
+            self.corpo_aberto = true;
+        }
+        self.grupo_aberto = None;
+        self.grupo_pedido = Some((format!("{aba}/{grupo}"), QUADROS_DO_PEDIDO_DE_GRUPO));
     }
 
     /// Clique numa guia. Arquivo abre a vista Arquivo (o foco volta à guia ao fechar). Duplo
@@ -1006,7 +1031,7 @@ mod testes {
 
     fn abas() -> Vec<Aba> {
         vec![
-            Aba::nova("inicio", "Início", "I"),
+            Aba::nova("inicio", "Início", "C"),
             Aba::nova("triagem", "Triagem", "T")
                 .grupo(Grupo::novo("t", "Triagem", &["doc", "descartar", "duvida"]))
                 .grupo(Grupo::novo("l", "Lotes", &["enviar"])),
@@ -1038,7 +1063,7 @@ mod testes {
     fn validacao_pega_acao_inexistente_e_keytip_ambiguo() {
         let lista = acoes();
         assert_eq!(validar_abas(&abas(), &lista), Ok(()));
-        let ruim = vec![Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["nao-existe"]))];
+        let ruim = vec![Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["nao-existe"]))];
         assert!(matches!(
             validar_abas(&ruim, &lista),
             Err(ErroAbas::AcaoInexistente { .. })
@@ -1048,7 +1073,7 @@ mod testes {
             Acao::nova("b", "B").keytip("DS"),
         ])
         .unwrap();
-        let ambigua = vec![Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a", "b"]))];
+        let ambigua = vec![Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a", "b"]))];
         assert!(matches!(
             validar_abas(&ambigua, &lista2),
             Err(ErroAbas::KeyTipDeAcaoAmbiguo { .. })
@@ -1057,7 +1082,18 @@ mod testes {
         assert!(matches!(
             validar_abas(&repetida, &lista),
             Err(ErroAbas::KeyTipRepetido(_))
-        ));
+        )); // As letras das abas fixas são reservadas…
+        for letra in ["I", "N", "X"] {
+            assert!(matches!(
+                validar_abas(&[Aba::nova("x", "X", letra)], &lista),
+                Err(ErroAbas::KeyTipRepetido(_))
+            ));
+        }
+        // …mas a aba do app que se funde à fixa (mesmo id) pode repetir a letra dela.
+        assert_eq!(
+            validar_abas(&[Aba::nova(ABA_INICIO, "Início", KEYTIP_INICIO)], &lista),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1225,9 +1261,9 @@ mod testes {
             crate::acoes::Acao::nova("g.opcoes", "Opções").keytip("O"),
         ])
         .unwrap();
-        let ok = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("g.opcoes"));
+        let ok = Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a"]).lancador("g.opcoes"));
         assert!(validar_abas(&[ok], &lista).is_ok());
-        let ruim = Aba::nova("x", "X", "X").grupo(Grupo::novo("g", "G", &["a"]).lancador("nao"));
+        let ruim = Aba::nova("x", "X", "Y").grupo(Grupo::novo("g", "G", &["a"]).lancador("nao"));
         assert!(matches!(
             validar_abas(&[ruim], &lista),
             Err(ErroAbas::AcaoInexistente { .. })

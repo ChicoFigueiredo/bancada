@@ -36,7 +36,9 @@ pub use faixa::{deslizante, deslizante_com_passo, intervalo, intervalo_com_passo
 pub use mascara::{aplicar_mascara, campo_mascarado, desmascarar, mascara_completa};
 pub use numero::{Limites, campo_numero, formatar_numero, ler_numero};
 
+use super::botao_simbolo;
 use super::estilo::EstiloDs;
+use super::seletor_unicode::ConfigSeletor;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{
@@ -112,6 +114,8 @@ pub struct Campo<'a> {
     pub(crate) largura: Option<f32>,
     pub(crate) linhas: usize,
     pub(crate) limpavel: bool,
+    pub(crate) simbolos: bool,
+    pub(crate) config_simbolos: Option<ConfigSeletor>,
     pub(crate) hoje: Option<Data>,
     pub(crate) textos: TextosDoCampo<'a>,
 }
@@ -125,6 +129,52 @@ impl<'a> Campo<'a> {
             linhas: 4,
             ..Self::default()
         }
+    }
+
+    /// Liga (padrão: desligado) o botão Ω fixo na borda direita do campo (só em [`Campo::simples`]
+    /// e [`Campo::multilinha`], editáveis). Clique abre o seletor de símbolos ancorado no campo,
+    /// com `origem` = [`Campo::id_do_texto`]; o foco e o cursor ficam no campo e a largura do
+    /// botão é reservada (o texto não passa por baixo). Quem consome a escolha é o app:
+    ///
+    /// ```ignore
+    /// let origem = Campo::id_do_texto("expr");
+    /// Campo::novo("Expressão").id("expr").com_simbolos().simples(ui, &mut expr);
+    /// if let Some(e) = seletor_unicode(ui.ctx()) && e.origem == origem {
+    ///     inserir_no_campo_por_id(ui.ctx(), origem, &mut expr, &e.texto);
+    /// }
+    /// ```
+    ///
+    /// Nome e dica: "Inserir símbolo (Ctrl+Shift+Espaço)" (`Cmd` no macOS), do Fluent da casca.
+    #[must_use]
+    pub fn com_simbolos(mut self) -> Self {
+        self.simbolos = true;
+        self
+    }
+
+    /// Liga ou desliga o botão Ω conforme `v` ([`Campo::com_simbolos`] é o `true`). Serve para
+    /// desligar depois de [`Campo::config_de_simbolos`], que também o liga.
+    #[must_use]
+    pub fn com_simbolos_se(mut self, v: bool) -> Self {
+        self.simbolos = v;
+        self
+    }
+
+    /// A configuração do seletor aberto pelo botão Ω de [`Campo::com_simbolos`] (itens do app,
+    /// abas, histórico, `locale`). Sem ela vale [`ConfigSeletor::math`]. **Também liga o botão**
+    /// (implica [`Campo::com_simbolos`]); [`Campo::com_simbolos_se`]`(false)` depois o desliga.
+    #[must_use]
+    pub fn config_de_simbolos(mut self, config: ConfigSeletor) -> Self {
+        self.simbolos = true;
+        self.config_simbolos = Some(config);
+        self
+    }
+
+    /// O id do `TextEdit` interno de um campo montado com `.id(id_salt)`: o
+    /// `InsercaoUnicode::origem` do seletor aberto pelo botão Ω e o id para
+    /// `inserir_no_campo_por_id`.
+    #[must_use]
+    pub fn id_do_texto(id_salt: impl Hash + std::fmt::Debug) -> Id {
+        Id::new(id_salt).with("texto")
     }
 
     /// Texto de ajuda sob o campo (substituído pelo erro quando há erro).
@@ -230,37 +280,45 @@ impl<'a> Campo<'a> {
         msg_invalido: &str,
         corpo: impl FnOnce(&mut Ui, Option<Id>) -> (Response, bool),
     ) -> Response {
-        let e = EstiloDs::do_contexto(ui.ctx());
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
-            let cor_rotulo = if ui.is_enabled() {
-                e.cor("field-label")
-            } else {
-                e.cor("color-text-disabled")
-            };
-            let rid = (!self.rotulo.is_empty()).then(|| {
-                let texto = RichText::new(self.rotulo)
-                    .font(e.fonte_corpo())
-                    .color(cor_rotulo);
-                ui.add(egui::Label::new(texto).selectable(false)).id
-            });
-            let (resposta, invalido) = corpo(ui, rid);
-            let mensagem = self
-                .erro
-                .map(|m| (m, true))
-                .or(invalido.then_some((msg_invalido, true)))
-                .or(self.ajuda.map(|a| (a, false)));
-            if let Some((texto, erro)) = mensagem {
-                let cor = if erro {
-                    e.cor("field-border-error")
+        crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+            let e = EstiloDs::do_contexto(ui.ctx());
+            super::estilo::caber_na_linha(ui, self.largura_efetiva(ui, &e));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
+                let cor_rotulo = if ui.is_enabled() {
+                    e.cor("field-label")
                 } else {
-                    e.cor("field-help")
+                    e.cor("color-text-disabled")
                 };
-                ui.label(RichText::new(texto).font(e.fonte_auxiliar()).color(cor));
-            }
-            resposta
+                let rid = (!self.rotulo.is_empty()).then(|| {
+                    let texto = RichText::new(self.rotulo)
+                        .font(e.fonte_corpo())
+                        .color(cor_rotulo);
+                    ui.add(
+                        egui::Label::new(texto)
+                            .selectable(false)
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    )
+                    .id
+                });
+                let (resposta, invalido) = corpo(ui, rid);
+                let mensagem = self
+                    .erro
+                    .map(|m| (m, true))
+                    .or(invalido.then_some((msg_invalido, true)))
+                    .or(self.ajuda.map(|a| (a, false)));
+                if let Some((texto, erro)) = mensagem {
+                    let cor = if erro {
+                        e.cor("field-border-error")
+                    } else {
+                        e.cor("field-help")
+                    };
+                    ui.label(RichText::new(texto).font(e.fonte_auxiliar()).color(cor));
+                }
+                resposta
+            })
+            .inner
         })
-        .inner
     }
 
     fn campo_de_texto(
@@ -275,6 +333,7 @@ impl<'a> Campo<'a> {
         let largura = self.largura_efetiva(ui, &e);
         let leitura = self.somente_leitura;
         let pode_limpar = self.limpavel && !leitura && !texto.is_empty() && !multi;
+        let com_simbolos = self.simbolos && !leitura && senha.is_none();
         self.envolver(ui, self.textos.formato_invalido, |ui, rid| {
             moldura(ui, &e, largura, leitura, self.erro.is_some(), |ui| {
                 let h = altura_interna(&e);
@@ -292,7 +351,8 @@ impl<'a> Campo<'a> {
                         margem_vertical(&e, h)
                     },
                 };
-                let r = ui.horizontal(|ui| {
+                let tinha_foco = ui.memory(|m| m.has_focus(cfg.id));
+                let corpo = |ui: &mut Ui| {
                     ui.spacing_mut().item_spacing.x = e.medidas.vao / 2.0;
                     let alternar = senha.as_deref().map(|v| {
                         if *v {
@@ -302,7 +362,8 @@ impl<'a> Campo<'a> {
                         }
                     });
                     let reserva = alternar.map_or(0.0, |t| largura_do_botao(ui, &e, t))
-                        + if pode_limpar { h } else { 0.0 };
+                        + if pode_limpar { h } else { 0.0 }
+                        + if com_simbolos { h } else { 0.0 };
                     cfg.largura = (ui.available_width() - reserva).max(h);
                     let mut origem: &str = texto.as_str();
                     let mut r = if leitura {
@@ -323,8 +384,29 @@ impl<'a> Campo<'a> {
                         r.mark_changed();
                         r.request_focus();
                     }
+                    if com_simbolos {
+                        let (rect, _) = ui.allocate_exact_size(vec2(h, h), Sense::hover());
+                        if botao_simbolo::botao_simbolo(ui, &e, rect, cfg.id, tinha_foco) {
+                            // Ancora no campo todo (moldura), não só no botão.
+                            let campo = r.rect.union(rect).expand2(vec2(
+                                e.medidas.respiro_controle,
+                                (e.medidas.altura_controle - h) / 2.0,
+                            ));
+                            botao_simbolo::abrir(
+                                ui.ctx(),
+                                campo,
+                                cfg.id,
+                                self.config_simbolos.as_ref(),
+                            );
+                        }
+                    }
                     r
-                });
+                };
+                let r = if multi {
+                    ui.horizontal_top(corpo)
+                } else {
+                    ui.horizontal(corpo)
+                };
                 (r.inner.labelled_por(rid), false)
             })
         })
@@ -628,11 +710,20 @@ pub(crate) fn moldura(
 
 /// Largura de um botão interno de campo com `texto`.
 pub(crate) fn largura_do_botao(ui: &Ui, e: &EstiloDs, texto: &str) -> f32 {
-    let g = ui
-        .painter()
-        .layout_no_wrap(texto.to_owned(), e.fonte_corpo(), e.cor("field-fg"));
-    (g.size().x + 2.0 * e.medidas.vao).max(altura_interna(e))
+    let largura_do_conteudo = if texto == CHEVRON_PARA_BAIXO {
+        e.medidas.icone_p * 0.6
+    } else {
+        ui.painter()
+            .layout_no_wrap(texto.to_owned(), e.fonte_corpo(), e.cor("field-fg"))
+            .size()
+            .x
+    };
+    (largura_do_conteudo + 2.0 * e.medidas.vao).max(altura_interna(e))
 }
+
+/// Texto-marcador de [`botao_interno`] que pede o chevron para baixo desenhado em vetor (as
+/// fontes das famílias não têm ▾, e um caractere ausente viraria o quadradinho de tofu).
+pub(crate) const CHEVRON_PARA_BAIXO: &str = "▾";
 
 /// Botão quieto dentro de um campo (limpar, mostrar/ocultar, stepper, calendário). `dica` é o
 /// nome acessível e a dica de ponteiro.
@@ -666,13 +757,22 @@ pub(crate) fn botao_interno(
         } else {
             e.cor("button-disabled-fg")
         };
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            texto,
-            e.fonte_corpo(),
-            cor,
-        );
+        if texto == CHEVRON_PARA_BAIXO {
+            let lado = e.medidas.icone_p;
+            crate::vista::glifos::Glifo::Chevron(crate::vista::glifos::Direcao::Baixo).pintar(
+                ui.painter(),
+                egui::Rect::from_center_size(rect.center(), vec2(lado, lado)),
+                cor,
+            );
+        } else {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                texto,
+                e.fonte_corpo(),
+                cor,
+            );
+        }
         e.desenhar_foco(ui, &r, e.raio(1));
     }
     if ativo { r.on_hover_text(dica) } else { r }

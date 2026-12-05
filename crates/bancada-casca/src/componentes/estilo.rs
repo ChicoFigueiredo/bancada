@@ -226,8 +226,8 @@ impl EstiloDs {
             .map_or(Terminacao::Redonda, |m| m.terminacao)
     }
 
-    /// A família pede elevação (sombra) no cromo? Bruma e Estúdio sim; Oficina e Alto Contraste
-    /// usam contorno.
+    /// A família pede elevação (sombra) no cromo? Vem de `elevacao_cromo` em
+    /// `design-system.json`: hoje só a Bruma; as demais usam contorno.
     #[must_use]
     pub fn elevacao(&self) -> bool {
         self.metricas().is_none_or(|m| m.elevacao_cromo)
@@ -269,10 +269,7 @@ pub fn legado_de(semantico: &str) -> Option<&'static str> {
 }
 
 /// Semânticos sem par legado direto: a melhor aproximação nos tokens 1.x.
-fn reserva_sem_legado(
-    semantico: &str,
-    cor: impl Fn(&str) -> Option<Color32>,
-) -> Option<Color32> {
+fn reserva_sem_legado(semantico: &str, cor: impl Fn(&str) -> Option<Color32>) -> Option<Color32> {
     let reserva = match semantico {
         "color-surface-0" => "surface-0",
         "color-surface-3" => "surface-3",
@@ -294,6 +291,46 @@ fn reserva_sem_legado(
     cor(reserva)
 }
 
+/// Num layout que quebra linha (`horizontal_wrapped`), passa para a linha de baixo se o que
+/// resta na atual é menor que `largura`. Um campo desenhado num `vertical` não quebra sozinho:
+/// ele só recebe o que sobrou da linha, e rótulo e caixa saíam espremidos ou cortados. Fora de
+/// um layout que quebra linha não faz nada.
+pub(crate) fn caber_na_linha(ui: &mut egui::Ui, largura: f32) {
+    let layout = *ui.layout();
+    if layout.is_horizontal() && layout.main_wrap && largura_visivel(ui) < largura {
+        ui.end_row();
+    }
+}
+
+/// A largura que ainda se vê a partir do cursor: o menor entre o espaço disponível e o que
+/// resta até a borda do recorte. Dentro de áreas roláveis ou mais largas que a janela, o
+/// `available_width` passa da borda visível e o campo saía cortado.
+pub(crate) fn largura_visivel(ui: &egui::Ui) -> f32 {
+    let ate_a_borda = ui.clip_rect().right() - ui.cursor().left();
+    ui.available_width().min(ate_a_borda).max(0.0)
+}
+
+/// Roda `pintar` com a opacidade do `Ui` restaurada quando ele está desabilitado.
+///
+/// `Ui::disable` multiplica a opacidade do pintor por `Visuals::disabled_alpha` (0,5): os
+/// widgets nativos do egui esmaecem assim. Os componentes do Design System já escolhem as cores
+/// do estado desabilitado nos próprios tokens (`color-text-disabled`, `button-disabled-fg`);
+/// deixar o multiplicador agir de novo daria alfa ao quadrado e apagaria o texto (no alto
+/// contraste, AAA, ficava ilegível). A opacidade volta ao valor anterior ao fim, então os
+/// irmãos nativos no mesmo `Ui` continuam esmaecidos.
+pub(crate) fn sem_esmaecer_de_novo<R>(
+    ui: &mut egui::Ui,
+    pintar: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let antes = ui.opacity();
+    if !ui.is_enabled() {
+        ui.set_opacity(1.0);
+    }
+    let r = pintar(ui);
+    ui.set_opacity(antes);
+    r
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod testes {
@@ -311,8 +348,7 @@ mod testes {
     fn todo_token_de_componente_resolve_em_todo_tema() {
         let tokens = include_str!("../../dados-de-exemplo/tokens.json");
         let temas = include_str!("../../dados-de-exemplo/temas.json");
-        let cat =
-            CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
         for t in cat.temas() {
             let e = estilo_de(&cat, &t.id);
             for (nome, _) in COMPONENTES {
@@ -322,6 +358,50 @@ mod testes {
                 assert!(e.tentar_cor(nome).is_some(), "{} sem {nome}", t.id);
             }
         }
+    }
+
+    #[test]
+    fn com_design_system_o_desabilitado_nativo_esmaece() {
+        let tokens = include_str!("../../dados-de-exemplo/tokens.json");
+        let temas = include_str!("../../dados-de-exemplo/temas.json");
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        for t in cat.temas() {
+            let ctx = Context::default();
+            let a = Arc::new(TemaAtivo::novo(&cat, &t.id, Densidade::Padrao, 1.0).unwrap());
+            a.aplicar(&ctx);
+            let alfa = ctx.global_style().visuals.disabled_alpha;
+            assert!(
+                alfa < 1.0,
+                "{}: widget nativo desabilitado não esmaece",
+                t.id
+            );
+        }
+    }
+
+    #[test]
+    fn componente_do_ds_desabilitado_nao_aplica_o_alfa_duas_vezes() {
+        use crate::componentes::testes::executar;
+        let tokens = include_str!("../../dados-de-exemplo/tokens.json");
+        let temas = include_str!("../../dados-de-exemplo/temas.json");
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        let ctx = Context::default();
+        let id = cat.temas()[0].id.clone();
+        Arc::new(TemaAtivo::novo(&cat, &id, Densidade::Padrao, 1.0).unwrap()).aplicar(&ctx);
+        executar(&ctx, |ui| {
+            ui.add_enabled_ui(false, |ui| {
+                let nativo = ui.opacity();
+                assert!(nativo < 1.0, "o Ui desabilitado esmaece o nativo");
+                let dentro = sem_esmaecer_de_novo(ui, |ui| ui.opacity());
+                assert!(
+                    (dentro - 1.0).abs() < f32::EPSILON,
+                    "o DS pinta sem 2o alfa"
+                );
+                assert!(
+                    (ui.opacity() - nativo).abs() < f32::EPSILON,
+                    "restaura ao sair"
+                );
+            });
+        });
     }
 
     #[test]

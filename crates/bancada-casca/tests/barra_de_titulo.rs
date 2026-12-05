@@ -7,9 +7,8 @@ use bancada_casca::egui::{
 };
 use bancada_casca::tema::CatalogoDeTemas;
 use bancada_casca::{
-    Aba, Acao, AppCasca, CapacidadesDaJanela, Casca, ConfigCasca, Decisao, Elo,
-    FechamentoPedido, GrupoNavegacao, HostDeJanela, ItemNavegacao, LadoDosControles, Local,
-    Moldura, Rota,
+    Aba, Acao, AppCasca, CapacidadesDaJanela, Casca, ConfigCasca, Decisao, Elo, FechamentoPedido,
+    GrupoNavegacao, HostDeJanela, ItemNavegacao, LadoDosControles, Local, Moldura, Rota,
 };
 
 const TOKENS: &str = include_str!("../dados-de-exemplo/tokens.json");
@@ -379,6 +378,50 @@ fn lado_inicio_inverte_a_ordem() {
     assert!(mn < mx && mx < fe && fe > 1000.0, "{mn} {mx} {fe}");
     let (mn, mx, fe) = x(LadoDosControles::Inicio);
     assert!(fe < mn && mn < mx && mx < 200.0, "{fe} {mn} {mx}");
+}
+
+#[test]
+fn no_macos_os_controles_sao_tres_circulos_sempre_no_inicio() {
+    // Em todas as famílias (Bancada, Bruma, Oficina…) o lado é o início, na ordem fechar,
+    // minimizar, zoom; cada controle é um círculo pequeno, não o retângulo largo do Windows.
+    for tema in [
+        "bancada-claro",
+        "bruma-escuro",
+        "oficina-claro",
+        "alto-contraste-escuro",
+    ] {
+        let ctx = egui::Context::default();
+        let mut c = casca(false, Moldura::Propria);
+        c.usar_capacidades_da_janela(CapacidadesDaJanela::do_host(HostDeJanela::MacOs));
+        c.definir_aparencia(Some(tema), None, None);
+        assentar(&mut c, &ctx, Host::default());
+        let r = |i: &str| controle(&ctx, i).expect(i).rect;
+        let (fe, mn, mx) = (r("fechar-janela"), r("minimizar"), r("maximizar"));
+        assert!(fe.min.x < mn.min.x && mn.min.x < mx.min.x, "{tema}: ordem");
+        assert!(mx.max.x < 100.0, "{tema}: controles no início, {mx:?}");
+        assert!(fe.width() < 30.0, "{tema}: círculo estreito, {fe:?}");
+    }
+    // Contraprova: no Windows a família Bancada põe os controles no fim.
+    let ctx = egui::Context::default();
+    let mut c = casca(false, Moldura::Propria);
+    c.usar_capacidades_da_janela(CapacidadesDaJanela::do_host(HostDeJanela::Windows));
+    c.definir_aparencia(Some("bancada-claro"), None, None);
+    assentar(&mut c, &ctx, Host::default());
+    assert!(controle(&ctx, "fechar-janela").unwrap().rect.min.x > 1000.0);
+}
+
+#[test]
+fn circulo_do_macos_fecha_e_minimiza_ao_clicar() {
+    let ctx = egui::Context::default();
+    let mut c = casca(false, Moldura::Propria);
+    c.usar_capacidades_da_janela(CapacidadesDaJanela::do_host(HostDeJanela::MacOs));
+    assentar(&mut c, &ctx, Host::default());
+    let centro = controle(&ctx, "minimizar").unwrap().rect.center();
+    let h = Host::default();
+    quadro(&mut c, &ctx, vec![Event::PointerMoved(centro)], h);
+    quadro(&mut c, &ctx, vec![botao(centro, true)], h);
+    let cmds = quadro(&mut c, &ctx, vec![botao(centro, false)], h);
+    assert!(cmds.contains(&ViewportCommand::Minimized(true)), "{cmds:?}");
 }
 
 #[test]

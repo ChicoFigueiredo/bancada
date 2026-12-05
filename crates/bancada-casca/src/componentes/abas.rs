@@ -180,76 +180,79 @@ pub fn abas_de_documento_com_icones(
     ativa: &str,
     icones: &FamiliaDeIcones,
 ) -> Option<EventoDeAbas> {
-    let ctx = ui.ctx().clone();
-    let t = Tinta::do_contexto(&ctx);
-    let icones_prontos = icones.pronta(&ctx);
-    let mut evento = evento_do_teclado(ui, abas, ativa);
-    let mut geometria = GeometriaDasAbas::default();
-    let ativa_anterior: Option<String> = ctx.data(|d| d.get_temp(id_da_geometria().with("ativa")));
-    let mudou_a_ativa = ativa_anterior.as_deref() != Some(ativa);
-    ctx.data_mut(|d| d.insert_temp(id_da_geometria().with("ativa"), ativa.to_owned()));
-    if abas.iter().any(|a| a.ocupado) {
-        ctx.request_repaint_after(std::time::Duration::from_millis(60));
-    }
-    let tempo = ctx.input(|i| i.time);
-
-    let faixa = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-        // O `+` fica fora da rolagem, sempre visível, logo depois das abas.
-        let reserva = ALTURA_PADRAO + GRADE;
-        let rolagem = ScrollArea::horizontal()
-            .id_salt("bancada-abas-de-documento")
-            .auto_shrink([true, false])
-            .max_width((ui.available_width() - reserva).max(LARGURA_MINIMA))
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                ui.horizontal(|ui| {
-                    let mut arrastada: Option<(usize, Response)> = None;
-                    for (i, aba) in abas.iter().enumerate() {
-                        let e = desenhar_aba(
-                            ui,
-                            aba,
-                            aba.id == ativa,
-                            mudou_a_ativa,
-                            &t,
-                            (icones, icones_prontos),
-                            tempo,
-                            &mut geometria,
-                        );
-                        if let Some(e) = e.evento {
-                            evento = evento.take().or(Some(e));
-                        }
-                        if let Some(r) = e.arrasto {
-                            arrastada = Some((i, r));
-                        }
-                    }
-                    arrastada
-                })
-                .inner
-            });
-        if let Some((i, resp)) = rolagem.inner {
-            // Soltou uma aba: o destino é a aba sob o ponteiro.
-            if resp.drag_stopped()
-                && let Some(p) = ui.input(|inp| inp.pointer.interact_pos())
-                && let Some(para) = destino_da_soltura(&geometria.abas, p.x)
-                && para != i
-                && evento.is_none()
-            {
-                evento = Some(EventoDeAbas::Mover {
-                    id: abas[i].id.clone(),
-                    para,
-                });
-            }
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let ctx = ui.ctx().clone();
+        let t = Tinta::do_contexto(&ctx);
+        let icones_prontos = icones.pronta(&ctx);
+        let mut evento = evento_do_teclado(ui, abas, ativa);
+        let mut geometria = GeometriaDasAbas::default();
+        let ativa_anterior: Option<String> =
+            ctx.data(|d| d.get_temp(id_da_geometria().with("ativa")));
+        let mudou_a_ativa = ativa_anterior.as_deref() != Some(ativa);
+        ctx.data_mut(|d| d.insert_temp(id_da_geometria().with("ativa"), ativa.to_owned()));
+        if abas.iter().any(|a| a.ocupado) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
-        geometria.mais = Some(botao_mais(ui, &t, &mut evento));
-    });
-    // Linha de base da faixa, sob as abas.
-    let r = faixa.response.rect;
-    ui.painter()
-        .hline(r.x_range(), r.bottom(), Stroke::new(1.0, t.borda));
-    ctx.data_mut(|d| d.insert_temp(id_da_geometria(), geometria));
-    evento
+        let tempo = ctx.input(|i| i.time);
+
+        let faixa = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+            // O `+` fica fora da rolagem, sempre visível, logo depois das abas.
+            let reserva = ALTURA_PADRAO + GRADE;
+            let rolagem = ScrollArea::horizontal()
+                .id_salt("bancada-abas-de-documento")
+                .auto_shrink([true, false])
+                .max_width((ui.available_width() - reserva).max(LARGURA_MINIMA))
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                    ui.horizontal(|ui| {
+                        let mut arrastada: Option<(usize, Response)> = None;
+                        for (i, aba) in abas.iter().enumerate() {
+                            let e = desenhar_aba(
+                                ui,
+                                aba,
+                                aba.id == ativa,
+                                mudou_a_ativa,
+                                &t,
+                                (icones, icones_prontos),
+                                tempo,
+                                &mut geometria,
+                            );
+                            if let Some(e) = e.evento {
+                                evento = evento.take().or(Some(e));
+                            }
+                            if let Some(r) = e.arrasto {
+                                arrastada = Some((i, r));
+                            }
+                        }
+                        arrastada
+                    })
+                    .inner
+                });
+            if let Some((i, resp)) = rolagem.inner {
+                // Soltou uma aba: o destino é a aba sob o ponteiro.
+                if resp.drag_stopped()
+                    && let Some(p) = ui.input(|inp| inp.pointer.interact_pos())
+                    && let Some(para) = destino_da_soltura(&geometria.abas, p.x)
+                    && para != i
+                    && evento.is_none()
+                {
+                    evento = Some(EventoDeAbas::Mover {
+                        id: abas[i].id.clone(),
+                        para,
+                    });
+                }
+            }
+            geometria.mais = Some(botao_mais(ui, &t, &mut evento));
+        });
+        // Linha de base da faixa, sob as abas.
+        let r = faixa.response.rect;
+        ui.painter()
+            .hline(r.x_range(), r.bottom(), Stroke::new(1.0, t.borda));
+        ctx.data_mut(|d| d.insert_temp(id_da_geometria(), geometria));
+        evento
+    })
 }
 
 /// Posição que a aba solta em `x` deve ocupar: o índice da aba cujo retângulo contém `x` (antes

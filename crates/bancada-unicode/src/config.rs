@@ -111,6 +111,10 @@ pub struct ConfigSeletor {
     /// Se o campo aceita formatos invisíveis e marcas combinantes. Sem isto eles aparecem na busca
     /// (com nome, código e amostra), mas não se inserem.
     pub aceita_invisiveis: bool,
+    /// Se o seletor esconde os itens que nenhuma fonte carregada desenha (apareceriam como
+    /// quadrado ou código hexadecimal). A checagem é do seletor, que conhece as fontes do
+    /// `egui::Context`; a busca em si não filtra. Itens do app e invisíveis/combinantes ficam.
+    pub so_com_glifo: bool,
 }
 
 impl Default for ConfigSeletor {
@@ -126,6 +130,7 @@ impl Default for ConfigSeletor {
             historico: PoliticaHistorico::Gravar,
             destino: Destino::TextoLiteral,
             aceita_invisiveis: false,
+            so_com_glifo: false,
         }
     }
 }
@@ -180,6 +185,7 @@ impl ConfigSeletor {
                 Setas,
                 Simbolos,
             ],
+            so_com_glifo: true,
             ..Self::default()
         }
     }
@@ -227,6 +233,8 @@ impl ConfigSeletor {
                 Setas,
                 Simbolos,
             ],
+            // A aba de emojis nunca mostra chip de código nem bandeira em letras soltas.
+            so_com_glifo: true,
             ..Self::default()
         }
     }

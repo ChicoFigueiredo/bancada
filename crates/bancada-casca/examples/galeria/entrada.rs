@@ -6,6 +6,13 @@ use bancada_casca::componentes::entrada::{
     caixa_triestado, campo_caminho, campo_mascarado, campo_numero, deslizante, desmascarar,
     grupo_radio, interruptor, intervalo, seletor_de_cor,
 };
+use bancada_casca::componentes::seletor_unicode::{
+    ConfigSeletor, abrir_seletor_unicode, inserir_no_campo, inserir_no_campo_por_id,
+    seletor_unicode,
+};
+use bancada_casca::componentes::{
+    botao_de_simbolos, botao_de_simbolos_em, largura_do_botao_de_simbolos,
+};
 use bancada_casca::egui;
 
 const TEXTO_LONGO: &str = "Um texto bem mais comprido do que a largura do campo, para mostrar o \
@@ -84,7 +91,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::SomenteLeitura,
         ],
         teclado: "Digitar insere a pontuação; Backspace apaga o que se vê; incompleto, ao sair, mostra erro.",
-        acessibilidade: "O texto formatado é o valor; `desmascarar` devolve só os dígitos.",
+        acessibilidade: "O texto formatado é o valor; desmascarar devolve só os dígitos.",
         exemplo: "campo_mascarado(ui, &mut cpf, \"###.###.###-##\");",
     },
     Ficha {
@@ -296,6 +303,18 @@ pub struct Demo {
     cor_translucida: [u8; 4],
     email: String,
     cpf_validado: String,
+    simbolos: String,
+    simbolos_avulso: String,
+}
+
+/// O id do campo de texto da demonstração do seletor de símbolos.
+const ID_CAMPO_SIMBOLOS: &str = "g-simbolos";
+
+/// A Ação `inserir.simbolo` (atalho Ctrl/Cmd+Shift+Espaço ou Ribbon) foi executada: guarda o
+/// pedido para a demonstração, que sabe qual é o campo de texto.
+pub fn pedir_seletor(ctx: &egui::Context) {
+    let quadro = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("g-pedido-simbolo"), quadro));
 }
 
 impl Default for Demo {
@@ -330,6 +349,8 @@ impl Default for Demo {
             cor_translucida: [0xe5, 0x3e, 0x3e, 0x80],
             email: "pessoa@".into(),
             cpf_validado: "123.456.789-00".into(),
+            simbolos: "x = ".into(),
+            simbolos_avulso: "y = ".into(),
         }
     }
 }
@@ -350,11 +371,81 @@ impl Demo {
         self.escolhas(ui);
         self.faixas_e_cor(ui);
         self.validacao(ui);
+        self.simbolos(ui);
+    }
+
+    /// Campo de texto com o seletor de símbolos: o botão Ω (`Campo::com_simbolos`) e o atalho da
+    /// Ação `inserir.simbolo` abrem o seletor; a escolha entra no cursor do campo.
+    fn simbolos(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(12.0);
+        ui.heading("Seletor de símbolos (inserir.simbolo)");
+        ui.separator();
+        let ctx = ui.ctx().clone();
+        let origem = Campo::id_do_texto(ID_CAMPO_SIMBOLOS);
+        let campo = Campo::novo("Expressão")
+            .id(ID_CAMPO_SIMBOLOS)
+            .largura(300.0)
+            .com_simbolos()
+            .simples(ui, &mut self.simbolos);
+        ui.label("O botão Ω (sempre visível, na borda do campo) e Ctrl/Cmd+Shift+Espaço abrem o seletor; a escolha entra no cursor.");
+        let pedido = ctx
+            .data_mut(|d| d.remove_temp::<u64>(egui::Id::new("g-pedido-simbolo")))
+            .is_some_and(|n| ctx.cumulative_pass_nr().saturating_sub(n) <= 2);
+        if pedido && campo.has_focus() {
+            abrir_seletor_unicode(&ctx, campo.rect, origem, ConfigSeletor::math());
+        }
+        if let Some(escolha) = seletor_unicode(&ctx)
+            && escolha.origem == origem
+        {
+            inserir_no_campo(ui, &campo, &mut self.simbolos, &escolha.texto);
+        }
+        self.simbolos_avulso(ui);
+    }
+
+    /// O botão Ω avulso, para um `TextEdit` do app (fora do `Campo`): ao lado do campo
+    /// (`botao_de_simbolos`) e sobre a borda direita da moldura do app (`botao_de_simbolos_em`).
+    fn simbolos_avulso(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.label("Botão avulso, ao lado de um TextEdit comum:");
+        let ao_lado = egui::Id::new("g-simbolos-ao-lado");
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.simbolos_avulso).id(ao_lado));
+            botao_de_simbolos(ui, ao_lado);
+        });
+        ui.label("E sobre a borda direita da moldura do app (o texto perde a largura do botão):");
+        let na_borda = egui::Id::new("g-simbolos-na-borda");
+        let reserva = largura_do_botao_de_simbolos(ui);
+        let moldura = egui::Frame::new()
+            .stroke(ui.visuals().widgets.inactive.bg_stroke)
+            .corner_radius(4.0)
+            .inner_margin(4.0)
+            .show(ui, |ui| {
+                ui.set_width(300.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.simbolos_avulso)
+                        .id(na_borda)
+                        .frame(egui::Frame::NONE)
+                        .desired_width(300.0 - reserva),
+                );
+            });
+        botao_de_simbolos_em(ui, moldura.response.rect, na_borda);
+        if let Some(escolha) = seletor_unicode(ui.ctx())
+            && (escolha.origem == ao_lado || escolha.origem == na_borda)
+        {
+            inserir_no_campo_por_id(
+                ui.ctx(),
+                escolha.origem,
+                &mut self.simbolos_avulso,
+                &escolha.texto,
+            );
+        }
     }
 
     fn texto(&mut self, ui: &mut egui::Ui) {
         secao(ui, 0);
-        ui.horizontal_top(|ui| {
+        // Colunas de campos que passam para a linha de baixo quando a largura não comporta todas.
+        let quebra = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+        ui.with_layout(quebra, |ui| {
             ui.vertical(|ui| {
                 Campo::novo("Nome")
                     .placeholder("Como aparece nos documentos")

@@ -3,6 +3,7 @@
 //! famílias estiverem prontos, as cenas podem trocá-los por eles.
 
 use crate::ficha::{Estado, Ficha};
+use bancada_casca::componentes::entrada::deslizante;
 use bancada_casca::componentes::estilo::EstiloDs;
 use bancada_casca::egui::{self, Align, Layout, RichText};
 
@@ -508,7 +509,10 @@ impl Demo {
             });
             ui.horizontal(|ui| {
                 ui.label("Andamento");
-                ui.add(egui::Slider::new(&mut self.andamento, 40.0..=160.0).suffix(" bpm"));
+                let mut bpm = f64::from(self.andamento);
+                deslizante(ui, &mut bpm, 40.0..=160.0);
+                self.andamento = bpm as f32;
+                ui.label(format!("{:.0} bpm", self.andamento));
             });
         });
         ui.add_space(8.0);

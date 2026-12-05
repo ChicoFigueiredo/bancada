@@ -5,15 +5,16 @@
 use crate::ficha::{Estado, Ficha};
 use bancada_casca::componentes::estilo::EstiloDs;
 use bancada_casca::componentes::midia::{
-    BuffersPorVista, Camada, CelulaNotebook, ColunaGrade, ConfigCanvas, ConfigRegua,
+    BuffersPorVista, Camada, CelulaNotebook, ColunaGrade, ConfigCanvas, ConfigMoldura, ConfigRegua,
     ConfigScrubber, ConfigTransporte, EstadoCanvas, EstadoCelula, EstadoGrade, EstadoTransporte,
     EventoAlternador, EventoCamada, EventoCanvas, EventoCelula, EventoGrade, EventoRegua,
     EventoScrubber, EventoToolbarCanvas, FaseDoGesto, GradeEditavel, Marcador, Representacao,
     RotulosCamadas, RotulosCelula, RotulosGrade, RotulosRegua, RotulosToolbarCanvas,
     RotulosTransporte, Vista, Vista2D, alternador_de_representacao, canvas,
-    controles_de_transporte, focar_celula, formatar_tempo, lista_de_camadas, regua_de_zoom,
-    scrubber, toolbar_do_canvas,
+    controles_de_transporte, focar_celula, formatar_tempo, id_entrada_celula, inserir_na_celula,
+    lista_de_camadas, regua_de_zoom, scrubber, toolbar_do_canvas,
 };
+use bancada_casca::componentes::seletor_unicode::seletor_unicode;
 use bancada_casca::egui::{self, Key, Modifiers, Pos2, Rect, RichText, Stroke, Ui, pos2, vec2};
 
 pub const FICHAS: &[Ficha] = &[
@@ -272,6 +273,8 @@ pub struct Demo {
     // Notebook
     celulas: Vec<Celula>,
     proximo_id: u64,
+    moldura_codigo: String,
+    moldura_estado: EstadoCelula,
     contador: u32,
     // Alternador
     buffers: BuffersPorVista<String>,
@@ -333,7 +336,7 @@ impl Default for Demo {
                     "1 / 0",
                     EstadoCelula::Erro,
                     Some(3),
-                    Some("Erro: divisão por zero em `1 / 0` (linha 1, coluna 3)"),
+                    Some("Erro: divisão por zero em 1 / 0 (linha 1, coluna 3)"),
                     0.0,
                 ),
                 c(
@@ -345,6 +348,14 @@ impl Default for Demo {
                     f64::INFINITY,
                 ),
                 c(5, "", EstadoCelula::Ociosa, None, None, 0.0),
+                c(
+                    7,
+                    "g(x) := f(x) / 2",
+                    EstadoCelula::Desatualizada,
+                    Some(1),
+                    Some("g(x) = (x^2 + 3x - 4) / 2   (f mudou depois desta execução)"),
+                    0.0,
+                ),
                 Celula {
                     leitura: true,
                     ..c(
@@ -359,7 +370,9 @@ impl Default for Demo {
                     )
                 },
             ],
-            proximo_id: 7,
+            proximo_id: 8,
+            moldura_codigo: "derivar(x^3 + 2x)".to_owned(),
+            moldura_estado: EstadoCelula::Desatualizada,
             contador: 4,
             buffers: BuffersPorVista::novo(vec![
                 "f(x) = x^2 - 4".to_owned(),
@@ -552,7 +565,7 @@ impl Demo {
                     c.saida = Some("Erro: divisão por zero".to_owned());
                 } else {
                     c.estado = EstadoCelula::Ok;
-                    c.saida = Some(format!("↳ {}", c.codigo.lines().last().unwrap_or("")));
+                    c.saida = Some(format!("› {}", c.codigo.lines().last().unwrap_or("")));
                 }
             }
             if c.estado == EstadoCelula::Executando && c.inicio.is_finite() {
@@ -565,7 +578,8 @@ impl Demo {
                 .estado(estado)
                 .saida(saida.as_deref())
                 .somente_leitura(c.leitura)
-                .dica("Digite uma expressão ou use Inserir ▸ Símbolo (Ctrl+.)")
+                .com_simbolos(true)
+                .dica("Digite uma expressão ou use Inserir › Símbolo (Ctrl+.)")
                 .show(ui);
             if let Some(ev) = r.evento
                 && !matches!(
@@ -622,6 +636,26 @@ impl Demo {
                 _ => {}
             }
         }
+        self.moldura(ui);
+        // O seletor de símbolos aberto pelo botão Ω de uma célula (ou pelo da moldura): a escolha
+        // entra no cursor da entrada de origem.
+        let ctx = ui.ctx().clone();
+        if let Some(escolha) = seletor_unicode(&ctx) {
+            if let Some(c) = self
+                .celulas
+                .iter_mut()
+                .find(|c| id_entrada_celula(("celula", c.id)) == escolha.origem)
+            {
+                inserir_na_celula(&ctx, ("celula", c.id), &mut c.codigo, &escolha.texto);
+            } else if id_entrada_celula("celula-moldura") == escolha.origem {
+                inserir_na_celula(
+                    &ctx,
+                    "celula-moldura",
+                    &mut self.moldura_codigo,
+                    &escolha.texto,
+                );
+            }
+        }
         if self.celulas.is_empty() {
             legenda(ui, "Notebook vazio.");
             if ui.button("Adicionar célula").clicked() {
@@ -638,6 +672,57 @@ impl Demo {
                 });
             }
         }
+    }
+
+    /// A moldura: o mesmo gabarito com editor e saída do app (aqui, um campo simples e uma saída
+    /// em duas linhas, com o estado trocável).
+    fn moldura(&mut self, ui: &mut Ui) {
+        legenda(
+            ui,
+            "Moldura (CelulaNotebook::moldura): o app entrega o editor e a saída rica; a margem, o fundo, o foco e o teclado são os da célula.",
+        );
+        ui.horizontal(|ui| {
+            for (estado, nome) in [
+                (EstadoCelula::Ok, "Ok"),
+                (EstadoCelula::Desatualizada, "Desatualizada"),
+                (EstadoCelula::Erro, "Erro"),
+            ] {
+                if ui
+                    .selectable_label(self.moldura_estado == estado, nome)
+                    .clicked()
+                {
+                    self.moldura_estado = estado;
+                }
+            }
+        });
+        let estado = self.moldura_estado;
+        let cfg = ConfigMoldura::new(RotulosCelula::PT_BR)
+            .numero(Some(9))
+            .estado(estado)
+            .com_simbolos(true);
+        let codigo = &mut self.moldura_codigo;
+        CelulaNotebook::moldura(
+            ui,
+            "celula-moldura",
+            &cfg,
+            |ui| {
+                Some(
+                    ui.add(
+                        egui::TextEdit::multiline(codigo)
+                            .id(id_entrada_celula("celula-moldura"))
+                            .frame(egui::Frame::NONE)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(1),
+                    ),
+                )
+            },
+            Some(|ui: &mut Ui| {
+                ui.label("Passo 1: regra da potência em x^3  →  3x^2");
+                ui.label("Passo 2: derivada de 2x  →  2");
+                ui.label("Resultado: 3x^2 + 2");
+            }),
+        );
+        ui.add_space(8.0);
     }
 
     // -----------------------------------------------------------------------------------------

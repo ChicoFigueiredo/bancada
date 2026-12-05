@@ -9,6 +9,7 @@ use bancada_casca::componentes::dados::{
     NoDaLinha, Ordenacao, Selecao, Sentido, TextosDeDados, Variacao, cartao_de_metrica,
     grade_de_itens, legenda, linha_do_tempo, lista_virtual, painel_de_arquivos, tabela,
 };
+use bancada_casca::componentes::entrada::deslizante;
 use bancada_casca::egui::{self, Align, Layout, RichText};
 
 const E_LISTA: &[Estado] = &[
@@ -110,14 +111,14 @@ pub const FICHAS: &[Ficha] = &[
             Estado::Selecionado,
         ],
         teclado: "→ abre o nó ou desce ao primeiro filho; ← fecha o nó ou sobe ao pai; clique no triângulo alterna. Demais teclas como a tabela.",
-        acessibilidade: "Cada linha tem rótulo próprio do app; o disclosure é triângulo (formas distintas para aberto e fechado) e a ação sai em `alternou`.",
+        acessibilidade: "Cada linha tem rótulo próprio do app; o disclosure é triângulo (formas distintas para aberto e fechado) e a ação sai em alternou.",
         exemplo: "let arvore = |linha: usize| NoDaLinha { nivel, tem_filhos, aberto, detalhe: false };\nlet mut cfg = ConfigTabela::nova(&colunas, n, \"Arquivos\", &textos);\ncfg.arvore = Some(&arvore);",
     },
     Ficha {
         nome: "Cartão de métrica",
         api: "componentes::dados::cartao_de_metrica",
         proposito: "Um número-chave com rótulo e variação.",
-        quando_usar: "Painéis e resumos. A variação traz seta e texto além da cor; marque `favoravel` pelo efeito no negócio, não pelo sinal.",
+        quando_usar: "Painéis e resumos. A variação traz seta e texto além da cor; marque favoravel pelo efeito no negócio, não pelo sinal.",
         tokens: &[
             "metric-bg",
             "metric-up",
@@ -198,10 +199,7 @@ pub const FICHAS: &[Ficha] = &[
             "table-row-selected",
             "color-border-functional",
         ],
-        variantes: &[
-            "lista + prévia",
-            "área de prévia isolada (`area_de_previa`)",
-        ],
+        variantes: &["lista + prévia", "área de prévia isolada (area_de_previa)"],
         estados: &[
             Estado::Padrao,
             Estado::FocoVisivel,
@@ -500,7 +498,10 @@ impl Demo {
             ui.checkbox(&mut self.vazio, "Vazio");
             ui.checkbox(&mut self.lista_multipla, "Lista em lote");
             let antes = self.zoom;
-            ui.add(egui::Slider::new(&mut self.zoom, 0.75..=1.75).text("Zoom"));
+            ui.label("Zoom");
+            let mut zoom = f64::from(self.zoom);
+            deslizante(ui, &mut zoom, 0.75..=1.75);
+            self.zoom = zoom as f32;
             if (self.zoom - antes).abs() > f32::EPSILON {
                 ui.ctx().set_zoom_factor(self.zoom);
             }

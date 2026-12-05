@@ -2,8 +2,23 @@
 
 use crate::eixos::nome_do_estado;
 use crate::ficha::Ficha;
+use bancada_casca::FamiliaDeIcones;
 use bancada_casca::componentes::estilo::EstiloDs;
 use bancada_casca::egui::{self, Align, Layout, RichText, vec2};
+
+/// O ícone do catálogo do Design System (`FamiliaDeIcones::base()`) no tamanho do tema. Enquanto a
+/// fonte de ícones não entrou no `Context` (primeiro quadro), devolve um espaço, para não entrar
+/// em pânico ao desenhar com uma família ainda inexistente.
+pub fn icone_ds(ui: &egui::Ui, nome: &str) -> RichText {
+    let icones = FamiliaDeIcones::base();
+    let tamanho = EstiloDs::do_contexto(ui.ctx()).medidas.icone_p;
+    if icones.pronta(ui.ctx())
+        && let Some(t) = icones.texto(nome, tamanho)
+    {
+        return t;
+    }
+    RichText::new(" ")
+}
 
 /// Uma ficha com a família onde mora (para a busca).
 #[derive(Clone, Copy)]
@@ -47,6 +62,7 @@ pub fn casa(palheiro: &str, consulta: &str) -> bool {
 /// Desenha o cartão de uma ficha, com o botão "Copiar exemplo".
 pub fn cartao(ui: &mut egui::Ui, f: &Ficha) {
     let e = EstiloDs::do_contexto(ui.ctx());
+    let margem = e.medidas.inset.round().clamp(0.0, 127.0);
     egui::Frame::new()
         .fill(e.cor("color-surface-2"))
         .stroke(egui::Stroke::new(
@@ -54,7 +70,7 @@ pub fn cartao(ui: &mut egui::Ui, f: &Ficha) {
             e.cor("color-border-visual"),
         ))
         .corner_radius(e.raio(3))
-        .inner_margin(egui::Margin::same(e.medidas.inset.round() as i8))
+        .inner_margin(egui::Margin::same(margem as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(f.nome).font(e.fonte_titulo()).strong());
@@ -120,12 +136,32 @@ fn secao(ui: &mut egui::Ui, e: &EstiloDs, titulo: &str, corpo: impl FnOnce(&mut 
 }
 
 fn chip(ui: &mut egui::Ui, e: &EstiloDs, texto: &str) {
+    // O chip é um `Frame` dentro de `horizontal_wrapped`: sem esta conta ele recebe só o que
+    // sobrou da linha e o texto quebraria dentro da palavra. Passa para a linha de baixo se
+    // não cabe e nunca quebra o texto por dentro.
+    let largura = ui
+        .painter()
+        .layout_no_wrap(
+            texto.to_owned(),
+            e.fonte_auxiliar(),
+            e.cor("color-text-primary"),
+        )
+        .size()
+        .x
+        + 12.0
+        + 2.0 * e.medidas.borda;
+    if ui.available_width() < largura {
+        ui.end_row();
+    }
     egui::Frame::new()
         .fill(e.cor("color-neutral-subtle"))
         .corner_radius(e.raio(1))
         .inner_margin(egui::Margin::symmetric(6, 1))
         .show(ui, |ui| {
-            ui.label(RichText::new(texto).font(e.fonte_auxiliar()));
+            ui.add(
+                egui::Label::new(RichText::new(texto).font(e.fonte_auxiliar()))
+                    .wrap_mode(egui::TextWrapMode::Extend),
+            );
         });
 }
 
@@ -151,8 +187,14 @@ fn tokens(ui: &mut egui::Ui, e: &EstiloDs, nomes: &[&str]) {
     });
 }
 
+/// Abaixo desta largura as duas colunas viram uma só, empilhada.
+const LARGURA_MINIMA_DAS_COLUNAS: f32 = 720.0;
+
 /// Duas colunas rolantes lado a lado (a primeira com `fracao` da largura). `espelhar` troca a
-/// ordem (RTL simulado).
+/// ordem (RTL simulado). As larguras partem do que está **visível** (o menor entre o espaço
+/// livre e o que resta do recorte até a borda), então a coluna da direita nunca sai da janela;
+/// em larguras menores que [`LARGURA_MINIMA_DAS_COLUNAS`] as colunas se empilham numa só
+/// rolagem vertical.
 pub fn duas_colunas(
     ui: &mut egui::Ui,
     fracao: f32,
@@ -161,8 +203,23 @@ pub fn duas_colunas(
     mut lateral: impl FnMut(&mut egui::Ui),
 ) {
     let vao = ui.spacing().item_spacing.x;
-    let total = ui.available_width() - vao;
+    let visivel = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
+    let largura = ui.available_width().min(visivel);
     let altura = ui.available_height().clamp(240.0, 4000.0);
+    if largura < LARGURA_MINIMA_DAS_COLUNAS {
+        egui::ScrollArea::vertical()
+            .id_salt("coluna-unica")
+            .auto_shrink([false, false])
+            .max_height(altura)
+            .show(ui, |ui| {
+                ui.set_max_width((largura - 12.0).max(0.0));
+                principal(ui);
+                ui.separator();
+                lateral(ui);
+            });
+        return;
+    }
+    let total = largura - vao;
     let (w1, w2) = (total * fracao, total * (1.0 - fracao));
     let ordem = if espelhar {
         Layout::right_to_left(Align::Min)
@@ -176,7 +233,8 @@ pub fn duas_colunas(
                     .id_salt(id)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_width(w - 12.0);
+                        // Largura fixa e máxima: o conteúdo quebra o texto em vez de passar.
+                        ui.set_width((w - 12.0).max(0.0));
                         f(ui);
                     });
             });

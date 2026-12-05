@@ -25,7 +25,31 @@ Código: `bancada_casca::componentes::entrada` (`crates/bancada-casca/src/compon
 - **Quando usar.** Texto curto ou longo sem formato. Não use para valores com formato (máscara, número, data).
 - **Anatomia.** Rótulo; moldura (`field-bg`, borda, raio 2) com texto, botão "×" (limpar) e/ou "Mostrar/Ocultar" à direita; ajuda ou erro.
 - **Tokens.** `field-bg`, `field-bg-readonly`, `field-border`, `field-border-focus`, `field-border-error`, `field-fg`, `field-placeholder`, `field-label`, `field-help`, `button-quiet-hover`, `button-quiet-pressed`.
-- **Variantes.** Simples, multilinha (`linhas`), senha (`&mut bool` visível, do app), limpável.
+- **Variantes.** Simples, multilinha (`linhas`), senha (`&mut bool` visível, do app), limpável, com símbolos.
+- **Botão Ω (`.com_simbolos()`, padrão desligado).** Botão compacto, sempre visível, na borda direita do campo (no topo, no multilinha), com o ícone `simbolo-unicode`; reserva a largura (o texto não passa por baixo). Só em `simples` e `multilinha` editáveis (some em somente leitura e não existe na senha). O clique abre o seletor de símbolos ancorado no campo, com `InsercaoUnicode::origem == Campo::id_do_texto(id)`; o botão não é focável (o atalho Ctrl/Cmd+Shift+Espaço cobre o teclado) e não rouba o foco: o campo mantém foco e cursor, e o seletor os restaura ao fechar. O app consome a escolha: `if let Some(e) = seletor_unicode(ctx) && e.origem == Campo::id_do_texto("expr") { inserir_no_campo_por_id(ctx, e.origem, &mut expr, &e.texto) }`. Nome e dica pelo Fluent da casca: "Inserir símbolo (Ctrl+Shift+Espaço)" (`Cmd` no macOS), "Insert symbol (Ctrl+Shift+Space)" em en-US.
+- **Botão Ω avulso (`botao_de_simbolos`).** Para um `TextEdit` do app que não é um `Campo`. `componentes::botao_de_simbolos(ui, origem)` aloca o botão no layout (ao lado do campo, numa linha `ui.horizontal`) e abre o seletor `ConfigSeletor::math()` ancorado no próprio botão; `botao_de_simbolos_em(ui, rect_do_campo, origem)` pinta o botão sobre a borda direita de um campo já desenhado (ancora o seletor no campo todo; num campo baixo o botão encolhe para caber). `largura_do_botao_de_simbolos(ui)` é a largura a reservar. `origem` é o id do `TextEdit`. Mesmo desenho do botão do `Campo` (ícone `simbolo-unicode`, "Inserir símbolo (Ctrl+Shift+Espaço)" como dica e nome acessível), sem foco por Tab, sem tirar o foco nem o cursor do campo. Cada função devolve a `Response` do botão. **Configuração do app:** `botao_de_simbolos_com(ui, origem, config)` e `botao_de_simbolos_em_com(ui, campo, origem, config)` abrem o seletor com o `ConfigSeletor` do app (itens próprios, abas, histórico, `locale`) em vez de `math()`; as formas sem `_com` delegam com `math()`. No `Campo`, `.config_de_simbolos(config)`. **Foco:** o botão guarda quem tinha o foco antes do aperto (um editor do app com id próprio, diferente de `origem`), o devolve no aperto e o seletor o devolve ao fechar (escolha ou `Esc`), em vez de só ao `origem`. **Com `_em`, o botão não pode cobrir o texto** (o aperto iria também ao `TextEdit` e o cursor pularia): o campo é uma moldura do app (`Frame`) e o `TextEdit` dentro, com `.frame(Frame::NONE)` e `desired_width` menor pela largura reservada. Exemplo (galeria, página Entrada):
+
+```rust
+let id = egui::Id::new("expr");
+// Ao lado:
+ui.horizontal(|ui| {
+    ui.add(egui::TextEdit::singleline(&mut expr).id(id));
+    botao_de_simbolos(ui, id);
+});
+// Ou sobre a borda da moldura do app:
+let reserva = largura_do_botao_de_simbolos(ui);
+let moldura = egui::Frame::new().stroke(ui.visuals().widgets.inactive.bg_stroke).inner_margin(4.0)
+    .show(ui, |ui| {
+        ui.set_width(300.0);
+        ui.add(egui::TextEdit::singleline(&mut expr).id(id).frame(egui::Frame::NONE)
+            .desired_width(300.0 - reserva));
+    });
+botao_de_simbolos_em(ui, moldura.response.rect, id);
+// A escolha entra no cursor:
+if let Some(e) = seletor_unicode(ui.ctx()) && e.origem == id {
+    inserir_no_campo_por_id(ui.ctx(), e.origem, &mut expr, &e.texto);
+}
+```
 - **Estados.** Padrão, hover, foco visível, desabilitado, somente leitura, vazio, erro: aplicáveis. Selecionado, carregando, sucesso, aviso: não se aplicam.
 - **Tamanhos.** Altura = `altura_controle` (multilinha: `linhas` × linha de texto); largura = disponível até 10 alturas, ou `.largura(..)`.
 - **Teclado e ponteiro.** Tab/Shift+Tab; seleção, Ctrl+C/X/V/A e navegação do `TextEdit`; Enter quebra a linha no multilinha. Botões internos: Tab, Espaço, Enter. Clique posiciona o cursor.
@@ -34,7 +58,7 @@ Código: `bancada_casca::componentes::entrada` (`crates/bancada-casca/src/compon
 - **Acessibilidade.** Rótulo ligado por `labelled_by`; botões internos com nome acessível; erro em texto.
 - **Erro/recuperação.** `.erro(Some(msg))` mostra borda e mensagem; `None` os remove.
 - **Overflow.** Rolagem horizontal (simples) ou vertical (multilinha).
-- **API.** `Campo::novo("E-mail").ajuda("…").erro(erro).simples(ui, &mut email)`; `.multilinha(ui, &mut s)`; `.senha(ui, &mut s, &mut visivel)`.
+- **API.** `Campo::novo("E-mail").ajuda("…").erro(erro).simples(ui, &mut email)`; `.multilinha(ui, &mut s)`; `.senha(ui, &mut s, &mut visivel)`; `Campo::novo("Expressão").id("expr").com_simbolos().simples(ui, &mut s)`.
 
 ## Busca
 

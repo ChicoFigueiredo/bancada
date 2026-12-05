@@ -48,9 +48,12 @@ da verdade. O painel "Eixos em vigor" do dock os resume.
 
 ### Efeito sólido: como cada família decide
 
-`EstiloDs::elevacao()` vem de `Metricas::elevacao_cromo`: **Bruma** e **Estúdio** elevam o cromo
-(sombra em popups, menus e cartões, com superfícies levemente translúcidas); **Bancada**
-também eleva, e **Oficina** e **Alto contraste** usam contorno de 1 px e superfícies opacas.
+`EstiloDs::elevacao()` vem de `Metricas::elevacao_cromo`, que por sua vez lê o campo
+`elevacao_cromo` de cada família em `crates/bancada-design/dados/design-system.json` (o artefato
+aprovado do Design System). Hoje só a **Bruma** eleva o cromo (sombra em popups, menus e cartões);
+**Bancada**, **Oficina**, **Estúdio** e **Alto contraste** usam contorno de 1 px, sem sombra. Se
+o dado mudar, esta página muda junto com ele.
+
 O eixo "Efeito sólido" força o comportamento de contorno: zera `window_shadow` e `popup_shadow`
 do egui e os cartões da galeria passam a ter só borda. Ao desligar, a galeria pede o Tema de
 novo para a casca reaplicar o estilo original.
@@ -66,7 +69,7 @@ novo para a casca reaplicar o estilo original.
    mesmo valor). Filtro por texto; clicar no nome copia.
 3. **Catálogo de ícones**: os desenhos de `ids_do_catalogo()` na família de fonte
    `bancada-icones-base`, com filtro por nome ou domínio e tamanhos 16/20/24/32. O traço segue
-   a família do tema (a casca troca a fonte ao trocar de tema). ⇄ marca os que espelham no RTL.
+   a família do tema (a casca troca a fonte ao trocar de tema). O sufixo "(espelha)" marca os que espelham no RTL.
 4. **Relatório de contraste**: `bancada_design::contraste::relatorio` do tema escolhido, mais um
    resumo dos dez temas. Falhas aparecem com a palavra "FALHA" além da cor; o filtro mostra só elas.
 5. **Contrato de foco**: uma sonda com widgets de vários tipos; a página registra a ordem em que

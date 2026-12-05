@@ -141,6 +141,38 @@ fn ocupado_mantem_a_largura() {
 }
 
 #[test]
+fn ocupado_mantem_o_rotulo_com_ou_sem_icone() {
+    fn textos(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut v = Vec::new();
+        for s in shapes {
+            if let Shape::Text(t) = &s.shape {
+                v.push(t.galley.text().to_owned());
+            }
+        }
+        v
+    }
+    let mut c = Cena::nova("bancada-claro");
+    for com_icone in [false, true] {
+        let saida = c.quadro(vec![], |ui| {
+            let mut b = Botao::novo("Exportar relatório").ocupado(true);
+            if com_icone {
+                b = b.icone("⏷");
+            }
+            ui.add(b);
+        });
+        let t = textos(&saida.shapes);
+        assert!(
+            t.iter().any(|x| x == "Exportar relatório"),
+            "o rótulo some quando ocupado (ícone: {com_icone}): {t:?}"
+        );
+        assert!(
+            !t.iter().any(|x| x == "⏷"),
+            "o spinner deve substituir o ícone: {t:?}"
+        );
+    }
+}
+
+#[test]
 fn enter_aciona_o_padrao_so_sem_foco_em_outro_controle() {
     let mut c = Cena::nova("bancada-claro");
     let mut ok = 0;

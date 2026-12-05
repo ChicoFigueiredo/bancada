@@ -47,9 +47,11 @@ pub mod vista;
 pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAcao};
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
+/// O catálogo, a busca e a memória do seletor de símbolos, para o app depender só da casca.
+pub use bancada_unicode;
 pub use casca::{Casca, ConfigCasca, Estado, FORMATO_DAS_PREFERENCIAS, Preferencias, ids};
 pub use comandos_comuns::EstadoEdicao;
-pub use i18n::Textos;
+pub use i18n::{Idioma, Textos};
 pub use icones::FamiliaDeIcones;
 pub use janela::{
     AparenciaDaBarra, CapacidadesDaJanela, Decisao, FechamentoPedido, HostDeJanela,
@@ -65,8 +67,8 @@ pub use notificacoes::{
 };
 pub use paleta::Destino;
 pub use pedidos::{
-    Pedido, abrir, abrir_flutuante, executar, link_item, maximizado, maximizar, mostrar_painel,
-    pedir, restaurar,
+    Pedido, abrir, abrir_flutuante, abrir_grupo_recolhido, definir_idioma, definir_rolagem,
+    executar, link_item, maximizado, maximizar, mostrar_painel, pedir, restaurar,
 };
 pub use persistencia::JanelaSalva;
 #[cfg(all(feature = "plataforma-nativa", not(target_arch = "wasm32")))]
@@ -76,8 +78,8 @@ pub use plataforma::PlataformaWeb;
 pub use plataforma::{FiltroArquivo, Plataforma, PlataformaEmMemoria, PlataformaNula, plataforma};
 pub use ribbon::{Aba, AbaFixa, Grupo, ModoRibbon, TamanhoAcao};
 pub use tema::{
-    CoresDoTom, Densidade, Paleta, TemaAtivo, faixa_de_tom, faixa_de_tom_com_acoes, selo_de_estado,
-    selo_de_tom,
+    CoresDoTom, Densidade, EstiloDeRolagem, Paleta, TemaAtivo, faixa_de_tom,
+    faixa_de_tom_com_acoes, selo_de_estado, selo_de_tom,
 };
 
 pub use bancada_design;

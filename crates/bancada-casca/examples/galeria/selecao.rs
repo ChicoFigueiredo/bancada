@@ -201,7 +201,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::Selecionado,
             Estado::Desabilitado,
         ],
-        teclado: "Tab foca; Enter/Espaço alternam; Delete ou Backspace removem (se removível). Selecionado = fundo, borda mais grossa e marca ✓.",
+        teclado: "Tab foca; Enter/Espaço alternam; Delete ou Backspace removem (se removível). Selecionado = fundo, borda mais grossa e marca ✔.",
         acessibilidade: "widget_info Checkbox com o rótulo e o estado; o atalho de remover fica na dica. Rótulo do chamador.",
         exemplo: "if let Some(EventoDoChip::Removeu) = ChipDeFiltro::new(\"abertos\", \"Abertos\", &mut f.abertos).removivel(true).mostrar(ui).evento { f.remover(); }",
     },
@@ -260,7 +260,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::Vazio,
         ],
         teclado: "Tab entra; ↑/↓ movem a escolha entre os disponíveis; Enter/Espaço escolhem. Indisponível não recebe foco e mostra o motivo na dica.",
-        acessibilidade: "widget_info RadioButton com \"nome, atual\" ou \"nome, indisponível\"; as marcas são texto (e ✓ no atual), nunca só cor. \"Atual\" (em uso) é distinto de \"escolhido\".",
+        acessibilidade: "widget_info RadioButton com \"nome, atual\" ou \"nome, indisponível\"; as marcas são texto (e ✔ no atual), nunca só cor. \"Atual\" (em uso) é distinto de \"escolhido\".",
         exemplo: "EscolhaDeDispositivo::new(\"saida\", &dispositivos, &mut app.saida_id).rotulo(\"Saída de áudio\").mostrar(ui);",
     },
     Ficha {
@@ -286,7 +286,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::Sucesso,
         ],
         teclado: "Só as etapas anteriores à atual são clicáveis (voltar); Tab as percorre, ←/→ (↑/↓ na vertical) movem, Enter/Espaço voltam. Avançar é do botão do app, que valida.",
-        acessibilidade: "Cada etapa é Button com \"Etapa i de n: nome, concluída|etapa atual|pendente|com erro\"; ✓ e ! acompanham a cor. Etapa futura explica na dica por que não é clicável.",
+        acessibilidade: "Cada etapa é Button com \"Etapa i de n: nome, concluída|etapa atual|pendente|com erro\"; ✔ e ! acompanham a cor. Etapa futura explica na dica por que não é clicável.",
         exemplo: "if let (_, Some(i)) = Stepper::new(\"assistente\", &etapas, app.etapa).mostrar(ui) { app.etapa = i; }",
     },
     Ficha {
@@ -392,16 +392,16 @@ impl Default for Demo {
 
 fn cores() -> Vec<Opcao<String>> {
     vec![
-        Opcao::nova("c-0001".to_owned(), "Vermelho").com_icone("●"),
-        Opcao::nova("c-0002".to_owned(), "Verde").com_icone("●"),
-        Opcao::nova("c-0003".to_owned(), "Azul").com_icone("●"),
+        Opcao::nova("c-0001".to_owned(), "Vermelho").com_icone("⏺"),
+        Opcao::nova("c-0002".to_owned(), "Verde").com_icone("⏺"),
+        Opcao::nova("c-0003".to_owned(), "Azul").com_icone("⏺"),
         Opcao::nova("c-0004".to_owned(), "Roxo (indisponível neste tema)")
             .desabilitada("Exige o tema Estúdio"),
         Opcao::nova(
             "c-0005".to_owned(),
             "Uma cor com um nome tão comprido que não cabe no campo e precisa de reticências",
         )
-        .com_icone("●"),
+        .com_icone("⏺"),
     ]
 }
 

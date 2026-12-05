@@ -276,6 +276,24 @@ pub(super) fn corpo_classico<A: AppCasca>(
     let prioridades: Vec<i32> = aba.grupos.iter().map(|g| g.prioridade).collect();
     let degraus = ribbon::reduzir(&larguras, &prioridades, FOLGA_GRUPOS, disponivel);
 
+    // Um pedido de abrir grupo recolhido (`Pedido::AbrirGrupoRecolhido`) espera o grupo aparecer
+    // recolhido; antes disso o painel aberto seria zerado no mesmo quadro.
+    if let Some((alvo, restantes)) = casca.estado.ribbon.grupo_pedido.clone() {
+        let recolhido = aba
+            .grupos
+            .iter()
+            .zip(&degraus)
+            .any(|(g, d)| *d >= DEGRAU_RECOLHIDO && chave(&aba.id, g) == alvo);
+        if recolhido {
+            casca.estado.ribbon.grupo_aberto = Some(alvo);
+            casca.estado.ribbon.grupo_pedido = None;
+        } else if restantes <= 1 {
+            casca.estado.ribbon.grupo_pedido = None;
+        } else {
+            casca.estado.ribbon.grupo_pedido = Some((alvo, restantes - 1));
+            ctx.request_repaint();
+        }
+    }
     let aberto = casca.estado.ribbon.grupo_aberto.clone();
     let mut pontos = Vec::new();
     let mut novas = HashMap::new();

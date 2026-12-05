@@ -103,3 +103,10 @@ vazio, erro = círculo com ×, aviso = losango). Interativa opcional: cada event
 Lista virtualizada de arquivos (nome à esquerda, "tamanho · data" à direita, rótulo acessível com
 tipo) ao lado de `area_de_previa` (`preview-bg`, borda, conteúdo recortado; sem item mostra o
 texto de vazio do app). O app carrega e desenha a prévia do arquivo do cursor.
+
+## Legenda contínua (`legenda_continua`)
+
+**Propósito:** escala de cor de mínimo a máximo para gráficos coloridos por uma variável contínua (4ª dimensão em 3D, mapa de calor).
+**API:** `legenda_continua(ui, rotulo, minimo, maximo, &["chart-1", "chart-3", "chart-5"], largura) -> Response`. As cores são tokens interpolados na ordem dada; com um só token, a barra parte de `color-surface-2`. `minimo`/`maximo` chegam formatados pelo app.
+**Configurável:** `legenda_continua_com(ui, &ConfigLegendaContinua) -> Response`. `ConfigLegendaContinua::nova(rotulo, minimo, maximo, cor)` com `.vertical()`, `.comprimento(f32)`, `.espessura(f32)`, `.marcas(&[(f32, String)])` (posição 0..1 e texto formatado pelo app) e `.log(min, max)`. A cor (`FonteDeCor`) é `Tokens(&[&str])` (tema), `Cores(&[Color32])` (paradas do conteúdo) ou `Funcao(&dyn Fn(f32) -> Color32)` (mapa de cor do app, amostrado em 64 passos). Na vertical o mínimo fica embaixo e o máximo em cima, com os textos à direita. Na escala `Log` (valores > 0) a marca é dada como fração linear do valor e desenhada na posição logarítmica; a cor da barra segue a posição, ou seja, o mapa de cor já foi aplicado ao valor normalizado em log. Cor do conteúdo vem do app; o resto (borda, textos) é token.
+**Estados:** padrão (não interativa). **Acessibilidade:** rótulo "variável: mínimo a máximo". **Tokens:** os da escala, `color-border-visual`, `color-text-secondary`.

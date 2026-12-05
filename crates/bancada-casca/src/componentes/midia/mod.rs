@@ -43,9 +43,15 @@ pub use grade::{
     AlinhamentoColuna, ColunaGrade, EstadoGrade, EventoGrade, GradeEditavel, RotulosGrade,
 };
 pub use notebook::{
-    CelulaNotebook, EstadoCelula, EventoCelula, RotulosCelula, editar_celula, focar_celula,
+    CelulaNotebook, ConfigMoldura, EstadoCelula, EventoCelula, RotulosCelula, cor_da_saida,
+    editar_celula, focar_celula, id_entrada_celula, inserir_na_celula, largura_da_margem_celula,
+    largura_da_margem_com, pintar_fundo_celula, pintar_margem_celula, pintar_margem_celula_com,
+    reservar_fundo_celula,
 };
-pub use regua::{ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom};
+pub use regua::{
+    ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom,
+    regua_de_zoom_com_rotulos,
+};
 pub use transporte::{
     ConfigScrubber, ConfigTransporte, EstadoTransporte, EventoScrubber, EventoTransporte, Marcador,
     RotulosTransporte, controles_de_transporte, formatar_tempo, scrubber,

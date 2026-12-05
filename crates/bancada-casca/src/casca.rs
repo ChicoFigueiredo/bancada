@@ -4,7 +4,7 @@
 use crate::acoes::{Acao, ErroAcoes, IdAcao, ListaDeAcoes};
 use crate::app::AppCasca;
 use crate::atalhos::Atalho;
-use crate::i18n::Textos;
+use crate::i18n::{Idioma, Textos};
 use crate::icones::FamiliaDeIcones;
 use crate::navegacao::{EstadoMenu, EstiloMenu, Flutuantes, Historico, Local, Rota};
 use crate::notificacoes::{Ancora, EXPIRACAO_PADRAO_S, EXPIRACOES_S, Notificacoes};
@@ -13,7 +13,7 @@ use crate::pedidos::{self, Pedido};
 use crate::persistencia::{self, JanelaSalva, Persistencia};
 use crate::plataforma::{Plataforma, plataforma_padrao};
 use crate::ribbon::{self, EstadoRibbon, KeyTips, ModoRibbon, ResultadoKeyTip};
-use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, TemaAtivo};
+use crate::tema::{CatalogoDeTemas, Densidade, ErroTokens, EstiloDeRolagem, TemaAtivo};
 use egui::{Key, PointerButton};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -74,12 +74,17 @@ pub struct ConfigCasca {
     pub tema_inicial: String,
     pub densidade: Densidade,
     pub escala: f32,
+    /// Estilo das barras de rolagem (padrão: sólida, sempre visível). Ver [`EstiloDeRolagem`].
+    pub rolagem: EstiloDeRolagem,
     /// Os ícones do app. A casca sempre acrescenta embaixo o conjunto-base
     /// ([`FamiliaDeIcones::com_base`]) como reserva: o glifo do app vence quando o nome existe
     /// nos dois; o que o app não define cai no conjunto-base em vez de ficar sem ícone.
     pub icones: FamiliaDeIcones,
     /// Textos (pt-BR da casca + os do app, acrescentados antes).
     pub textos: Textos,
+    /// Idioma dos textos da casca (padrão `PtBr`). Se difere do de `textos`, a casca refaz os
+    /// textos nesse idioma mantendo os recursos que o app acrescentou.
+    pub idioma: Idioma,
     /// Fonte da interface (Manrope no SBF), à frente da proporcional padrão do egui.
     pub fonte_interface: Option<Vec<u8>>,
     /// Definições de fonte do app, se ele quiser trocar as do egui (`set_fonts` uma vez, no
@@ -129,8 +134,10 @@ impl ConfigCasca {
             tema_inicial: String::new(),
             densidade: Densidade::Padrao,
             escala: 1.0,
+            rolagem: EstiloDeRolagem::default(),
             icones: FamiliaDeIcones::sem_fonte(),
             textos: Textos::pt_br(),
+            idioma: Idioma::PtBr,
             fonte_interface: None,
             definicoes_de_fontes: None,
             icone_janela: None,
@@ -143,6 +150,18 @@ impl ConfigCasca {
             plataforma: plataforma_padrao(),
             moldura: crate::janela::Moldura::Propria,
         }
+    }
+
+    /// Escolhe o idioma dos textos da casca.
+    pub fn idioma(mut self, idioma: Idioma) -> Self {
+        self.idioma = idioma;
+        self
+    }
+
+    /// Escolhe o estilo das barras de rolagem.
+    pub fn rolagem(mut self, rolagem: EstiloDeRolagem) -> Self {
+        self.rolagem = rolagem;
+        self
     }
 
     /// Escolhe a moldura da janela (`window.frame`).
@@ -241,6 +260,11 @@ pub struct Preferencias {
     /// Grupos e itens do menu lateral que o usuário abriu (`true`) ou recolheu (`false`).
     #[serde(default)]
     pub menu_aberto: BTreeMap<String, bool>,
+    /// O estilo das barras de rolagem que o app ou o usuário escolheu (`definir_rolagem` ou
+    /// `Pedido::DefinirRolagem`). `None` = nunca escolhido (arquivo antigo, sem o campo): vale
+    /// o `rolagem` da [`ConfigCasca`].
+    #[serde(default)]
+    pub rolagem: Option<EstiloDeRolagem>,
 }
 
 impl serde::Serialize for Preferencias {
@@ -288,6 +312,7 @@ impl Default for Preferencias {
             janela: None,
             estilo_menu: None,
             menu_aberto: BTreeMap::new(),
+            rolagem: None,
         }
     }
 }
@@ -370,6 +395,9 @@ pub struct Estado {
     /// Passo do egui em que as fontes do app entraram (as do Design System vêm no passo seguinte,
     /// lendo as definições já aplicadas).
     pub(crate) passo_das_fontes: u64,
+    /// O Tema para onde cai um id que o catálogo não tem (preferência de um tema removido):
+    /// o `tema_inicial` da `ConfigCasca`, ou o padrão do Design System.
+    pub(crate) tema_de_reserva: String,
     /// Família de fonte do Design System e traço de ícone em vigor (`None` = fontes do app).
     pub(crate) fontes_do_tema: Option<(Option<String>, crate::icones::TracoDeIcone)>,
     pub(crate) icone_janela: Option<egui::IconData>,
@@ -402,6 +430,8 @@ pub struct Estado {
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
     pub(crate) estilo_menu_escolhido: Option<EstiloMenu>,
+    /// O estilo de rolagem escolhido em tempo de execução (ou lido das preferências).
+    pub(crate) rolagem_escolhida: Option<EstiloDeRolagem>,
     /// Aberto/fechado e nível do menu lateral.
     pub menu: EstadoMenu,
     /// As linhas do menu lateral desenhadas no último quadro.
@@ -480,12 +510,11 @@ impl<A: AppCasca> Casca<A> {
         } else {
             config.tema_inicial.as_str()
         };
-        let tema = Arc::new(TemaAtivo::novo(
-            &catalogo,
-            tema_inicial,
-            config.densidade,
-            config.escala,
-        )?);
+        let tema = Arc::new(
+            TemaAtivo::novo(&catalogo, tema_inicial, config.densidade, config.escala)?
+                .com_rolagem(config.rolagem),
+        );
+        let tema_de_reserva = tema.tema.id.clone();
         let historico = Historico::novo(app.rota_inicial());
         let mut persistencia = Persistencia::nova();
         persistencia.arquivo = config.arquivo_de_preferencias.clone();
@@ -504,12 +533,13 @@ impl<A: AppCasca> Casca<A> {
                 catalogo,
                 tema,
                 tema_aplicado: false,
-                textos: config.textos,
+                textos: config.textos.com_idioma(config.idioma),
                 icones: config.icones.com_base(),
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
                 passo_das_fontes: 0,
+                tema_de_reserva,
                 fontes_do_tema: None,
                 icone_janela: config.icone_janela,
                 id_app: config.id_app,
@@ -534,6 +564,7 @@ impl<A: AppCasca> Casca<A> {
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
+                rolagem_escolhida: None,
                 menu: EstadoMenu::default(),
                 linhas_do_menu: Vec::new(),
                 notificacoes: Notificacoes::default(),
@@ -980,6 +1011,7 @@ impl<A: AppCasca> Casca<A> {
                 .flatten(),
             estilo_menu: self.estado.estilo_menu_escolhido,
             menu_aberto: self.estado.menu.abertos().clone(),
+            rolagem: self.estado.rolagem_escolhida,
         }
     }
 
@@ -998,6 +1030,9 @@ impl<A: AppCasca> Casca<A> {
         self.estado.modo_foco = p.modo_foco;
         self.estado.estilo_menu_escolhido = p.estilo_menu;
         self.estado.menu = EstadoMenu::de_preferencias(&p.menu_aberto);
+        if let Some(r) = p.rolagem {
+            self.definir_rolagem(r);
+        }
         self.estado
             .notificacoes
             .definir_ancora(p.ancora_notificacoes);
@@ -1058,6 +1093,32 @@ impl<A: AppCasca> Casca<A> {
         }
     }
 
+    /// Troca o idioma dos textos da casca em tempo de execução (o mesmo que
+    /// [`Pedido::DefinirIdioma`]). Refaz os [`Textos`] no idioma novo mantendo os recursos que o
+    /// app acrescentou com [`Textos::acrescentar`]; os rótulos das Ações comuns e os textos fixos
+    /// dos componentes saem no idioma novo a partir do próximo quadro. Sem efeito se já é o
+    /// idioma em uso. O app que monta os próprios rótulos com [`Casca::textos`] os relê a cada
+    /// quadro.
+    pub fn definir_idioma(&mut self, idioma: Idioma) {
+        if self.estado.textos.idioma() == idioma {
+            return;
+        }
+        let atuais = std::mem::take(&mut self.estado.textos);
+        self.estado.textos = atuais.com_idioma(idioma);
+    }
+
+    /// Troca o estilo das barras de rolagem em tempo de execução (o mesmo que
+    /// [`Pedido::DefinirRolagem`]); vale a partir do próximo quadro.
+    pub fn definir_rolagem(&mut self, rolagem: EstiloDeRolagem) {
+        self.estado.rolagem_escolhida = Some(rolagem);
+        if self.estado.tema.rolagem == rolagem {
+            return;
+        }
+        let novo = (*self.estado.tema).clone().com_rolagem(rolagem);
+        self.estado.tema = Arc::new(novo);
+        self.estado.tema_aplicado = false;
+    }
+
     /// Troca o Tema, a Densidade ou a Escala (o que vier `Some`).
     pub fn definir_aparencia(
         &mut self,
@@ -1066,11 +1127,17 @@ impl<A: AppCasca> Casca<A> {
         escala: Option<f32>,
     ) {
         let atual = &self.estado.tema;
-        let tema_id = tema.unwrap_or(&atual.tema.id).to_owned();
+        let mut tema_id = tema.unwrap_or(&atual.tema.id).to_owned();
+        if self.estado.catalogo.tema(&tema_id).is_none() {
+            // Tema gravado que não existe mais: vale o `tema_inicial` do app, não o primeiro do
+            // catálogo.
+            tema_id = self.estado.tema_de_reserva.clone();
+        }
         let densidade = densidade.unwrap_or(atual.densidade);
         let escala = escala.unwrap_or(atual.escala).clamp(0.5, 3.0);
+        let rolagem = atual.rolagem;
         if let Ok(novo) = TemaAtivo::novo(&self.estado.catalogo, &tema_id, densidade, escala) {
-            self.estado.tema = Arc::new(novo);
+            self.estado.tema = Arc::new(novo.com_rolagem(rolagem));
             self.estado.tema_aplicado = false;
         }
     }
@@ -1108,12 +1175,17 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Tema(id) => self.definir_aparencia(Some(&id), None, None),
             Pedido::Densidade(d) => self.definir_aparencia(None, Some(d), None),
             Pedido::Escala(e) => self.definir_aparencia(None, None, Some(e)),
+            Pedido::DefinirIdioma(i) => self.definir_idioma(i),
+            Pedido::DefinirRolagem(r) => self.definir_rolagem(r),
             Pedido::AbrirPaleta => self.estado.paleta.abrir(),
             Pedido::Maximizar(id) => self.maximizar(id),
             Pedido::Restaurar => self.restaurar(),
             Pedido::FecharBastidores => self.estado.ribbon.bastidores_abertos = false,
             Pedido::MostrarPainel(id) => self.mostrar_painel(&id),
             Pedido::AbrirAba(id) => self.estado.ribbon.abrir_aba(&id),
+            Pedido::AbrirGrupoRecolhido { aba, grupo } => {
+                self.estado.ribbon.pedir_grupo_recolhido(&aba, &grupo)
+            }
         }
     }
 
@@ -1338,7 +1410,11 @@ impl<A: AppCasca> Casca<A> {
                     _ => return true,
                 };
                 let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers).or_else(|| {
-                    crate::comandos_comuns::refazer_por_ctrl_shift_z(&quadro.acoes, *key, *modifiers)
+                    crate::comandos_comuns::refazer_por_ctrl_shift_z(
+                        &quadro.acoes,
+                        *key,
+                        *modifiers,
+                    )
                 }) else {
                     return true;
                 };
@@ -1596,9 +1672,10 @@ impl<A: AppCasca> Casca<A> {
     }
 
     /// Barra de título e tempos de dica do tema em vigor.
-    fn aplicar_cromo_do_tema(&self, ctx: &egui::Context) {
+    fn aplicar_cromo_do_tema(&mut self, ctx: &egui::Context) {
+        let host = self.estado.janela.capacidades().host;
         let tema = &self.estado.tema;
-        let lado = crate::janela::lado_da_familia(&tema.tema.familia);
+        let lado = crate::janela::lado_dos_controles(host, &tema.tema.familia);
         crate::janela::definir_aparencia_da_barra(
             ctx,
             crate::janela::AparenciaDaBarra {

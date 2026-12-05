@@ -7,6 +7,25 @@ use std::fmt;
 use unic_langid::LanguageIdentifier;
 
 const CASCA_PT_BR: &str = include_str!("../i18n/pt-BR/casca.ftl");
+const CASCA_EN_US: &str = include_str!("../i18n/en-US/casca.ftl");
+
+/// Idioma dos textos da casca. O padrão é `PtBr`. `EnUs` traduz os rótulos, as dicas e os
+/// motivos das Ações comuns (edição, Inserir símbolo, Arquivo); o resto cai no pt-BR.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Idioma {
+    #[default]
+    PtBr,
+    EnUs,
+}
+
+impl Idioma {
+    fn identificador(self) -> LanguageIdentifier {
+        match self {
+            Idioma::PtBr => unic_langid::langid!("pt-BR"),
+            Idioma::EnUs => unic_langid::langid!("en-US"),
+        }
+    }
+}
 
 /// Por que um recurso Fluent foi recusado.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +42,9 @@ impl std::error::Error for ErroTextos {}
 /// Os textos de um idioma.
 pub struct Textos {
     pacote: FluentBundle<FluentResource>,
+    idioma: Idioma,
+    /// Recursos acrescentados pelo app, para refazer o pacote em [`Textos::com_idioma`].
+    extras: Vec<String>,
 }
 
 impl fmt::Debug for Textos {
@@ -42,17 +64,66 @@ impl Default for Textos {
 impl Textos {
     /// pt-BR com os textos da casca.
     pub fn pt_br() -> Self {
-        let idioma: LanguageIdentifier = unic_langid::langid!("pt-BR");
-        let mut pacote = FluentBundle::new(vec![idioma]);
+        Self::novo(Idioma::PtBr)
+    }
+
+    /// en-US: as Ações comuns traduzidas; o que não tem tradução cai no pt-BR.
+    pub fn en_us() -> Self {
+        Self::novo(Idioma::EnUs)
+    }
+
+    /// Os textos da casca no idioma dado.
+    pub fn novo(idioma: Idioma) -> Self {
+        let mut pacote = FluentBundle::new(vec![idioma.identificador()]);
         // Sem os caracteres de isolamento bidirecional: a interface é só da esquerda para a
         // direita, e eles apareceriam como quadradinhos em algumas fontes.
         pacote.set_use_isolating(false);
-        let mut textos = Self { pacote };
-        // O recurso embutido é conferido pelos testes; erro aqui é de build.
-        if let Err(erro) = textos.acrescentar(CASCA_PT_BR) {
+        let mut textos = Self {
+            pacote,
+            idioma,
+            extras: Vec::new(),
+        };
+        // Os recursos embutidos são conferidos pelos testes; erro aqui é de build.
+        if let Err(erro) = textos.acrescentar_base(CASCA_PT_BR, false) {
             debug_assert!(false, "casca.ftl inválido: {erro}");
         }
+        if idioma == Idioma::EnUs
+            && let Err(erro) = textos.acrescentar_base(CASCA_EN_US, true)
+        {
+            debug_assert!(false, "casca.ftl (en-US) inválido: {erro}");
+        }
         textos
+    }
+
+    /// O idioma destes textos.
+    pub fn idioma(&self) -> Idioma {
+        self.idioma
+    }
+
+    /// Os mesmos textos da casca no outro idioma, mantendo os recursos que o app acrescentou.
+    pub fn com_idioma(self, idioma: Idioma) -> Self {
+        if self.idioma == idioma {
+            return self;
+        }
+        let mut novo = Self::novo(idioma);
+        for ftl in self.extras {
+            // Já foram aceitos antes; um id repetido com a base é recusado como sempre.
+            let _ = novo.acrescentar(&ftl);
+        }
+        novo
+    }
+
+    fn acrescentar_base(&mut self, ftl: &str, sobrepor: bool) -> Result<(), ErroTextos> {
+        let recurso = FluentResource::try_new(ftl.to_owned())
+            .map_err(|(_, erros)| ErroTextos(format!("{erros:?}")))?;
+        if sobrepor {
+            self.pacote.add_resource_overriding(recurso);
+            Ok(())
+        } else {
+            self.pacote
+                .add_resource(recurso)
+                .map_err(|erros| ErroTextos(format!("{erros:?}")))
+        }
     }
 
     /// Acrescenta um recurso `.ftl` do app. Uma mensagem com id já existente é recusada (os ids
@@ -62,7 +133,9 @@ impl Textos {
             .map_err(|(_, erros)| ErroTextos(format!("{erros:?}")))?;
         self.pacote
             .add_resource(recurso)
-            .map_err(|erros| ErroTextos(format!("{erros:?}")))
+            .map_err(|erros| ErroTextos(format!("{erros:?}")))?;
+        self.extras.push(ftl.to_owned());
+        Ok(())
     }
 
     pub fn tem(&self, id: &str) -> bool {
@@ -112,6 +185,10 @@ pub(crate) struct TextosFixos {
     pub mudando: String,
     pub atencao: String,
     pub erro: String,
+    /// "Inserir símbolo (Ctrl+Shift+Espaço)": nome e dica do botão Ω dos campos.
+    simbolo: String,
+    /// O mesmo com `Cmd` (macOS).
+    simbolo_mac: String,
 }
 
 const MARCA_LETRAS: &str = "{letras}";
@@ -134,6 +211,8 @@ impl TextosFixos {
             mudando: t.t("casca-estado-mudando"),
             atencao: t.t("casca-estado-atencao"),
             erro: t.t("casca-estado-erro"),
+            simbolo: t.t("casca-botao-simbolo"),
+            simbolo_mac: t.t("casca-botao-simbolo-mac"),
         }
     }
 
@@ -154,6 +233,15 @@ impl TextosFixos {
 
     pub(crate) fn rodape_do_keytip(&self, letras: &str) -> String {
         self.keytip.replace(MARCA_LETRAS, letras)
+    }
+
+    /// Nome e dica do botão Ω de um campo (`Cmd` no macOS, `Ctrl` nos outros).
+    pub(crate) fn inserir_simbolo(&self, macos: bool) -> &str {
+        if macos {
+            &self.simbolo_mac
+        } else {
+            &self.simbolo
+        }
     }
 
     pub(crate) fn mais_opcoes_de(&self, nome: &str) -> String {
@@ -183,6 +271,20 @@ mod testes {
         assert_eq!(f.rodape_do_keytip("DS"), "Alt, depois DS");
         assert_eq!(f.mais_opcoes_de("Colar"), "Mais opções de Colar");
         assert_eq!(f.erro, "Erro");
+        assert_eq!(
+            f.inserir_simbolo(false),
+            "Inserir símbolo (Ctrl+Shift+Espaço)"
+        );
+        assert_eq!(
+            f.inserir_simbolo(true),
+            "Inserir símbolo (Cmd+Shift+Espaço)"
+        );
+        let en = TextosFixos::de(&Textos::en_us());
+        assert_eq!(
+            en.inserir_simbolo(false),
+            "Insert symbol (Ctrl+Shift+Space)"
+        );
+        assert_eq!(en.inserir_simbolo(true), "Insert symbol (Cmd+Shift+Space)");
         assert_eq!(TextosFixos::default(), f);
         // Um app em outro idioma troca o recurso inteiro; aqui só conferimos que o id existe.
         assert!(t.tem("casca-dica-abre-o-grupo"));

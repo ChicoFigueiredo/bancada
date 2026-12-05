@@ -43,8 +43,9 @@ pub(crate) struct Forma {
 /// if ui.add(Botao::novo("Salvar").variante(Variante::Primario).padrao(true)).clicked() { … }
 /// ```
 ///
-/// A largura é estável: o spinner de [`Botao::ocupado`] ocupa o lugar do ícone (ou do rótulo, se
-/// não há ícone) sem mexer no tamanho. Um botão ocupado ou desabilitado não é clicável.
+/// A largura é estável: o spinner de [`Botao::ocupado`] ocupa o lugar do ícone (ou fica à
+/// esquerda do rótulo, se não há ícone) e o rótulo sempre permanece. Um botão ocupado ou
+/// desabilitado não é clicável.
 #[derive(Debug)]
 #[must_use = "um Botao só desenha quando passa por ui.add(..)"]
 pub struct Botao<'a> {
@@ -52,6 +53,9 @@ pub struct Botao<'a> {
     variante: Variante,
     icone: Option<RichText>,
     ocupado: bool,
+    /// `ocupado(..)` foi chamado (com `true` ou `false`): reserva o lugar do spinner, mesmo sem
+    /// ícone, para o botão não mudar de largura quando ocupar.
+    reserva_spinner: bool,
     motivo: Option<&'a str>,
     padrao: bool,
     selecionado: Option<bool>,
@@ -68,6 +72,7 @@ impl<'a> Botao<'a> {
             variante: Variante::Primario,
             icone: None,
             ocupado: false,
+            reserva_spinner: false,
             motivo: None,
             padrao: false,
             selecionado: None,
@@ -95,10 +100,14 @@ impl<'a> Botao<'a> {
         self
     }
 
-    /// Ocupado: spinner no lugar do ícone, a mesma largura, sem clique. O app decide quando
-    /// termina; esconda o resultado pelo próprio estado.
+    /// Ocupado: spinner no lugar do ícone (sem ícone, à esquerda do rótulo, que continua
+    /// visível), a mesma largura, sem clique. Sem ícone o lugar do spinner fica reservado desde
+    /// que `ocupado` seja chamado, com `true` ou `false`: chame-o sempre, com o estado atual, em
+    /// botões que podem ficar ocupados. O app decide quando termina; esconda o resultado pelo
+    /// próprio estado.
     pub fn ocupado(mut self, sim: bool) -> Self {
         self.ocupado = sim;
+        self.reserva_spinner = true;
         self
     }
 
@@ -253,127 +262,140 @@ fn seta(ui: &Ui, c: Pos2, lado: f32, cor: Color32, espessura: f32) {
         .add(egui::Shape::line(pts, Stroke::new(espessura, cor)));
 }
 
-fn desenhar(ui: &mut Ui, b: Botao<'_>) -> Response {
-    let e = EstiloDs::do_contexto(ui.ctx());
-    let m = e.medidas;
-    let forma = b.forma;
-    let habilitado = ui.is_enabled() && b.motivo.is_none();
-    let ativo = habilitado && !b.ocupado;
-    let selecionado = b.selecionado == Some(true);
-    let fg = paleta(
-        &e,
-        b.variante,
-        !habilitado,
-        selecionado,
-        b.padrao,
-        false,
-        false,
-    )
-    .fg;
-
-    let mostra_rotulo = !(b.somente_icone && b.icone.is_some()) && !forma.seta_unica;
-    let rotulo = mostra_rotulo.then(|| {
-        ui.painter()
-            .layout_no_wrap(b.rotulo.to_owned(), e.fonte_corpo(), fg)
-    });
-    let icone = b.icone.as_ref().map(|rt| {
-        WidgetText::from(rt.clone()).into_galley(
-            ui,
-            Some(TextWrapMode::Extend),
-            f32::INFINITY,
-            TextStyle::Button,
-        )
-    });
-    let lado_seta = m.icone_p * 0.6;
-    let tem_icone = icone.is_some();
-    let largura_icone = icone.as_ref().map_or(0.0, |g| g.size().x.max(m.icone_p));
-    let largura_texto = rotulo.as_ref().map_or(0.0, |g| g.size().x);
-    let quadrado = (b.somente_icone && tem_icone) || forma.seta_unica;
-    let largura = if quadrado {
-        m.altura_controle
-    } else {
-        let miolo = largura_icone
-            + if tem_icone && mostra_rotulo {
-                m.vao
-            } else {
-                0.0
-            }
-            + largura_texto
-            + if forma.seta_final {
-                m.vao + lado_seta
-            } else {
-                0.0
-            };
-        (2.0 * m.respiro_controle + miolo).max(m.altura_controle)
-    };
-    let tamanho = if forma.largura_total {
-        vec2(ui.available_width().max(largura), m.altura_controle)
-    } else {
-        vec2(largura, m.altura_controle)
-    };
-    let sentido = if ativo {
-        Sense::click()
-    } else {
-        Sense::focusable_noninteractive()
-    };
-    let (rect, mut resp) = match b.id {
-        Some(id) => {
-            let (rect, _) = ui.allocate_exact_size(tamanho, Sense::hover());
-            (rect, ui.interact(rect, id, sentido))
-        }
-        None => ui.allocate_exact_size(tamanho, sentido),
-    };
-
-    // Ação padrão: o Enter, sem foco em outro controle, vale como clique.
-    if b.padrao
-        && ativo
-        && !resp.has_focus()
-        && ui.input(|i| i.key_pressed(Key::Enter))
-        && ui.memory(|mem| mem.focused().is_none())
-    {
-        resp.flags.insert(Flags::FAKE_PRIMARY_CLICKED);
+/// A largura da faixa à esquerda do rótulo: a do ícone, ou a de um ícone vazio quando só o
+/// spinner pode ocupar o lugar (`ocupado` foi chamado); 0 sem as duas coisas.
+fn largura_da_reserva(b: &Botao<'_>, icone: Option<&egui::Galley>, icone_p: f32) -> f32 {
+    match icone {
+        Some(g) => g.size().x.max(icone_p),
+        None if b.reserva_spinner => icone_p,
+        None => 0.0,
     }
+}
 
-    let (rotulo_a11y, ligado) = (b.rotulo, b.selecionado);
-    resp.widget_info(|| match ligado {
-        Some(l) => WidgetInfo::selected(WidgetType::Button, ativo, l, rotulo_a11y),
-        None => WidgetInfo::labeled(WidgetType::Button, ativo, rotulo_a11y),
-    });
-
-    if ui.is_rect_visible(rect) {
-        let raio = forma.cantos.unwrap_or_else(|| e.raio(2));
-        let p = paleta(
+fn desenhar(ui: &mut Ui, b: Botao<'_>) -> Response {
+    crate::componentes::estilo::sem_esmaecer_de_novo(ui, |ui| {
+        let e = EstiloDs::do_contexto(ui.ctx());
+        let m = e.medidas;
+        let forma = b.forma;
+        let habilitado = ui.is_enabled() && b.motivo.is_none();
+        let ativo = habilitado && !b.ocupado;
+        let selecionado = b.selecionado == Some(true);
+        let fg = paleta(
             &e,
             b.variante,
             !habilitado,
             selecionado,
             b.padrao,
-            ativo && resp.hovered(),
-            ativo && resp.is_pointer_button_down_on(),
-        );
-        let borda = p.borda.map_or(Stroke::NONE, |c| Stroke::new(m.borda, c));
-        ui.painter()
-            .rect(rect, raio, p.fundo, borda, StrokeKind::Inside);
-        if forma.divisor {
-            let x = rect.left() + m.borda / 2.0;
-            ui.painter().line_segment(
-                [
-                    Pos2::new(x, rect.top() + 4.0),
-                    Pos2::new(x, rect.bottom() - 4.0),
-                ],
-                Stroke::new(m.borda, p.fg.gamma_multiply(0.4)),
-            );
-        }
-        pintar_conteudo(ui, &e, &b, &forma, rect, &p, rotulo, icone, lado_seta);
-        e.desenhar_foco(ui, &resp, raio);
-    }
+            false,
+            false,
+        )
+        .fg;
 
-    if let Some(motivo) = b.motivo {
-        resp = resp.on_hover_text(motivo);
-    } else if b.somente_icone || forma.seta_unica {
-        resp = resp.on_hover_text(b.rotulo);
-    }
-    resp
+        let mostra_rotulo = !(b.somente_icone && b.icone.is_some()) && !forma.seta_unica;
+        let rotulo = mostra_rotulo.then(|| {
+            ui.painter()
+                .layout_no_wrap(b.rotulo.to_owned(), e.fonte_corpo(), fg)
+        });
+        let icone = b.icone.as_ref().map(|rt| {
+            WidgetText::from(rt.clone()).into_galley(
+                ui,
+                Some(TextWrapMode::Extend),
+                f32::INFINITY,
+                TextStyle::Button,
+            )
+        });
+        let lado_seta = m.icone_p * 0.6;
+        let tem_icone = icone.is_some();
+        let largura_icone = largura_da_reserva(&b, icone.as_deref(), m.icone_p);
+        let tem_reserva = largura_icone > 0.0;
+        let largura_texto = rotulo.as_ref().map_or(0.0, |g| g.size().x);
+        let quadrado = (b.somente_icone && tem_icone) || forma.seta_unica;
+        let largura = if quadrado {
+            m.altura_controle
+        } else {
+            let miolo = largura_icone
+                + if tem_reserva && mostra_rotulo {
+                    m.vao
+                } else {
+                    0.0
+                }
+                + largura_texto
+                + if forma.seta_final {
+                    m.vao + lado_seta
+                } else {
+                    0.0
+                };
+            (2.0 * m.respiro_controle + miolo).max(m.altura_controle)
+        };
+        let tamanho = if forma.largura_total {
+            vec2(ui.available_width().max(largura), m.altura_controle)
+        } else {
+            vec2(largura, m.altura_controle)
+        };
+        let sentido = if ativo {
+            Sense::click()
+        } else {
+            Sense::focusable_noninteractive()
+        };
+        let (rect, mut resp) = match b.id {
+            Some(id) => {
+                let (rect, _) = ui.allocate_exact_size(tamanho, Sense::hover());
+                (rect, ui.interact(rect, id, sentido))
+            }
+            None => ui.allocate_exact_size(tamanho, sentido),
+        };
+
+        // Ação padrão: o Enter, sem foco em outro controle, vale como clique.
+        if b.padrao
+            && ativo
+            && !resp.has_focus()
+            && ui.input(|i| i.key_pressed(Key::Enter))
+            && ui.memory(|mem| mem.focused().is_none())
+        {
+            resp.flags.insert(Flags::FAKE_PRIMARY_CLICKED);
+        }
+
+        let (rotulo_a11y, ligado) = (b.rotulo, b.selecionado);
+        resp.widget_info(|| match ligado {
+            Some(l) => WidgetInfo::selected(WidgetType::Button, ativo, l, rotulo_a11y),
+            None => WidgetInfo::labeled(WidgetType::Button, ativo, rotulo_a11y),
+        });
+
+        if ui.is_rect_visible(rect) {
+            let raio = forma.cantos.unwrap_or_else(|| e.raio(2));
+            let p = paleta(
+                &e,
+                b.variante,
+                !habilitado,
+                selecionado,
+                b.padrao,
+                ativo && resp.hovered(),
+                ativo && resp.is_pointer_button_down_on(),
+            );
+            let borda = p.borda.map_or(Stroke::NONE, |c| Stroke::new(m.borda, c));
+            ui.painter()
+                .rect(rect, raio, p.fundo, borda, StrokeKind::Inside);
+            if forma.divisor {
+                let x = rect.left() + m.borda / 2.0;
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(x, rect.top() + 4.0),
+                        Pos2::new(x, rect.bottom() - 4.0),
+                    ],
+                    Stroke::new(m.borda, p.fg.gamma_multiply(0.4)),
+                );
+            }
+            pintar_conteudo(ui, &e, &b, &forma, rect, &p, rotulo, icone, lado_seta);
+            e.desenhar_foco(ui, &resp, raio);
+        }
+
+        if let Some(motivo) = b.motivo {
+            resp = resp.on_hover_text(motivo);
+        } else if b.somente_icone || forma.seta_unica {
+            resp = resp.on_hover_text(b.rotulo);
+        }
+        resp
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -395,13 +417,11 @@ fn pintar_conteudo(
         return;
     }
     let slot = Vec2::splat(m.icone_p);
-    let largura_icone = icone.as_ref().map_or(0.0, |g| g.size().x.max(m.icone_p));
+    let largura_icone = largura_da_reserva(b, icone.as_deref(), m.icone_p);
     let largura_texto = rotulo.as_ref().map_or(0.0, |g| g.size().x);
-    let tem_icone = icone.is_some();
-    // Ocupado sem ícone: o spinner ocupa o lugar do rótulo (a largura não muda).
-    let spinner_no_rotulo = b.ocupado && !tem_icone;
+    let tem_reserva = largura_icone > 0.0;
     let miolo = largura_icone
-        + if tem_icone && rotulo.is_some() {
+        + if tem_reserva && rotulo.is_some() {
             m.vao
         } else {
             0.0
@@ -419,20 +439,18 @@ fn pintar_conteudo(
     };
     let cy = rect.center().y;
     let mut x = x0;
-    if b.ocupado && tem_icone {
+    // O spinner entra no lugar do ícone (ou da reserva à esquerda do rótulo); o rótulo fica.
+    if b.ocupado && tem_reserva {
         let r = Rect::from_center_size(Pos2::new(x + largura_icone / 2.0, cy), slot);
         egui::Spinner::new().color(p.fg).paint_at(ui, r);
     } else if let Some(g) = icone {
         let c = Pos2::new(x + largura_icone / 2.0, cy);
         ui.painter().galley(c - g.size() / 2.0, g, p.fg);
     }
-    if tem_icone {
+    if tem_reserva {
         x += largura_icone + if rotulo.is_some() { m.vao } else { 0.0 };
     }
-    if spinner_no_rotulo {
-        let r = Rect::from_center_size(rect.center(), slot);
-        egui::Spinner::new().color(p.fg).paint_at(ui, r);
-    } else if let Some(g) = rotulo {
+    if let Some(g) = rotulo {
         let pos = Pos2::new(x, cy - g.size().y / 2.0);
         x += g.size().x;
         ui.painter().galley(pos, g, p.fg);

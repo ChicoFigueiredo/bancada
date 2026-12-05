@@ -14,6 +14,7 @@
 use super::{TamanhoBotao, botao_acao, medir_icone};
 use crate::app::AppCasca;
 use crate::casca::{Casca, Quadro, ids};
+use crate::componentes::estilo::EstiloDs;
 use crate::janela::{
     AcaoDeJanela, AparenciaDaBarra, Borda, CapacidadesDaJanela, ControleDeJanela, Decisao,
     EstadoDaJanela, LadoDosControles, Moldura, RumoDoFechamento, acao_do_duplo_clique,
@@ -31,6 +32,12 @@ use std::sync::Arc;
 
 /// Largura de cada controle de janela.
 const LARGURA_CONTROLE: f32 = 46.0;
+/// Largura da área de cada círculo (fechar, minimizar, zoom) na moldura do macOS.
+const LARGURA_CIRCULO: f32 = 22.0;
+/// Respiro antes do primeiro círculo.
+const RESPIRO_DOS_CIRCULOS: f32 = 8.0;
+/// Diâmetro do círculo.
+const DIAMETRO_DO_CIRCULO: f32 = 13.0;
 /// Faixa da borda que redimensiona a janela sem decoração.
 const MARGEM_DA_BORDA: f32 = 5.0;
 
@@ -46,6 +53,7 @@ pub(crate) fn desenhar<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadr
     let mut estado = EstadoDaJanela::do_contexto(&ctx);
     estado.tela_cheia |= casca.estado.tela_cheia;
     let controles = caps.desenha_controles(moldura);
+    let circulos = caps.controles_em_circulos();
 
     atender_pedido_de_fechar(casca, &ctx);
     virar_zonas_do_quadro(&ctx);
@@ -101,10 +109,10 @@ pub(crate) fn desenhar<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadr
                 }
             }
 
-            let largura_controles = if controles {
-                LARGURA_CONTROLE * 3.0
-            } else {
-                0.0
+            let largura_controles = match (controles, circulos) {
+                (false, _) => 0.0,
+                (true, true) => RESPIRO_DOS_CIRCULOS + LARGURA_CIRCULO * 3.0,
+                (true, false) => LARGURA_CONTROLE * 3.0,
             };
             let (area_controles, resto) = match aparencia.lado {
                 LadoDosControles::Fim => (
@@ -126,7 +134,7 @@ pub(crate) fn desenhar<A: AppCasca>(casca: &mut Casca<A>, ui: &mut Ui, q: &Quadr
                 ),
             };
             if controles {
-                desenhar_controles(ui, area_controles, &aparencia, &estado, &p, casca);
+                desenhar_controles(ui, area_controles, &aparencia, circulos, &estado, &p, casca);
             }
             ui.scope_builder(
                 UiBuilder::new()
@@ -200,15 +208,25 @@ fn desenhar_controles<A: AppCasca>(
     ui: &mut Ui,
     area: Rect,
     aparencia: &AparenciaDaBarra,
+    circulos: bool,
     estado: &EstadoDaJanela,
     p: &Paleta,
     casca: &Casca<A>,
 ) {
     let ordem = ordem_dos_controles(aparencia.lado);
+    // Nos círculos o glifo aparece em todos de uma vez quando o ponteiro está no grupo.
+    let largura = if circulos {
+        LARGURA_CIRCULO
+    } else {
+        LARGURA_CONTROLE
+    };
+    let inicio = area.left() + if circulos { RESPIRO_DOS_CIRCULOS } else { 0.0 };
+    let grupo = Rect::from_min_size(pos2(inicio, area.top()), vec2(largura * 3.0, area.height()));
+    let sobre_o_grupo = circulos && ui.rect_contains_pointer(grupo);
     for (i, controle) in ordem.into_iter().enumerate() {
         let rect = Rect::from_min_size(
-            pos2(area.left() + LARGURA_CONTROLE * i as f32, area.top()),
-            vec2(LARGURA_CONTROLE, area.height()),
+            pos2(inicio + largura * i as f32, area.top()),
+            vec2(largura, area.height()),
         );
         let acao = match controle {
             ControleDeJanela::Minimizar => AcaoDeJanela::Minimizar,
@@ -220,8 +238,92 @@ fn desenhar_controles<A: AppCasca>(
             _ => true,
         };
         let nome = nome_da_acao(casca, acao);
-        botao_de_janela(ui, rect, acao, &nome, habilitado, estado, p, casca);
+        if circulos {
+            circulo_de_janela(ui, rect, acao, &nome, habilitado, sobre_o_grupo, estado, p);
+        } else {
+            botao_de_janela(ui, rect, acao, &nome, habilitado, estado, p, casca);
+        }
     }
+}
+
+/// Um dos três círculos da moldura do macOS: fechar (`color-danger`), minimizar
+/// (`color-warning`) e zoom (`color-success`). O glifo só aparece com o ponteiro no grupo (ou com
+/// o foco no controle); janela inativa e controle desabilitado ficam neutros.
+#[allow(clippy::too_many_arguments)]
+fn circulo_de_janela(
+    ui: &mut Ui,
+    rect: Rect,
+    acao: AcaoDeJanela,
+    nome: &str,
+    habilitado: bool,
+    glifo_visivel: bool,
+    estado: &EstadoDaJanela,
+    p: &Paleta,
+) {
+    let id = Id::new(("casca.janela.controle", acao.icone()));
+    let sentido = if habilitado {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(rect, id, sentido);
+    proteger_do_arraste(ui.ctx(), rect);
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, habilitado, nome));
+    let e = EstiloDs::do_contexto(ui.ctx());
+    let (token, reserva) = match acao {
+        AcaoDeJanela::Fechar => ("color-danger", p.perigo),
+        AcaoDeJanela::Minimizar => ("color-warning", p.aviso),
+        _ => ("color-success", p.sucesso),
+    };
+    let colorido = habilitado && (estado.ativa || glifo_visivel || resp.has_focus());
+    let mut fundo = if colorido {
+        e.tentar_cor(token).unwrap_or(reserva)
+    } else {
+        p.superficie_4
+    };
+    if habilitado && resp.is_pointer_button_down_on() {
+        fundo = fundo.lerp_to_gamma(p.tinta, 0.25);
+    }
+    let centro = rect.center();
+    let raio = DIAMETRO_DO_CIRCULO / 2.0;
+    let painter = ui.painter();
+    painter.circle(
+        centro,
+        raio,
+        fundo,
+        Stroke::new(1.0, fundo.lerp_to_gamma(p.tinta, 0.3)),
+    );
+    if resp.has_focus() {
+        painter.circle_stroke(centro, raio + 2.5, Stroke::new(2.0, p.anel_de_foco));
+    }
+    if habilitado && (glifo_visivel || resp.has_focus()) {
+        let cor = legivel_sobre(fundo, p);
+        let lado = DIAMETRO_DO_CIRCULO * 0.5;
+        let area = Rect::from_center_size(centro, vec2(lado, lado));
+        match acao {
+            AcaoDeJanela::Fechar | AcaoDeJanela::Mover => {
+                super::glifos::Glifo::Fechar.pintar(painter, area.expand(1.5), cor);
+            }
+            AcaoDeJanela::Minimizar => {
+                painter.hline(area.x_range(), centro.y, Stroke::new(1.4, cor));
+            }
+            AcaoDeJanela::Restaurar | AcaoDeJanela::SairDaTelaCheia => {
+                painter.rect_stroke(
+                    area.shrink(0.5),
+                    CornerRadius::ZERO,
+                    Stroke::new(1.2, cor),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            AcaoDeJanela::Maximizar | AcaoDeJanela::TelaCheia => {
+                super::glifos::Glifo::Mais.pintar(painter, area.expand(1.5), cor);
+            }
+        }
+    }
+    if habilitado && resp.clicked() {
+        aplicar(ui.ctx(), acao, estado);
+    }
+    resp.on_hover_text(nome);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -415,7 +517,7 @@ fn titulo_e_documento<A: AppCasca>(
         completo.push_str(doc);
         if modificado {
             let marca = casca.estado.textos.t("casca-janela-modificado");
-            job.append(" ●", 0.0, TextFormat::simple(fonte.clone(), p.aviso));
+            job.append(" •", 0.0, TextFormat::simple(fonte.clone(), p.aviso));
             completo.push_str(&format!(" ({marca})"));
         }
         job.append(
@@ -594,6 +696,8 @@ impl<A: AppCasca> Casca<A> {
     /// [`CapacidadesDaJanela::detectar`]).
     pub fn usar_capacidades_da_janela(&mut self, capacidades: CapacidadesDaJanela) {
         self.estado.janela.usar_capacidades(capacidades);
+        // O lado dos controles depende do host: a aparência da barra é gravada de novo.
+        self.estado.tema_aplicado = false;
     }
 
     /// As capacidades da janela em uso.

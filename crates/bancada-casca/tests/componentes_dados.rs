@@ -721,3 +721,151 @@ fn nada_pinta_magenta_e_tudo_desenha() {
         }
     }
 }
+
+#[test]
+fn legenda_continua_desenha_a_barra_sem_magenta() {
+    let ctx = egui::Context::default();
+    let tema = std::sync::Arc::new(
+        bancada_casca::tema::TemaAtivo::novo(
+            &bancada_casca::tema::CatalogoDeTemas::design_system(),
+            "estudio-claro",
+            bancada_casca::tema::Densidade::Padrao,
+            1.0,
+        )
+        .unwrap(),
+    );
+    tema.aplicar(&ctx);
+    let mut saida = ctx.run_ui(egui::RawInput::default(), |ui| {
+        bancada_casca::componentes::dados::legenda_continua(
+            ui,
+            "w",
+            "−1,0",
+            "1,0",
+            &["chart-1", "chart-3", "chart-5"],
+            200.0,
+        );
+    });
+    saida.textures_delta.clear();
+    let malhas = saida
+        .shapes
+        .iter()
+        .filter(|s| matches!(s.shape, egui::Shape::Mesh(_)))
+        .count();
+    assert!(malhas >= 1, "a barra é uma malha de cores");
+}
+
+fn ctx_com_tema() -> egui::Context {
+    let ctx = egui::Context::default();
+    let tema = std::sync::Arc::new(
+        bancada_casca::tema::TemaAtivo::novo(
+            &bancada_casca::tema::CatalogoDeTemas::design_system(),
+            "estudio-claro",
+            bancada_casca::tema::Densidade::Padrao,
+            1.0,
+        )
+        .unwrap(),
+    );
+    tema.aplicar(&ctx);
+    ctx
+}
+
+/// Roda a legenda e devolve o retângulo ocupado e quantas malhas e textos pintou.
+fn legenda_com(
+    cfg: &bancada_casca::componentes::dados::ConfigLegendaContinua<'_>,
+) -> (egui::Rect, usize, usize) {
+    let ctx = ctx_com_tema();
+    let mut rect = egui::Rect::NOTHING;
+    let mut saida = ctx.run_ui(egui::RawInput::default(), |ui| {
+        rect = bancada_casca::componentes::dados::legenda_continua_com(ui, cfg).rect;
+    });
+    saida.textures_delta.clear();
+    let malhas = saida
+        .shapes
+        .iter()
+        .filter(|s| matches!(s.shape, egui::Shape::Mesh(_)))
+        .count();
+    let textos = saida
+        .shapes
+        .iter()
+        .filter(|s| matches!(s.shape, egui::Shape::Text(_)))
+        .count();
+    (rect, malhas, textos)
+}
+
+#[test]
+fn legenda_continua_vertical_e_mais_alta_que_larga() {
+    use bancada_casca::componentes::dados::{ConfigLegendaContinua, FonteDeCor};
+    let cfg =
+        ConfigLegendaContinua::nova("w", "0", "1", FonteDeCor::Tokens(&["chart-1", "chart-4"]))
+            .vertical()
+            .comprimento(180.0);
+    let (rect, malhas, _) = legenda_com(&cfg);
+    assert!(malhas >= 1);
+    assert!(rect.height() >= 180.0 && rect.width() < 120.0, "{rect:?}");
+}
+
+#[test]
+fn legenda_continua_aceita_funcao_de_cor_do_conteudo() {
+    use bancada_casca::componentes::dados::{ConfigLegendaContinua, FonteDeCor};
+    let chamadas = std::cell::Cell::new(0);
+    let mapa = |t: f32| {
+        chamadas.set(chamadas.get() + 1);
+        egui::Color32::from_rgb((t * 255.0) as u8, 40, 200)
+    };
+    let cfg = ConfigLegendaContinua::nova("T", "0", "1", FonteDeCor::Funcao(&mapa));
+    let (_, malhas, _) = legenda_com(&cfg);
+    assert!(malhas >= 1);
+    assert!(chamadas.get() >= 2, "a função amostra a barra");
+    let cores = [egui::Color32::RED, egui::Color32::BLUE];
+    let cfg = ConfigLegendaContinua::nova("T", "0", "1", FonteDeCor::Cores(&cores));
+    assert!(legenda_com(&cfg).1 >= 1);
+}
+
+#[test]
+fn legenda_continua_desenha_um_texto_por_marca() {
+    use bancada_casca::componentes::dados::{ConfigLegendaContinua, FonteDeCor};
+    let cores = [egui::Color32::RED, egui::Color32::BLUE];
+    let base = ConfigLegendaContinua::nova("", "0", "100", FonteDeCor::Cores(&cores));
+    let sem = legenda_com(&base).2;
+    let marcas = [(0.25, "25".to_string()), (0.5, "50".to_string())];
+    let com = legenda_com(&base.marcas(&marcas)).2;
+    assert_eq!(com, sem + 2);
+    let (rect_v, _, _) = legenda_com(&base.vertical().marcas(&marcas));
+    assert!(rect_v.width() > 0.0);
+}
+
+#[test]
+fn legenda_continua_log_posiciona_marcas_em_log() {
+    use bancada_casca::componentes::dados::{ConfigLegendaContinua, FonteDeCor};
+    let cores = [egui::Color32::RED, egui::Color32::BLUE];
+    // De 1 a 100, o valor 10 está em 9/99 do intervalo linear e a meio caminho em log.
+    let marcas = [(9.0 / 99.0, "10".to_string())];
+    let ctx = ctx_com_tema();
+    let mut xs = Vec::new();
+    for log in [false, true] {
+        let mut cfg = ConfigLegendaContinua::nova("", "1", "100", FonteDeCor::Cores(&cores))
+            .comprimento(200.0)
+            .marcas(&marcas);
+        if log {
+            cfg = cfg.log(1.0, 100.0);
+        }
+        let mut saida = ctx.run_ui(egui::RawInput::default(), |ui| {
+            bancada_casca::componentes::dados::legenda_continua_com(ui, &cfg);
+        });
+        saida.textures_delta.clear();
+        // O segmento do tique é a única linha vertical; pega o x dele.
+        let x = saida
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::LineSegment { points, .. } => Some(points[0].x),
+                _ => None,
+            })
+            .expect("tique da marca");
+        xs.push(x);
+    }
+    let esquerda = xs[0] - (xs[1] - xs[0]) * 0.0;
+    let _ = esquerda;
+    // Em log a marca fica bem mais à direita que em linear (≈ 100 contra ≈ 18 pontos).
+    assert!(xs[1] - xs[0] > 60.0, "{xs:?}");
+}

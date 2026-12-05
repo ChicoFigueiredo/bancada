@@ -19,6 +19,8 @@ struct AppEdicao {
     executadas: Vec<String>,
     simbolos: u32,
     pode_simbolo: Option<bool>,
+    /// Grupos a mais na aba Início, para estourar a largura do Ribbon.
+    grupos_extras: u32,
 }
 
 impl AppCasca for AppEdicao {
@@ -32,7 +34,10 @@ impl AppCasca for AppEdicao {
         vec![
             // Antes das fixas de propósito: a casca mantém a ordem.
             Aba::nova("dominio", "Domínio", "D").grupo(Grupo::novo("d", "Domínio", &["app.fazer"])),
-            Aba::fixa(AbaFixa::Inicio).grupo(Grupo::novo("app", "App", &["app.fazer"])),
+            (0..self.grupos_extras).fold(
+                Aba::fixa(AbaFixa::Inicio).grupo(Grupo::novo("app", "App", &["app.fazer"])),
+                |aba, n| aba.grupo(Grupo::novo(format!("extra{n}"), "Extra", &["app.fazer"])),
+            ),
             Aba::nova("grafico", "Gráfico", "G")
                 .contextual(self.selecionado)
                 .grupo(Grupo::novo("g", "Gráfico", &["app.grafico"])),
@@ -398,4 +403,125 @@ fn inserir_simbolo_chega_ao_gancho_e_respeita_a_disponibilidade() {
     executar(&mut c, &ctx, "inserir.simbolo");
     assert_eq!(c.app.simbolos, 1, "desabilitada não executa");
     assert!(c.app.executadas.is_empty());
+}
+
+fn quadro_largo(c: &mut Casca<AppEdicao>, ctx: &egui::Context, largura: f32) {
+    let entrada = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(largura, 800.0))),
+        ..Default::default()
+    };
+    ctx.run_ui(entrada, |ui| c.desenhar(ui))
+        .drop_without_applying_deltas();
+}
+
+#[test]
+fn pedido_abre_o_grupo_recolhido_e_sobrevive_ao_primeiro_quadro() {
+    let mut c = casca();
+    c.app.grupos_extras = 8;
+    let ctx = egui::Context::default();
+    // Muitos grupos na aba Início: o primeiro (Edição) recolhe.
+    quadro_largo(&mut c, &ctx, 600.0);
+    quadro_largo(&mut c, &ctx, 600.0);
+    assert!(c.estado.ribbon.grupo_aberto.is_none());
+    bancada_casca::abrir_grupo_recolhido(&ctx, "casca.aba.inicio", "edicao");
+    for _ in 0..3 {
+        quadro_largo(&mut c, &ctx, 600.0);
+    }
+    assert_eq!(
+        c.estado.ribbon.grupo_aberto.as_deref(),
+        Some("casca.aba.inicio/edicao")
+    );
+    assert!(c.estado.ribbon.grupo_pedido.is_none());
+}
+
+#[test]
+fn pedido_de_grupo_que_nao_recolhe_expira_sem_abrir() {
+    let mut c = casca();
+    let ctx = egui::Context::default();
+    bancada_casca::abrir_grupo_recolhido(&ctx, "casca.aba.inicio", "edicao");
+    for _ in 0..10 {
+        quadro_largo(&mut c, &ctx, 2400.0);
+    }
+    assert!(c.estado.ribbon.grupo_aberto.is_none());
+    assert!(c.estado.ribbon.grupo_pedido.is_none());
+}
+
+#[test]
+fn idioma_en_us_traduz_as_acoes_comuns_sem_perder_os_textos_do_app() {
+    use bancada_casca::{Idioma, Textos};
+    let mut config = ConfigCasca::nova("Teste", TOKENS, TEMAS).idioma(Idioma::EnUs);
+    config.textos.acrescentar("app-x = Texto do app").unwrap();
+    let c = Casca::nova(AppEdicao::default(), config).expect("tokens do exemplo");
+    let t = c.textos();
+    assert_eq!(t.idioma(), Idioma::EnUs);
+    assert_eq!(t.t("app-x"), "Texto do app");
+    assert_eq!(t.t("casca-inserir-simbolo"), "Insert symbol or emoji");
+    // Sem tradução: cai no pt-BR.
+    assert_eq!(t.t("casca-voltar"), "Voltar");
+    let acao = bancada_casca::comandos_comuns::acao_inserir_simbolo(t, true);
+    assert_eq!(acao.rotulo, "Insert symbol or emoji");
+    // Todo id das Ações comuns tem tradução.
+    let pt = Textos::pt_br();
+    let en = Textos::en_us();
+    for id in [
+        "casca-editar-recortar",
+        "casca-editar-copiar",
+        "casca-editar-colar",
+        "casca-editar-colar-especial",
+        "casca-editar-desfazer",
+        "casca-editar-refazer",
+        "casca-inserir-simbolo",
+        "casca-arquivo-novo",
+        "casca-arquivo-abrir",
+        "casca-arquivo-recentes",
+        "casca-arquivo-salvar",
+        "casca-arquivo-salvar-como",
+        "casca-arquivo-importar",
+        "casca-arquivo-exportar",
+        "casca-arquivo-imprimir",
+    ] {
+        assert_ne!(pt.t(id), en.t(id), "{id} sem tradução en-US");
+        if id.contains("editar") || id.contains("simbolo") {
+            for sufixo in ["-dica", "-motivo"] {
+                let k = format!("{id}{sufixo}");
+                assert_ne!(pt.t(&k), en.t(&k), "{k} sem tradução en-US");
+            }
+        }
+    }
+}
+
+#[test]
+fn pedido_define_idioma_em_execucao_e_preserva_os_textos_do_app() {
+    use bancada_casca::{Idioma, Pedido};
+    let mut config = ConfigCasca::nova("Teste", TOKENS, TEMAS);
+    config.textos.acrescentar("app-x = Texto do app").unwrap();
+    let mut c = Casca::nova(AppEdicao::default(), config).expect("tokens do exemplo");
+    let ctx = egui::Context::default();
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::PtBr);
+    assert_ne!(
+        c.textos().t("casca-inserir-simbolo"),
+        "Insert symbol or emoji"
+    );
+
+    // Pelo Pedido, atendido no fim do quadro.
+    bancada_casca::definir_idioma(&ctx, Idioma::EnUs);
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::EnUs);
+    assert_eq!(
+        c.textos().t("casca-inserir-simbolo"),
+        "Insert symbol or emoji"
+    );
+    assert_eq!(c.textos().t("app-x"), "Texto do app");
+    let acao = bancada_casca::comandos_comuns::acao_inserir_simbolo(c.textos(), true);
+    assert_eq!(acao.rotulo, "Insert symbol or emoji");
+
+    // Direto, e de volta; pedir o idioma em uso não muda nada.
+    c.definir_idioma(Idioma::PtBr);
+    assert_eq!(c.textos().idioma(), Idioma::PtBr);
+    assert_eq!(c.textos().t("app-x"), "Texto do app");
+    c.definir_idioma(Idioma::PtBr);
+    bancada_casca::pedir(&ctx, Pedido::DefinirIdioma(Idioma::EnUs));
+    quadro_largo(&mut c, &ctx, 1200.0);
+    assert_eq!(c.textos().idioma(), Idioma::EnUs);
 }

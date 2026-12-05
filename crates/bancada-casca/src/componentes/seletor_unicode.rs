@@ -18,6 +18,15 @@
 //! }
 //! ```
 //!
+//! Para texto editado fora do quadro (células de caderno, buffers do app) há versões puras:
+//! [`inserir_no_texto`], [`inserir_na_selecao`] e [`inserir_em_intervalo`]. Os tipos de
+//! `bancada-unicode` que a API usa são reexportados aqui e em `bancada_casca::bancada_unicode`.
+//! [`definir_busca_do_seletor`] preenche a busca por código.
+//!
+//! O botão Ω fixo dentro do campo (`Campo::com_simbolos`, `CelulaNotebook::com_simbolos`,
+//! `ConfigMoldura::com_simbolos`) abre este seletor com `origem` = id do `TextEdit`; a escolha
+//! volta por aqui e entra com [`inserir_no_campo_por_id`].
+//!
 //! # Teclado
 //!
 //! O foco abre na busca e a seleção do campo de origem fica intacta. `Tab` e `Shift+Tab`
@@ -66,16 +75,19 @@
 //! [`limpar_memoria_do_seletor`].
 
 use crate::tema::{Paleta, TemaAtivo};
-use bancada_unicode::{
-    Categoria, ConfigSeletor, Destino, Fonte, Indice, Item, Memoria, buscar_em, itens_da_aba,
-};
+use bancada_unicode::{buscar_em, itens_da_aba};
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontId, Frame, Id, ImeEvent,
-    Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontFamily, FontId, Frame,
+    Id, ImeEvent, Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, ScrollArea,
+    Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// Os tipos de `bancada-unicode` que a API pública do seletor usa, para o app depender só da
+/// casca.
+pub use bancada_unicode::{Apresentacao, ItemApp, PoliticaHistorico, Provedor, eh_grafema_unico};
+pub use bancada_unicode::{Categoria, ConfigSeletor, Destino, Fonte, Indice, Item, Memoria};
 
 /// O id do comando "Inserir símbolo ou emoji", para a Ribbon, o menu e o atalho.
 pub const ID_COMANDO_INSERIR_SIMBOLO: &str = "inserir.simbolo";
@@ -96,6 +108,10 @@ pub fn texto_do_atalho_padrao(macos: bool) -> &'static str {
 
 /// Consome o atalho padrão, se foi apertado neste quadro. O app chama antes de desenhar os
 /// campos e então abre o seletor com [`abrir_seletor_unicode`].
+///
+/// Com a casca, isto normalmente não é preciso: a Ação `inserir.simbolo` já leva este atalho e
+/// a casca o consome e chama `AppCasca::ao_inserir_simbolo` (uma vez só). Quem consome por conta
+/// própria, antes da casca, impede a Ação de disparar; os dois caminhos nunca disparam juntos.
 #[must_use]
 pub fn consumir_atalho_padrao(ctx: &Context) -> bool {
     ctx.input_mut(|i| i.consume_shortcut(&ATALHO_PADRAO))
@@ -121,6 +137,11 @@ pub struct InsercaoUnicode {
 fn id_estado() -> Id {
     Id::new("bancada.seletor_unicode.estado")
 }
+/// Onde o app-lado vê o id de retorno do foco depois de fechar: `(origem, retorno)`.
+fn id_foco_retorno() -> Id {
+    Id::new("bancada-seletor-unicode-foco-retorno")
+}
+
 fn id_memoria() -> Id {
     Id::new("bancada.seletor_unicode.memoria")
 }
@@ -185,6 +206,8 @@ struct Estado {
     aberto: bool,
     ancora: Rect,
     origem: Id,
+    /// Quem tinha o foco ao abrir (um editor do app com id próprio); `None`: o próprio `origem`.
+    foco_retorno: Option<Id>,
     config: ConfigSeletor,
     consulta: String,
     so_aba: bool,
@@ -193,6 +216,10 @@ struct Estado {
     selecionado: usize,
     linhas: Vec<Linha>,
     chave: Option<(String, Categoria, bool, u32)>,
+    /// Cobertura de glifos usada no último filtro `so_com_glifo`. Guardar o `Arc` (e não só o
+    /// ponteiro) impede que o endereço seja reaproveitado: quando as fontes chegam ou mudam,
+    /// `fontes::cobertura` devolve outro `Arc` e a lista é refeita.
+    cobertura_usada: Option<std::sync::Arc<crate::fontes::Cobertura>>,
     versao_memoria: u32,
     colunas: usize,
     rolar_para_selecao: bool,
@@ -265,10 +292,23 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
             (a.index.0, b.index.0)
         });
     let aba = config.aba_a_abrir();
+    // Quem tem o foco agora (um editor com id próprio, que não o `origem`) volta a tê-lo ao
+    // fechar. Reabrir com o seletor já aberto mantém o retorno da primeira abertura.
+    let foco_retorno = ctx
+        .memory(|m| m.focused())
+        .filter(|f| !Zona::ORDEM.iter().any(|z| z.id() == *f))
+        .or_else(|| {
+            estado_do(ctx).and_then(|e| {
+                let e = travar(&e);
+                if e.aberto { e.foco_retorno } else { None }
+            })
+        });
+    ctx.data_mut(|d| d.insert_temp(id_foco_retorno(), (origem, foco_retorno)));
     let estado = Estado {
         aberto: true,
         ancora,
         origem,
+        foco_retorno,
         config,
         consulta: String::new(),
         so_aba: false,
@@ -277,6 +317,7 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
         selecionado: 0,
         linhas: Vec::new(),
         chave: None,
+        cobertura_usada: None,
         versao_memoria: 0,
         colunas: 8,
         rolar_para_selecao: false,
@@ -290,6 +331,56 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
     };
     ctx.data_mut(|d| d.insert_temp::<Compartilhado>(id_estado(), Arc::new(Mutex::new(estado))));
     ctx.request_repaint();
+}
+
+/// Define o id que recebe o foco quando o seletor aberto fecha (escolha ou `Esc`). Para quem
+/// abre o seletor depois de o foco já ter saído do editor (o botão Ω, no aperto do ponteiro).
+/// Não faz nada com o seletor fechado ou com `None`.
+pub(crate) fn definir_foco_de_retorno(ctx: &Context, id: Option<Id>) {
+    let Some(id) = id else { return };
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        if e.aberto {
+            e.foco_retorno = Some(id);
+            let origem = e.origem;
+            ctx.data_mut(|d| d.insert_temp(id_foco_retorno(), (origem, Some(id))));
+        }
+    }
+}
+
+/// Como [`abrir_seletor_unicode`], mas já com `busca` digitada no campo de busca (por exemplo,
+/// um código como `U+2135` ou um nome). Útil para atalhos que abrem o seletor pré-filtrado, para
+/// testes e para capturas de tela.
+pub fn abrir_seletor_unicode_com_busca(
+    ctx: &Context,
+    ancora: Rect,
+    origem: Id,
+    config: ConfigSeletor,
+    busca: &str,
+) {
+    abrir_seletor_unicode(ctx, ancora, origem, config);
+    definir_busca_do_seletor(ctx, busca);
+}
+
+/// Preenche o campo de busca do seletor aberto com `texto` (substitui o que havia) e volta ao
+/// primeiro resultado. Não faz nada se o seletor está fechado; chame depois de
+/// [`abrir_seletor_unicode`] ou use [`abrir_seletor_unicode_com_busca`].
+pub fn definir_busca_do_seletor(ctx: &Context, texto: &str) {
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        if e.aberto {
+            e.consulta = texto.to_owned();
+            e.selecionado = 0;
+            e.rolar_para_selecao = true;
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// A busca atual do seletor aberto (vazia se fechado).
+#[must_use]
+pub fn busca_do_seletor(ctx: &Context) -> String {
+    estado_do(ctx).map_or_else(String::new, |e| travar(&e).consulta.clone())
 }
 
 /// Fecha o seletor sem inserir e devolve o foco ao campo de origem.
@@ -310,35 +401,82 @@ pub fn fechar_seletor_unicode(ctx: &Context) {
 /// A mudança acontece de uma vez, num só quadro, então o desfazer do `TextEdit` a trata como um
 /// passo. Devolve `false` se `texto` está vazio.
 pub fn inserir_no_campo(ui: &Ui, resposta: &Response, buffer: &mut String, texto: &str) -> bool {
+    inserir_no_campo_por_id(ui.ctx(), resposta.id, buffer, texto)
+}
+
+/// Como [`inserir_no_campo`], mas pelo id do `TextEdit` (o [`InsercaoUnicode::origem`]), sem a
+/// `Response`. Serve a campos que a casca desenha por dentro (a entrada de uma
+/// [`CelulaNotebook`](super::midia::CelulaNotebook), o `Campo` do DS), onde o app só tem o id:
+/// `inserir_no_campo_por_id(ctx, escolha.origem, &mut texto, &escolha.texto)`.
+pub fn inserir_no_campo_por_id(ctx: &Context, id: Id, buffer: &mut String, texto: &str) -> bool {
     if texto.is_empty() {
         return false;
     }
-    let ctx = ui.ctx();
-    let id = resposta.id;
     let mut estado = TextEdit::load_state(ctx, id).unwrap_or_default();
     let total = buffer.chars().count();
     let (ini, fim) = match estado.cursor.char_range() {
         Some(r) => {
             let [a, b] = r.sorted_cursors();
-            (a.index.0.min(total), b.index.0.min(total))
+            (a.index.0, b.index.0)
         }
         None => (total, total),
     };
-    let byte = |n: usize| {
-        buffer
-            .char_indices()
-            .nth(n)
-            .map_or(buffer.len(), |(b, _)| b)
-    };
-    let (b0, b1) = (byte(ini), byte(fim));
-    buffer.replace_range(b0..b1, texto);
-    let novo = ini + texto.chars().count();
+    let novo = inserir_em_intervalo(buffer, ini, fim, texto);
     estado
         .cursor
         .set_char_range(Some(CCursorRange::one(CCursor::new(novo))));
     TextEdit::store_state(ctx, id, estado);
-    ctx.memory_mut(|m| m.request_focus(id));
+    // Se o seletor foi aberto de um editor com id próprio, o foco volta a ele, não ao `id`.
+    let retorno = ctx.data_mut(|d| {
+        let guardado = d.get_temp::<(Id, Option<Id>)>(id_foco_retorno());
+        match guardado {
+            Some((origem, retorno)) if origem == id => {
+                d.remove::<(Id, Option<Id>)>(id_foco_retorno());
+                retorno
+            }
+            _ => None,
+        }
+    });
+    ctx.memory_mut(|m| m.request_focus(retorno.unwrap_or(id)));
     ctx.request_repaint();
+    true
+}
+
+/// Troca por `insercao` o trecho `[ini, fim)` de `texto`, com os índices em **caracteres**
+/// (`char`, como `CCursor` e [`InsercaoUnicode::selecao_original`]; não em bytes). Os índices
+/// são limitados ao tamanho do texto e, se vierem invertidos, reordenados. Devolve o novo
+/// cursor (em caracteres), logo depois do texto inserido. Pura: serve a texto editado fora do
+/// quadro (células de caderno, buffers do app).
+pub fn inserir_em_intervalo(texto: &mut String, ini: usize, fim: usize, insercao: &str) -> usize {
+    let total = texto.chars().count();
+    let (a, b) = (ini.min(fim).min(total), ini.max(fim).min(total));
+    let byte = |n: usize| texto.char_indices().nth(n).map_or(texto.len(), |(b, _)| b);
+    let (b0, b1) = (byte(a), byte(b));
+    texto.replace_range(b0..b1, insercao);
+    a + insercao.chars().count()
+}
+
+/// Insere `insercao` em `texto` na posição `cursor` (em **caracteres**, não em bytes; passado
+/// do fim vale o fim) e avança `cursor` para depois do inserido. Devolve `false`, sem mexer em
+/// nada, se `insercao` está vazia.
+pub fn inserir_no_texto(texto: &mut String, cursor: &mut usize, insercao: &str) -> bool {
+    if insercao.is_empty() {
+        return false;
+    }
+    *cursor = inserir_em_intervalo(texto, *cursor, *cursor, insercao);
+    true
+}
+
+/// Como [`inserir_no_texto`], mas troca a seleção guardada pelo app (`CCursorRange`, em
+/// caracteres) e deixa `selecao` recolhida depois do inserido. Devolve `false`, sem mexer em
+/// nada, se `insercao` está vazia.
+pub fn inserir_na_selecao(texto: &mut String, selecao: &mut CCursorRange, insercao: &str) -> bool {
+    if insercao.is_empty() {
+        return false;
+    }
+    let [a, b] = selecao.sorted_cursors();
+    let novo = inserir_em_intervalo(texto, a.index.0, b.index.0, insercao);
+    *selecao = CCursorRange::one(CCursor::new(novo));
     true
 }
 
@@ -423,9 +561,93 @@ fn t<'a>(locale: &str, pt: &'a str, en: &'a str) -> &'a str {
     if portugues(locale) { pt } else { en }
 }
 
-fn recarregar(e: &mut Estado, indice: &Indice, memoria: &Memoria) {
+/// Caracteres que não têm glifo próprio por desenho: seletores de variação, junções, a moldura
+/// de teclado e as marcas de etiqueta dos emojis compostos. Ficam fora da checagem de cobertura.
+fn sem_glifo_proprio(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200C}' | '\u{200D}' | '\u{20E3}' | '\u{FE00}'..='\u{FE0F}'
+    ) || ('\u{E0020}'..='\u{E007F}').contains(&c)
+        || ('\u{E0100}'..='\u{E01EF}').contains(&c)
+}
+
+/// A família em que `texto` inteiro se desenha com glifos: a proporcional, depois a
+/// monoespaçada e, por fim, qualquer família nomeada instalada no `Context` (por exemplo uma de
+/// emoji do app). `None` se nenhuma cobre todos os caracteres (a célula mostra o código). Os
+/// caracteres sem glifo próprio (seletores de variação, junções) não entram na conta. Só vale
+/// depois do primeiro quadro (antes disso o egui ainda não tem fontes).
+///
+/// A grade e o detalhe desenham com a família devolvida, então o filtro de
+/// [`ConfigSeletor::so_com_glifo`] e o desenho concordam: o que o filtro deixa passar nunca vira
+/// um "chip" com código hexadecimal por falta de glifo.
+fn familia_que_desenha(ctx: &Context, texto: &str) -> Option<FontFamily> {
+    // Pela `cmap` das fontes, não por `Fonts::has_glyph`: o egui 0.36 diz "sem glifo" para tudo
+    // o que a fonte do glifo de substituição (◻, a NotoEmoji) desenha, ou seja, quase todo emoji.
+    familia_na_cobertura(&crate::fontes::cobertura(ctx), texto)
+}
+
+/// [`familia_que_desenha`] sobre uma cobertura já lida (para filtrar muitos itens de uma vez).
+fn familia_na_cobertura(cobertura: &crate::fontes::Cobertura, texto: &str) -> Option<FontFamily> {
+    let mut candidatas = vec![FontFamily::Proportional, FontFamily::Monospace];
+    candidatas.extend(
+        cobertura
+            .familias()
+            .filter(|fam| !matches!(fam, FontFamily::Proportional | FontFamily::Monospace))
+            .cloned(),
+    );
+    candidatas.into_iter().find(|fam| {
+        texto
+            .chars()
+            .filter(|c| !sem_glifo_proprio(*c))
+            .all(|c| cobertura.desenha(fam, c))
+    })
+}
+
+/// Se alguma fonte carregada no `Context` desenha `texto` inteiro (veja [`familia_que_desenha`]).
+#[cfg(test)]
+fn alguma_fonte_desenha(ctx: &Context, texto: &str) -> bool {
+    familia_que_desenha(ctx, texto).is_some()
+}
+
+/// Se o item é um emoji que só se forma com *shaping* (bandeiras por indicadores regionais,
+/// sequências com ZWJ, modificadores de tom de pele, keycaps e etiquetas): mais de um código
+/// visível, ou ZWJ, moldura de teclado e etiquetas. O egui desenha um glifo por código e não
+/// monta ligaduras, então esses itens apareceriam como vários glifos soltos (`🇧`+`🇷`, `👍`+`🏽`).
+/// Os seletores de variação (`❤️`) não contam. Só o emoji base (um código visível) fica.
+fn emoji_de_sequencia(item: &Item) -> bool {
+    if !item.eh_emoji || !item.eh_unicode() {
+        return false;
+    }
+    let visiveis = item
+        .texto
+        .chars()
+        .filter(|c| !sem_glifo_proprio(*c))
+        .count();
+    visiveis > 1
+        || item.texto.chars().any(|c| {
+            matches!(c, '\u{200D}' | '\u{20E3}') || ('\u{E0020}'..='\u{E007F}').contains(&c)
+        })
+}
+
+/// Se algum glifo carregado desenha o item (`tem_glifo` responde pelo texto). Itens do app e
+/// invisíveis/combinantes (mostrados por sigla e código) passam sempre; sequências emoji que
+/// exigem *shaping* (veja [`emoji_de_sequencia`]) nunca passam.
+fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(&str) -> bool) -> bool {
+    if matches!(item.fonte, Fonte::App { .. }) || item.invisivel_ou_combinante {
+        return true;
+    }
+    !emoji_de_sequencia(item) && tem_glifo(&item.texto)
+}
+
+fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria) {
     let chave = (e.consulta.clone(), e.aba, e.so_aba, e.versao_memoria);
-    if e.chave.as_ref() == Some(&chave) {
+    let cobertura = e.config.so_com_glifo.then(|| crate::fontes::cobertura(ctx));
+    let mesma_cobertura = match (&cobertura, &e.cobertura_usada) {
+        (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    };
+    if e.chave.as_ref() == Some(&chave) && mesma_cobertura {
         return;
     }
     let mudou_a_lista = e
@@ -451,7 +673,15 @@ fn recarregar(e: &mut Estado, indice: &Indice, memoria: &Memoria) {
             })
             .collect()
     };
+    if let Some(cobertura) = &cobertura {
+        e.linhas.retain(|l| {
+            item_desenhavel(&l.item, &mut |t| {
+                familia_na_cobertura(cobertura, t).is_some()
+            })
+        });
+    }
     e.chave = Some(chave);
+    e.cobertura_usada = cobertura;
     if mudou_a_lista {
         e.selecionado = 0;
         e.deslocamento = 0.0;
@@ -482,7 +712,7 @@ fn devolver_ao_campo(ctx: &Context, e: &Estado) {
             .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
         TextEdit::store_state(ctx, e.origem, estado);
     }
-    ctx.memory_mut(|m| m.request_focus(e.origem));
+    ctx.memory_mut(|m| m.request_focus(e.foco_retorno.unwrap_or(e.origem)));
     ctx.request_repaint();
 }
 
@@ -635,8 +865,34 @@ fn tratar_teclas(ctx: &Context, e: &mut Estado, rtl: bool) -> Option<Option<Inse
 
 // -- desenho --------------------------------------------------------------------------------
 
-fn posicao_do_balao(ctx: &Context, ancora: Rect, altura: f32) -> egui::Pos2 {
+/// A tecla da memória temporária do `Context` com o topo da barra de status (a casca grava a
+/// cada quadro). Sem ela, o balão usa a janela inteira.
+fn id_limite_inferior() -> Id {
+    Id::new("bancada.seletor_unicode.limite_inferior")
+}
+
+/// Informa o `y` até onde um balão pode descer (o topo da barra de status). A casca chama a
+/// cada quadro depois de montar a barra; um app sem a casca não precisa chamar.
+pub(crate) fn definir_limite_inferior(ctx: &Context, y: f32) {
+    ctx.data_mut(|d| d.insert_temp(id_limite_inferior(), y));
+}
+
+/// A área onde o balão cabe: a janela, menos a barra de status embaixo.
+fn area_do_balao(ctx: &Context) -> Rect {
     let tela = ctx.content_rect();
+    let limite = ctx
+        .data(|d| d.get_temp::<f32>(id_limite_inferior()))
+        .filter(|y| y.is_finite() && *y > tela.top())
+        .map_or(tela.bottom(), |y| y.min(tela.bottom()));
+    Rect::from_min_max(tela.min, pos2(tela.right(), limite))
+}
+
+fn posicao_do_balao(ctx: &Context, ancora: Rect, altura: f32) -> egui::Pos2 {
+    posicao_na_area(area_do_balao(ctx), ancora, altura)
+}
+
+/// Abaixo da âncora se couber em `tela`; senão acima dela; senão colado na borda de baixo.
+fn posicao_na_area(tela: Rect, ancora: Rect, altura: f32) -> egui::Pos2 {
     let folga = 4.0;
     let abaixo = ancora.left_bottom() + vec2(0.0, folga);
     let mut x = abaixo.x;
@@ -741,9 +997,16 @@ fn desenhar_abas(ui: &mut Ui, e: &mut Estado, cores: &Cores) {
     filtro_de_zona(ui.ctx(), id_abas());
 }
 
-fn celula_visivel(ui: &Ui, texto: &str) -> bool {
-    let fonte = FontId::proportional(20.0);
-    ui.ctx().fonts_mut(|f| f.has_glyphs(&fonte, texto))
+/// A família com que a amostra se desenha, ou `None` se vira o código (veja
+/// [`familia_que_desenha`]).
+fn familia_da_amostra(ui: &Ui, item: &Item, amostra: &str) -> Option<FontFamily> {
+    if item.invisivel {
+        None
+    } else if e_texto_do_app(item) {
+        Some(FontFamily::Proportional)
+    } else {
+        familia_que_desenha(ui.ctx(), amostra)
+    }
 }
 
 fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
@@ -845,15 +1108,17 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
                         cores.tinta
                     };
                     let amostra = l.item.amostra();
-                    let legivel = !l.item.invisivel && celula_visivel(ui, &amostra);
-                    if legivel {
-                        ui.painter().text(
-                            rect.center(),
-                            Align2::CENTER_CENTER,
-                            &amostra,
-                            FontId::proportional(20.0),
-                            cor,
-                        );
+                    let do_app = e_texto_do_app(&l.item);
+                    let familia = familia_da_amostra(ui, &l.item, &amostra);
+                    if let Some(familia) = familia {
+                        let ajustado = texto_ajustado(ui, rect, &amostra, familia, 20.0, 11.0, cor);
+                        if ajustado || do_app {
+                            r.clone().on_hover_text(format!(
+                                "{}\n{}",
+                                l.item.texto,
+                                l.item.nome_para(&locale)
+                            ));
+                        }
                     } else {
                         let codigo = if l.item.invisivel {
                             sigla_invisivel(&l.item)
@@ -900,7 +1165,7 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
                 "{}, {}, {}, {} {} {} {}",
                 e.aba.rotulo(&locale),
                 it.nome_para(&locale),
-                it.rotulo_codigos(),
+                codigos_ou_trecho(it),
                 t(&locale, "item", "item"),
                 e.selecionado + 1,
                 t(&locale, "de", "of"),
@@ -918,6 +1183,78 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
             e.inserir_pendente = Some(idx);
         }
     }
+}
+
+/// O trecho de um item do app (mais de um grafema), cortado com reticências a `max` caracteres.
+fn trecho(texto: &str, max: usize) -> String {
+    if texto.chars().count() <= max {
+        return texto.to_owned();
+    }
+    let mut s: String = texto.chars().take(max.saturating_sub(1)).collect();
+    s.push('…');
+    s
+}
+
+/// O item é um texto do app (por exemplo `sqrt(x)`) e não um único grafema Unicode? Então os
+/// códigos Unicode não o descrevem: o detalhe mostra o trecho e o nome.
+fn e_texto_do_app(item: &Item) -> bool {
+    matches!(item.fonte, Fonte::App { .. }) && !eh_grafema_unico(&item.texto)
+}
+
+/// O que identifica o item na linha do detalhe e na acessibilidade: os códigos Unicode, ou o
+/// trecho de texto para itens compostos do app.
+fn codigos_ou_trecho(item: &Item) -> String {
+    if e_texto_do_app(item) {
+        format!("\u{201C}{}\u{201D}", trecho(&item.texto, 24))
+    } else {
+        item.rotulo_codigos()
+    }
+}
+
+/// Tamanho da fonte para um texto de largura `natural` (no tamanho `base`) caber em `max`:
+/// reduz proporcionalmente, sem passar de `minimo`. Se nem assim cabe, o chamador corta.
+fn tamanho_ajustado(natural: f32, max: f32, base: f32, minimo: f32) -> f32 {
+    if natural <= max || natural <= 0.0 {
+        base
+    } else {
+        (base * max / natural).clamp(minimo, base)
+    }
+}
+
+/// Desenha `texto` centrado em `rect`, num tamanho que caiba (de `base` até `minimo`); se ainda
+/// não cabe, corta com reticências. Nada sai de `rect`. Devolve `true` se mudou o tamanho ou
+/// cortou (a dica deve então mostrar o texto inteiro).
+fn texto_ajustado(
+    ui: &Ui,
+    rect: Rect,
+    texto: &str,
+    familia: FontFamily,
+    base: f32,
+    minimo: f32,
+    cor: Color32,
+) -> bool {
+    let max = (rect.width() - 4.0).max(1.0);
+    let natural = ui
+        .painter()
+        .layout_no_wrap(texto.to_owned(), FontId::new(base, familia.clone()), cor)
+        .size()
+        .x;
+    let tamanho = tamanho_ajustado(natural, max, base, minimo);
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        texto.to_owned(),
+        FontId::new(tamanho, familia),
+        cor,
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: max,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = ui.painter().layout_job(job);
+    let pos = rect.center() - galley.size() / 2.0;
+    ui.painter().with_clip_rect(rect).galley(pos, galley, cor);
+    natural > max
 }
 
 fn sigla_invisivel(item: &Item) -> String {
@@ -946,20 +1283,26 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
             ui.painter()
                 .rect_filled(amostra_rect, CornerRadius::same(4), cores.superficie_2);
             let amostra = item.amostra();
-            let fonte = FontId::proportional(if item.invisivel { 11.0 } else { 28.0 });
-            let texto_visivel = !item.invisivel && celula_visivel(ui, &amostra);
-            let (txt, fonte) = if texto_visivel || item.invisivel {
-                (amostra, fonte)
+            let familia = familia_da_amostra(ui, item, &amostra);
+            if item.invisivel {
+                ui.painter().text(
+                    amostra_rect.center(),
+                    Align2::CENTER_CENTER,
+                    amostra,
+                    FontId::proportional(11.0),
+                    cores.tinta,
+                );
+            } else if let Some(familia) = familia {
+                texto_ajustado(ui, amostra_rect, &amostra, familia, 28.0, 11.0, cores.tinta);
             } else {
-                (item.rotulo_codigos(), FontId::monospace(10.0))
-            };
-            ui.painter().text(
-                amostra_rect.center(),
-                Align2::CENTER_CENTER,
-                txt,
-                fonte,
-                cores.tinta,
-            );
+                ui.painter().text(
+                    amostra_rect.center(),
+                    Align2::CENTER_CENTER,
+                    item.rotulo_codigos(),
+                    FontId::monospace(10.0),
+                    cores.tinta,
+                );
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add(
@@ -970,7 +1313,8 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
                     )
                     .truncate(),
                 );
-                let mut linha2 = format!("{}  ·  {}", item.rotulo_codigos(), item.rotulo(&locale));
+                let mut linha2 =
+                    format!("{}  ·  {}", codigos_ou_trecho(item), item.rotulo(&locale));
                 let ap = item.apresentacao.rotulo(&locale);
                 if !ap.is_empty() {
                     linha2.push_str("  ·  ");
@@ -1045,7 +1389,7 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
                 "{}: {}, {}, {}",
                 t(&locale, "Detalhe", "Details"),
                 it.nome_para(&locale),
-                it.rotulo_codigos(),
+                codigos_ou_trecho(it),
                 it.rotulo(&locale)
             )
         });
@@ -1124,14 +1468,14 @@ pub fn seletor_unicode(ctx: &Context) -> Option<InsercaoUnicode> {
 
     {
         let m = travar(&memoria_arc).clone();
-        recarregar(e, indice, &m);
+        recarregar(e, ctx, indice, &m);
     }
     if let Some(resultado) = tratar_teclas(ctx, e, rtl) {
         return resultado;
     }
     {
         let m = travar(&memoria_arc).clone();
-        recarregar(e, indice, &m);
+        recarregar(e, ctx, indice, &m);
     }
     if let Some(z) = e.foco_pendente.take() {
         if z != Zona::Busca {
@@ -1159,7 +1503,7 @@ pub fn seletor_unicode(ctx: &Context) -> Option<InsercaoUnicode> {
     let saida = Area::new(id_area())
         .order(Order::Foreground)
         .fixed_pos(pos)
-        .constrain(true)
+        .constrain_to(area_do_balao(ctx))
         .show(ctx, |ui| {
             moldura.show(ui, |ui| desenhar(ui, e, &cores, rtl, &memoria));
         });
@@ -1218,4 +1562,147 @@ fn desenhar_carregando(ctx: &Context, e: &Estado, cores: &Cores) {
                     );
                 });
         });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn sequencias_emoji_que_exigem_shaping_sao_reconhecidas() {
+        let indice = Indice::embutido();
+        let item = |texto: &str| {
+            indice
+                .por_texto(texto)
+                .unwrap_or_else(|| panic!("fora do índice: {texto:?}"))
+        };
+        for composto in [
+            "🇧🇷", // bandeira: dois indicadores regionais
+            "👨‍👩‍👧", // ZWJ
+            "👍🏽", // modificador de tom de pele
+            "1️⃣", // keycap
+            "🏴󠁧󠁢󠁥󠁮󠁧󠁿", // tag sequence
+        ] {
+            assert!(emoji_de_sequencia(&item(composto)), "{composto:?}");
+        }
+        for simples in ["😀", "❤️", "👍", "🏽", "∮"] {
+            assert!(!emoji_de_sequencia(&item(simples)), "{simples:?}");
+        }
+        let mut sempre = |_: &str| true;
+        assert!(!item_desenhavel(&item("🇧🇷"), &mut sempre));
+        assert!(item_desenhavel(&item("😀"), &mut sempre));
+    }
+
+    #[test]
+    fn so_com_glifo_esconde_o_que_nenhuma_fonte_desenha() {
+        let ctx = Context::default();
+        let mut saida = ctx.run_ui(egui::RawInput::default(), |_| {});
+        saida.textures_delta.clear();
+        assert!(bancada_unicode::ConfigSeletor::math().so_com_glifo);
+        assert!(!bancada_unicode::ConfigSeletor::default().so_com_glifo);
+        let mut tem = |t: &str| alguma_fonte_desenha(&ctx, t);
+        assert!(
+            item_desenhavel(&item_do_app("a"), &mut tem),
+            "app passa sempre"
+        );
+        let mut unicode = item_do_app("α");
+        unicode.fonte = Fonte::Unicode;
+        assert!(item_desenhavel(&unicode, &mut tem), "grego tem glifo");
+        // U+0606 (raiz cúbica árabe-índica) não tem glifo nas fontes padrão do egui.
+        let mut sem = item_do_app("\u{0606}");
+        sem.fonte = Fonte::Unicode;
+        assert!(!alguma_fonte_desenha(&ctx, "\u{0606}"));
+        assert!(!item_desenhavel(&sem, &mut tem), "sem glifo some");
+        // Seletor de variação e junção não entram na conta.
+        let mut emoji = item_do_app("a\u{FE0F}\u{200D}");
+        emoji.fonte = Fonte::Unicode;
+        assert!(item_desenhavel(&emoji, &mut tem));
+    }
+
+    fn tela() -> Rect {
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0))
+    }
+
+    #[test]
+    fn balao_abre_para_cima_quando_nao_cabe_acima_da_barra_de_status() {
+        // Janela de 700, barra de status a partir de 676: a âncora em 400 deixaria o balão
+        // (altura 300) descer até 704 e cobrir a barra.
+        let util = Rect::from_min_max(tela().min, pos2(1000.0, 676.0));
+        let ancora = Rect::from_min_size(pos2(100.0, 380.0), vec2(200.0, 20.0));
+        let p = posicao_na_area(util, ancora, 300.0);
+        assert!(p.y + 300.0 <= util.bottom(), "não passa do limite: {p:?}");
+        assert!(p.y < ancora.top(), "abriu para cima da âncora");
+        // Sem o limite (janela inteira) ele cabe embaixo.
+        let p = posicao_na_area(tela(), ancora, 280.0);
+        assert!(p.y > ancora.bottom());
+    }
+
+    #[test]
+    fn area_do_balao_para_no_topo_da_barra_de_status() {
+        let ctx = Context::default();
+        let mut saida = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(tela()),
+                ..egui::RawInput::default()
+            },
+            |_| {},
+        );
+        saida.textures_delta.clear();
+        assert!((area_do_balao(&ctx).bottom() - 700.0).abs() < f32::EPSILON);
+        definir_limite_inferior(&ctx, 676.0);
+        assert!((area_do_balao(&ctx).bottom() - 676.0).abs() < f32::EPSILON);
+    }
+
+    fn item_do_app(texto: &str) -> Item {
+        let mut it = Item {
+            texto: texto.to_owned(),
+            codigos: texto.chars().map(u32::from).collect(),
+            nome: "Raiz quadrada".to_owned(),
+            nome_pt: None,
+            nome_en: None,
+            categoria: Categoria::Simbolos,
+            tambem_em: vec![],
+            bloco: String::new(),
+            escrita: String::new(),
+            grupo: String::new(),
+            aliases: vec![],
+            palavras_chave: vec![],
+            eh_emoji: false,
+            apresentacao: Apresentacao::Neutra,
+            invisivel_ou_combinante: false,
+            invisivel: false,
+            combinante: false,
+            fonte: Fonte::App {
+                provedor: "app".to_owned(),
+                id: "x".to_owned(),
+            },
+        };
+        it.texto = texto.to_owned();
+        it
+    }
+
+    #[test]
+    fn fonte_reduz_ate_o_minimo_e_nao_cresce() {
+        assert_eq!(tamanho_ajustado(10.0, 32.0, 20.0, 11.0), 20.0);
+        assert_eq!(
+            tamanho_ajustado(64.0, 32.0, 20.0, 11.0),
+            11.0,
+            "limitada ao mínimo"
+        );
+        let t = tamanho_ajustado(40.0, 32.0, 20.0, 11.0);
+        assert!((t - 16.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn item_composto_do_app_mostra_o_trecho_e_nao_os_codigos() {
+        let it = item_do_app("sqrt(x)");
+        assert!(e_texto_do_app(&it));
+        let r = codigos_ou_trecho(&it);
+        assert!(r.contains("sqrt(x)") && !r.contains("U+"), "{r}");
+        let longo = item_do_app(&"a".repeat(60));
+        assert!(codigos_ou_trecho(&longo).contains('…'));
+        // um único caractere do app, ou do Unicode, segue com os códigos
+        assert!(!e_texto_do_app(&item_do_app("∑")));
+        assert_eq!(codigos_ou_trecho(&item_do_app("∑")), "U+2211");
+    }
 }

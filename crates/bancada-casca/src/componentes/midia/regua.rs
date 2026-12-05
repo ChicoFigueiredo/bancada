@@ -193,6 +193,27 @@ pub fn regua_de_zoom(
     cfg: &ConfigRegua<'_>,
     rotulos: &RotulosRegua<'_>,
 ) -> RespostaMidia<EventoRegua> {
+    regua_de_zoom_com_rotulos(ui, id_salt, vista, cfg, rotulos, &|u, casas| {
+        if cfg.unidade.is_empty() {
+            format!("{u:.casas$}")
+        } else {
+            format!("{u:.casas$} {}", cfg.unidade)
+        }
+    })
+}
+
+/// Como [`regua_de_zoom`], com o texto de cada marca maior escrito pelo app:
+/// `rotulo(valor_na_unidade, casas_decimais_sugeridas)`. Serve para escalas que não são a
+/// unidade linear do conteúdo, como porcentagem (`|u, _| format!("{:.0} %", u * 100.0)`),
+/// tempo em mm:ss ou notas musicais.
+pub fn regua_de_zoom_com_rotulos(
+    ui: &mut Ui,
+    id_salt: impl Hash + std::fmt::Debug,
+    vista: &mut Vista,
+    cfg: &ConfigRegua<'_>,
+    rotulos: &RotulosRegua<'_>,
+    rotulo: &dyn Fn(f64, usize) -> String,
+) -> RespostaMidia<EventoRegua> {
     let e = EstiloDs::do_contexto(ui.ctx());
     let id = ui.id().with(id_salt);
     let inicial = *vista;
@@ -251,7 +272,7 @@ pub fn regua_de_zoom(
     vista.zoom = vista.zoom.clamp(cfg.zoom_min, cfg.zoom_max);
 
     if ui.is_rect_visible(rect) {
-        pintar(ui, &e, &resp, rect, vista, cfg);
+        pintar(ui, &e, &resp, rect, vista, cfg, rotulo);
     }
 
     // Eventos: gestos contínuos coalescem num passo de desfazer.
@@ -412,6 +433,7 @@ fn pintar(
     rect: Rect,
     v: &Vista,
     cfg: &ConfigRegua<'_>,
+    rotulo: &dyn Fn(f64, usize) -> String,
 ) {
     let raio = e.raio(2);
     ui.painter().rect_filled(rect, raio, e.cor("ruler-bg"));
@@ -432,11 +454,7 @@ fn pintar(
         let altura = if maior { 0.55 } else { 0.28 } * rect.height();
         p.line_segment([pos2(x, fundo), pos2(x, fundo - altura)], tique);
         if maior {
-            let t = if cfg.unidade.is_empty() {
-                format!("{u:.casas$}")
-            } else {
-                format!("{u:.casas$} {}", cfg.unidade)
-            };
+            let t = rotulo(u, casas);
             p.text(
                 pos2(
                     x + e.medidas.borda * 3.0,

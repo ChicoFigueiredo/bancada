@@ -45,7 +45,7 @@ mod testes {
             Acao::nova("a.app", "App").icone("so-do-app"),
         ];
         let abas = vec![
-            Aba::nova("inicio", "Início", "I")
+            Aba::nova("inicio", "Início", "C")
                 .grupo(Grupo::novo(
                     "g",
                     "G",

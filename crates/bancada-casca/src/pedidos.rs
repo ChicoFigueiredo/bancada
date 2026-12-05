@@ -2,8 +2,9 @@
 //! abrir num painel flutuante, executar uma Ação, trocar o Tema. Ficam numa fila no `Context` e
 //! a casca os atende no fim do quadro. E o widget de **link de item**, que todo nome usa.
 
+use crate::i18n::Idioma;
 use crate::navegacao::{Local, Rota};
-use crate::tema::Densidade;
+use crate::tema::{Densidade, EstiloDeRolagem};
 use egui::{Response, Ui};
 
 /// Um pedido à casca.
@@ -29,6 +30,13 @@ pub enum Pedido {
     FecharBastidores,
     /// Torna ativa uma aba do Ribbon (por exemplo a contextual que acabou de aparecer).
     AbrirAba(String),
+    /// Torna ativa a aba e abre o painel de um grupo que o Ribbon recolheu por falta de largura
+    /// (para capturas de tela e testes). Se o grupo não está recolhido nos primeiros quadros
+    /// (a medição ainda não rodou ou a janela é larga), o pedido expira sem abrir nada.
+    AbrirGrupoRecolhido {
+        aba: String,
+        grupo: String,
+    },
     /// Mostra um painel do dock e o torna a aba ativa da pilha dele.
     MostrarPainel(String),
     /// Maximiza um painel do dock (pelo id dele) ou uma região do app (qualquer outro id, que a
@@ -37,6 +45,18 @@ pub enum Pedido {
     Maximizar(String),
     /// Desfaz o maximizado (sem efeito se não há nada maximizado).
     Restaurar,
+    /// Troca o idioma dos textos da casca em tempo de execução: refaz os [`Textos`] mantendo os
+    /// recursos que o app acrescentou (o mesmo que [`Casca::definir_idioma`]). Os rótulos das
+    /// Ações comuns e os textos fixos dos componentes mudam no quadro seguinte.
+    ///
+    /// [`Textos`]: crate::i18n::Textos
+    /// [`Casca::definir_idioma`]: crate::Casca::definir_idioma
+    DefinirIdioma(Idioma),
+    /// Troca o estilo das barras de rolagem (sólida ou flutuante visível); vale no quadro
+    /// seguinte (o mesmo que [`Casca::definir_rolagem`]).
+    ///
+    /// [`Casca::definir_rolagem`]: crate::Casca::definir_rolagem
+    DefinirRolagem(EstiloDeRolagem),
 }
 
 fn id_fila() -> egui::Id {
@@ -76,6 +96,21 @@ pub fn abrir_flutuante(ctx: &egui::Context, rota: impl Into<Rota>) {
     pedir(ctx, Pedido::AbrirFlutuante(rota.into()));
 }
 
+/// Abre o painel de um grupo recolhido do Ribbon (ver [`Pedido::AbrirGrupoRecolhido`]).
+pub fn abrir_grupo_recolhido(
+    ctx: &egui::Context,
+    aba: impl Into<String>,
+    grupo: impl Into<String>,
+) {
+    pedir(
+        ctx,
+        Pedido::AbrirGrupoRecolhido {
+            aba: aba.into(),
+            grupo: grupo.into(),
+        },
+    );
+}
+
 /// Mostra o painel do dock (por id) e o torna a aba ativa da pilha dele.
 pub fn mostrar_painel(ctx: &egui::Context, id: impl Into<String>) {
     pedir(ctx, Pedido::MostrarPainel(id.into()));
@@ -101,6 +136,16 @@ pub fn maximizado(ctx: &egui::Context) -> Option<String> {
 pub(crate) fn publicar_maximizado(ctx: &egui::Context, id: Option<&str>) {
     let valor = id.map(str::to_owned);
     ctx.data_mut(|d| d.insert_temp(id_maximizado(), valor));
+}
+
+/// Troca o idioma dos textos da casca (ver [`Pedido::DefinirIdioma`]).
+pub fn definir_idioma(ctx: &egui::Context, idioma: Idioma) {
+    pedir(ctx, Pedido::DefinirIdioma(idioma));
+}
+
+/// Troca o estilo das barras de rolagem (ver [`Pedido::DefinirRolagem`]).
+pub fn definir_rolagem(ctx: &egui::Context, rolagem: EstiloDeRolagem) {
+    pedir(ctx, Pedido::DefinirRolagem(rolagem));
 }
 
 /// Executa uma Ação da lista única.
