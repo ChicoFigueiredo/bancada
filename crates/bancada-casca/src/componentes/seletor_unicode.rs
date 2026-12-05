@@ -601,13 +601,34 @@ fn alguma_fonte_desenha(ctx: &Context, texto: &str) -> bool {
     familia_que_desenha(ctx, texto).is_some()
 }
 
+/// Se o item é um emoji que só se forma com *shaping* (bandeiras por indicadores regionais,
+/// sequências com ZWJ, modificadores de tom de pele, keycaps e etiquetas): mais de um código
+/// visível, ou ZWJ, moldura de teclado e etiquetas. O egui desenha um glifo por código e não
+/// monta ligaduras, então esses itens apareceriam como vários glifos soltos (`🇧`+`🇷`, `👍`+`🏽`).
+/// Os seletores de variação (`❤️`) não contam. Só o emoji base (um código visível) fica.
+fn emoji_de_sequencia(item: &Item) -> bool {
+    if !item.eh_emoji || !item.eh_unicode() {
+        return false;
+    }
+    let visiveis = item
+        .texto
+        .chars()
+        .filter(|c| !sem_glifo_proprio(*c))
+        .count();
+    visiveis > 1
+        || item.texto.chars().any(|c| {
+            matches!(c, '\u{200D}' | '\u{20E3}') || ('\u{E0020}'..='\u{E007F}').contains(&c)
+        })
+}
+
 /// Se algum glifo carregado desenha o item (`tem_glifo` responde pelo texto). Itens do app e
-/// invisíveis/combinantes (mostrados por sigla e código) passam sempre.
+/// invisíveis/combinantes (mostrados por sigla e código) passam sempre; sequências emoji que
+/// exigem *shaping* (veja [`emoji_de_sequencia`]) nunca passam.
 fn item_desenhavel(item: &Item, tem_glifo: &mut dyn FnMut(&str) -> bool) -> bool {
     if matches!(item.fonte, Fonte::App { .. }) || item.invisivel_ou_combinante {
         return true;
     }
-    tem_glifo(&item.texto)
+    !emoji_de_sequencia(item) && tem_glifo(&item.texto)
 }
 
 fn recarregar(e: &mut Estado, ctx: &Context, indice: &Indice, memoria: &Memoria) {
@@ -1534,6 +1555,31 @@ fn desenhar_carregando(ctx: &Context, e: &Estado, cores: &Cores) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn sequencias_emoji_que_exigem_shaping_sao_reconhecidas() {
+        let indice = Indice::embutido();
+        let item = |texto: &str| {
+            indice
+                .por_texto(texto)
+                .unwrap_or_else(|| panic!("fora do índice: {texto:?}"))
+        };
+        for composto in [
+            "🇧🇷", // bandeira: dois indicadores regionais
+            "👨‍👩‍👧", // ZWJ
+            "👍🏽", // modificador de tom de pele
+            "1️⃣", // keycap
+            "🏴󠁧󠁢󠁥󠁮󠁧󠁿", // tag sequence
+        ] {
+            assert!(emoji_de_sequencia(&item(composto)), "{composto:?}");
+        }
+        for simples in ["😀", "❤️", "👍", "🏽", "∮"] {
+            assert!(!emoji_de_sequencia(&item(simples)), "{simples:?}");
+        }
+        let mut sempre = |_: &str| true;
+        assert!(!item_desenhavel(&item("🇧🇷"), &mut sempre));
+        assert!(item_desenhavel(&item("😀"), &mut sempre));
+    }
 
     #[test]
     fn so_com_glifo_esconde_o_que_nenhuma_fonte_desenha() {

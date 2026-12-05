@@ -25,6 +25,8 @@ No 1.x o app trazia a aparência e o Bancada a desenhava. No 2.0 **o Bancada é 
 | Componentes de formulário, dados, feedback e mídia | widgets do egui pintados à mão | inventário §6 em `componentes::*` (ADR-0005) |
 | Contraste | conferido à mão | relatório automático; CI falha abaixo de AA (AAA no alto-contraste) |
 
+- **Fontes de reserva de símbolos e emojis (2.0.x):** com a feature `fontes-de-simbolos` (padrão) a casca instala Noto Emoji (monocromática), Noto Sans Math, Symbols e Symbols 2 como últimas reservas da `Proportional`, da `Monospace` e da forte. O app pode tirar as fontes de emoji e de símbolos que só existiam para o seletor de caracteres (o seletor deixa de mostrar chip com código hexadecimal na maioria dos casos). Fontes de domínio (Bravura, matemáticas de composição, peças de xadrez) continuam como famílias nomeadas. Quem não quer os ~1,04 MiB desliga a feature (`default-features = false`).
+
 ### Continua sendo do app
 
 - Domínio, rotas, Ações, abas e grupos da Ribbon próprios, painéis, navegação lateral e textos (Fluent).

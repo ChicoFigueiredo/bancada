@@ -29,3 +29,45 @@ pyftsubset ORIGINAL.ttf \
   --unicodes='U+0000-024F,U+0300-036F,U+0370-03FF,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+2460-24FF,U+25A0-25FF' \
   --layout-features='*' --no-hinting --output-file=regular.ttf
 ```
+
+## Reservas de símbolos e emojis (`reserva/`, feature `fontes-de-simbolos`)
+
+Quatro fontes Noto, também sob OFL 1.1 (`reserva/OFL.txt`), instaladas como **últimas reservas**
+das famílias proporcional, monoespaçada e forte (depois de Hack e das fontes do app, então o
+texto latino e o que o egui já desenha não mudam). O egui só desenha glifos monocromáticos
+`glyf`, um por código (sem COLR/CBDT, sem ligaduras/ZWJ), por isso a Noto Emoji é a monocromática.
+
+| Arquivo | Fonte | Versão | Códigos | Tamanho |
+|---|---|---|---|---|
+| `emoji.ttf` | Noto Emoji (monocromática, variável `wght`, instância 400) | 3.002 | 530 | 316.576 B |
+| `matematica.ttf` | Noto Sans Math | 3.000 | 2.245 | 243.944 B |
+| `simbolos.ttf` | Noto Sans Symbols | 2.003 | 623 | 101.792 B |
+| `simbolos2.ttf` | Noto Sans Symbols 2 | 2.008 | 1.879 | 426.520 B |
+
+Total: 1.088.832 B (~1,04 MiB). Os originais (1,98 MB, 0,99 MB, 0,23 MB e 0,67 MB) foram
+baixados em 2026-12-05 para `/tmp/fontes-dl/` (repositórios `notofonts`/`google/fonts`; o SHA do
+commit não foi registrado, a versão é a da tabela `name`). SHA-256 dos originais
+(primeiros 12 dígitos): `NotoEmoji-wght` de6c18832938, `NotoSansMath-Regular` d51afd5739c7,
+`NotoSansSymbols-Regular` d0e98e9a2c04, `NotoSansSymbols2-Regular` c4a0a80f0041.
+
+O subset **remove tudo que o egui já traz** (Ubuntu-Light, Hack, NotoEmoji-Regular antiga e
+emoji-icon-font: 3.252 códigos) e o que uma reserva anterior da lista já cobre (ordem de
+prioridade: `emoji`, `matematica`, `simbolos`, `simbolos2`), mantém só códigos >= U+0080, tira
+hinting e todas as tabelas de layout (`GSUB`, `GPOS`, `GDEF`, `MATH`; o egui não faz shaping) e
+conserva os códigos originais (nenhum cai na faixa PUA que o catálogo de ícones usa).
+
+```sh
+# 1. Instância estática da Noto Emoji (pesos 400)
+python3 -I -m fontTools.varLib.instancer NotoEmoji-wght.ttf wght=400 -o emoji400.ttf
+# 2. Para cada fonte, com a lista de códigos (U+XXXX,...) já sem os cobertos pelo egui e pelas anteriores
+pyftsubset FONTE.ttf --unicodes-file=u_NOME.txt --layout-features= --no-hinting \
+  --drop-tables+=MATH,GDEF,GPOS,GSUB,vhea,vmtx,VVAR,HVAR,STAT,gasp,cvt\ ,fpgm,prep \
+  --name-IDs=0,1,2,3,4,5,6,13,14 --notdef-outline --no-layout-closure --output-file=NOME.ttf
+```
+
+`--layout-features=` (vazio) não quebra: o teste `cobertura_do_seletor_antes_e_depois_das_fontes_de_reserva`
+(`tests/glifos_das_fontes.rs`) lê a tabela `cmap` dos arquivos finais e os testes do seletor os
+desenham no egui. Fica sem glifo: emojis do Unicode 16 (a Noto Emoji 3.002 vai até o 15.1),
+símbolos tipo letra (U+2100-214F, como ℃ e ℉), índices subscritos U+2090-209C,
+hieróglifos, cuneiforme, Yi, Tangut e outras escritas históricas, notação musical e
+SignWriting, Legacy Computing Supplement e CJK.

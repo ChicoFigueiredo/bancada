@@ -10,6 +10,11 @@ pub const FAMILIA_FORTE: &str = "bancada-forte";
 /// `fontes-embutidas`: [`definicoes_sem_familia`] limpa o que outra build tenha instalado).
 const PREFIXO: &str = "bancada-ui-";
 
+/// Prefixo das fontes de reserva de símbolos (também `bancada-ui-*`, então saem junto com a
+/// família): ficam no fim da proporcional, da monoespaçada e da forte.
+#[cfg(feature = "fontes-embutidas")]
+const PREFIXO_RESERVA: &str = "bancada-ui-reserva-";
+
 /// Fonte padrão do egui usada como última reserva de símbolos na família proporcional.
 #[cfg(feature = "fontes-embutidas")]
 const RESERVA_DE_SIMBOLOS: &str = "Hack";
@@ -40,6 +45,37 @@ pub fn bytes_da_familia(familia: &str) -> Option<(&'static [u8], &'static [u8])>
 #[cfg(not(feature = "fontes-embutidas"))]
 pub fn bytes_da_familia(_familia: &str) -> Option<(&'static [u8], &'static [u8])> {
     None
+}
+
+/// Fontes de reserva de símbolos e emojis (Noto, monocromáticas, subset sem o que o egui já
+/// cobre; ver `assets/fontes/LEIAME.md`): `(nome, bytes)`, na ordem em que entram como últimas
+/// reservas das famílias proporcional e monoespaçada. Vazio sem a feature `fontes-de-simbolos`.
+#[cfg(feature = "fontes-de-simbolos")]
+pub fn fontes_de_reserva() -> [(&'static str, &'static [u8]); 4] {
+    [
+        (
+            "emoji",
+            include_bytes!("../assets/fontes/reserva/emoji.ttf").as_slice(),
+        ),
+        (
+            "matematica",
+            include_bytes!("../assets/fontes/reserva/matematica.ttf").as_slice(),
+        ),
+        (
+            "simbolos",
+            include_bytes!("../assets/fontes/reserva/simbolos.ttf").as_slice(),
+        ),
+        (
+            "simbolos2",
+            include_bytes!("../assets/fontes/reserva/simbolos2.ttf").as_slice(),
+        ),
+    ]
+}
+
+/// Sem a feature `fontes-de-simbolos`: nenhuma fonte de reserva.
+#[cfg(not(feature = "fontes-de-simbolos"))]
+pub fn fontes_de_reserva() -> [(&'static str, &'static [u8]); 0] {
+    []
 }
 
 /// Bytes da JetBrains Mono Regular (monoespaçada comum). Vazio sem a feature.
@@ -102,13 +138,32 @@ pub fn definicoes_com_familia(
         }
     }
 
-    // A forte usa o mesmo fallback da proporcional (sem as chaves "bancada-ui-").
+    // Reservas de símbolos e emojis (Noto): por último nas duas famílias, depois de Hack e das
+    // fontes do app, então o texto latino e o que o egui já desenha não mudam.
+    let reservas: Vec<String> = fontes_de_reserva()
+        .into_iter()
+        .map(|(nome, bytes)| {
+            let chave = format!("{PREFIXO_RESERVA}{nome}");
+            base.font_data
+                .insert(chave.clone(), Arc::new(FontData::from_static(bytes)));
+            chave
+        })
+        .collect();
+    for familia_egui in [FontFamily::Proportional, FontFamily::Monospace] {
+        base.families
+            .entry(familia_egui)
+            .or_default()
+            .extend(reservas.iter().cloned());
+    }
+
+    // A forte usa o mesmo fallback da proporcional (sem as chaves "bancada-ui-", menos as de
+    // reserva).
     let fallback: Vec<String> = base
         .families
         .get(&FontFamily::Proportional)
         .map(|l| {
             l.iter()
-                .filter(|k| !k.starts_with(PREFIXO))
+                .filter(|k| !k.starts_with(PREFIXO) || k.starts_with(PREFIXO_RESERVA))
                 .cloned()
                 .collect()
         })
@@ -173,7 +228,7 @@ mod testes {
     fn n_ui(d: &FontDefinitions, f: &FontFamily) -> usize {
         d.families[f]
             .iter()
-            .filter(|k| k.starts_with("bancada-ui-"))
+            .filter(|k| k.starts_with("bancada-ui-") && !k.starts_with("bancada-ui-reserva-"))
             .count()
     }
 
@@ -205,13 +260,14 @@ mod testes {
         );
         assert_eq!(d.families[&forte][0], "bancada-ui-bruma-forte");
         assert_eq!(d.families[&FontFamily::Monospace][0], "bancada-ui-mono");
-        // 3 entradas bancada-ui-* (regular, forte, mono), nada de famílias anteriores.
+        // 3 entradas bancada-ui-* (regular, forte, mono) mais as reservas, nada de famílias
+        // anteriores.
         assert_eq!(
             d.font_data
                 .keys()
                 .filter(|k| k.starts_with("bancada-ui-"))
                 .count(),
-            3
+            3 + fontes_de_reserva().len()
         );
     }
 
@@ -226,6 +282,37 @@ mod testes {
             assert!(d.families[f].contains(&"Ubuntu-Light".to_string()));
         }
         assert!(d.families[&FontFamily::Monospace].contains(&"Hack".to_string()));
+    }
+
+    #[cfg(feature = "fontes-de-simbolos")]
+    #[test]
+    fn reservas_ficam_no_fim_das_tres_familias() {
+        let d = definicoes_com_familia("bruma", base_com_app());
+        let forte = FontFamily::Name(FAMILIA_FORTE.into());
+        for f in [&FontFamily::Proportional, &FontFamily::Monospace, &forte] {
+            let lista = &d.families[f];
+            let n = fontes_de_reserva().len();
+            let fim = &lista[lista.len() - n..];
+            assert!(
+                fim.iter().all(|k| k.starts_with("bancada-ui-reserva-")),
+                "{f:?}: {lista:?}"
+            );
+            assert_eq!(lista.iter().filter(|k| k.contains("reserva")).count(), n);
+        }
+        // A primeira da proporcional continua sendo a da família (texto latino intacto).
+        assert_eq!(
+            d.families[&FontFamily::Proportional][0],
+            "bancada-ui-bruma-regular"
+        );
+        // Instalar de novo não duplica.
+        let d2 = definicoes_com_familia("oficina", d);
+        assert_eq!(
+            d2.families[&FontFamily::Proportional]
+                .iter()
+                .filter(|k| k.contains("reserva"))
+                .count(),
+            fontes_de_reserva().len()
+        );
     }
 
     #[test]

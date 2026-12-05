@@ -233,6 +233,8 @@ impl ConfigSeletor {
                 Setas,
                 Simbolos,
             ],
+            // A aba de emojis nunca mostra chip de código nem bandeira em letras soltas.
+            so_com_glifo: true,
             ..Self::default()
         }
     }

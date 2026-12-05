@@ -46,10 +46,14 @@ web-sys = { version = "0.3", features = [
 js-sys = "0.3"
 
 [features]
-default = ["glow", "plataforma-nativa", "fontes-embutidas"]
+default = ["glow", "plataforma-nativa", "fontes-embutidas", "fontes-de-simbolos"]
 # As fontes tipográficas das cinco famílias do Design System (OFL, ~1,1 MB). Sem ela, a
 # interface usa as fontes padrão do egui.
 fontes-embutidas = []
+# Fontes de reserva Noto (Emoji monocromática, Symbols, Symbols 2 e Math; OFL, ~1,1 MB) como
+# últimas fontes das famílias proporcional e monoespaçada: emojis e símbolos que nem as famílias
+# nem o egui desenham. Precisa de `fontes-embutidas` (é ela que instala as fontes).
+fontes-de-simbolos = ["fontes-embutidas"]
 # `PlataformaNativa`: área de transferência (arboard) e diálogos de arquivo (rfd). Sem ela, a
 # Plataforma padrão é a `PlataformaNula`.
 plataforma-nativa = ["dep:arboard", "dep:rfd"]

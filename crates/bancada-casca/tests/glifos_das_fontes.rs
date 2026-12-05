@@ -92,3 +92,140 @@ fn icones_da_barra_contextual_existem_no_catalogo() {
     assert_eq!(resolver_alias("fechar"), "fechar");
     assert!(bancada_casca::vista::glifos::Glifo::da_casca("fechar").is_some());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Cobertura do seletor de caracteres com as fontes de reserva (`fontes-de-simbolos`).
+// ---------------------------------------------------------------------------------------------
+#[cfg(feature = "fontes-de-simbolos")]
+mod reservas {
+    use super::*;
+    use bancada_unicode::{Categoria, Indice};
+
+    /// Códigos que algum arquivo da família proporcional ou da monoespaçada mapeia.
+    fn codigos_das_familias(defs: &FontDefinitions) -> BTreeSet<u32> {
+        let mut todos = BTreeSet::new();
+        for f in [FontFamily::Proportional, FontFamily::Monospace] {
+            for k in &defs.families[&f] {
+                let fonte = FontRef::new(&defs.font_data[k].font).unwrap();
+                todos.extend(fonte.charmap().mappings().map(|(cp, _)| cp));
+            }
+        }
+        todos
+    }
+
+    /// Como o seletor: seletores de variação, junções, moldura de teclado e etiquetas não pedem glifo.
+    fn sem_glifo_proprio(c: char) -> bool {
+        matches!(
+            c,
+            '\u{200C}' | '\u{200D}' | '\u{20E3}' | '\u{FE00}'..='\u{FE0F}'
+        ) || ('\u{E0020}'..='\u{E007F}').contains(&c)
+            || ('\u{E0100}'..='\u{E01EF}').contains(&c)
+    }
+
+    fn item_coberto(item: &bancada_unicode::Item, cobertos: &BTreeSet<u32>) -> bool {
+        item.invisivel_ou_combinante
+            || item
+                .texto
+                .chars()
+                .filter(|c| !sem_glifo_proprio(*c))
+                .all(|c| cobertos.contains(&(c as u32)))
+    }
+
+    /// Itens de uma categoria sem glifo nas fontes de `defs`, só entre os de um código visível (as
+    /// sequências emoji que exigem *shaping* o seletor esconde em `so_com_glifo`).
+    fn sem_glifo_por_categoria(defs: &FontDefinitions) -> Vec<(Categoria, usize, usize)> {
+        let indice = Indice::embutido();
+        let cobertos = codigos_das_familias(defs);
+        Categoria::TODAS
+            .into_iter()
+            .filter(|c| !c.eh_virtual())
+            .map(|c| {
+                let itens: Vec<_> = indice
+                    .da_categoria(c)
+                    .into_iter()
+                    .filter(|i| {
+                        i.texto.chars().filter(|c| !sem_glifo_proprio(*c)).count() == 1
+                            && !i.texto.contains(['\u{200D}', '\u{20E3}'])
+                    })
+                    .collect();
+                let sem = itens.iter().filter(|i| !item_coberto(i, &cobertos)).count();
+                (c, sem, itens.len())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cobertura_do_seletor_antes_e_depois_das_fontes_de_reserva() {
+        let antes = FontDefinitions::default();
+        let sem_reserva = {
+            // As cinco famílias e a mono, sem as reservas Noto.
+            let mut d = definicoes_com_familia("bancada", FontDefinitions::default());
+            for l in d.families.values_mut() {
+                l.retain(|k| !k.starts_with("bancada-ui-reserva-"));
+            }
+            d
+        };
+        let depois = definicoes_com_familia("bancada", FontDefinitions::default());
+        let a = sem_glifo_por_categoria(&antes);
+        let m = sem_glifo_por_categoria(&sem_reserva);
+        let d = sem_glifo_por_categoria(&depois);
+        println!(
+            "categoria: sem glifo (só egui) -> (família, sem reserva) -> (com reserva) / total"
+        );
+        for i in 0..a.len() {
+            println!(
+                "{:?}: {} -> {} -> {} / {}",
+                a[i].0, a[i].1, m[i].1, d[i].1, a[i].2
+            );
+        }
+        let soma = |v: &[(Categoria, usize, usize)]| v.iter().map(|x| x.1).sum::<usize>();
+        println!("total: {} -> {} -> {}", soma(&a), soma(&m), soma(&d));
+        // Onde ainda falta: os blocos com mais itens sem glifo (só com as reservas).
+        let cobertos = codigos_das_familias(&depois);
+        let mut por_bloco: std::collections::BTreeMap<(String, String), usize> = Default::default();
+        for item in Indice::embutido().itens() {
+            let um_codigo = item
+                .texto
+                .chars()
+                .filter(|c| !sem_glifo_proprio(*c))
+                .count()
+                == 1
+                && !item.texto.contains(['\u{200D}', '\u{20E3}']);
+            if um_codigo && !item_coberto(item, &cobertos) {
+                let chave = (item.categoria.id().to_owned(), item.bloco.clone());
+                *por_bloco.entry(chave).or_default() += 1;
+            }
+        }
+        let mut ordem: Vec<_> = por_bloco.into_iter().collect();
+        ordem.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        for ((cat, bloco), n) in ordem.iter().take(40) {
+            println!("falta: {cat} / {bloco}: {n}");
+        }
+        assert!(soma(&d) < soma(&m) && soma(&m) <= soma(&a));
+        // Emojis e matemática ficam (quase) completos com as reservas.
+        for (c, sem, total) in &d {
+            // Sobram os emojis do Unicode 16 (a Noto Emoji 3.002 vai até o 15.1) e os símbolos tipo
+            // letra (U+2100-214F) que nenhuma das quatro fontes tem.
+            let tolerado = match c {
+                Categoria::Emojis | Categoria::Conjuntos => 1,
+                Categoria::Matematica => 3,
+                _ => continue,
+            };
+            assert!(
+                *sem * 100 <= *total * tolerado,
+                "{c:?}: {sem} de {total} sem glifo"
+            );
+        }
+    }
+
+    #[test]
+    fn emojis_e_simbolos_comuns_tem_glifo_com_as_reservas() {
+        let defs = definicoes_com_familia("bancada", FontDefinitions::default());
+        let cobertos = codigos_das_familias(&defs);
+        let faltam: Vec<char> = "😀🚈🌈☔❤✅∮⨁⟦ℵ∡"
+            .chars()
+            .filter(|c| !cobertos.contains(&(*c as u32)))
+            .collect();
+        assert!(faltam.is_empty(), "sem glifo: {faltam:?}");
+    }
+}

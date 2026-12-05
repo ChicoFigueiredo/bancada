@@ -241,7 +241,11 @@ fn inserir_no_campo_troca_a_selecao_em_uma_edicao() {
         .cursor
         .set_char_range(Some(CCursorRange::two(CCursor::new(2), CCursor::new(4))));
     egui::TextEdit::store_state(&cena.ctx, cena.origem, estado);
-    cena.abrir(ConfigSeletor::emoji_primeiro());
+    // `emoji_primeiro()` esconde sequências (o egui não as monta); sem `so_com_glifo` a bandeira
+    // aparece e se insere.
+    let mut config = ConfigSeletor::emoji_primeiro();
+    config.so_com_glifo = false;
+    cena.abrir(config);
     cena.digitar("bandeira brasil");
     let escolha = cena.tecla(Key::Enter, Modifiers::NONE).expect("insere");
     assert_eq!(escolha.texto, "🇧🇷");
@@ -451,6 +455,15 @@ fn textos_com_familia(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egu
 
 /// Um quadro com o seletor aberto pela busca `busca`: os desenhos do último quadro.
 fn desenhos_da_busca(ctx: &Context, busca: &str) -> Vec<egui::epaint::ClippedShape> {
+    desenhos_da_busca_com(ctx, busca, ConfigSeletor::math())
+}
+
+/// Como [`desenhos_da_busca`], com a configuração escolhida (busca vazia: a aba inicial).
+fn desenhos_da_busca_com(
+    ctx: &Context,
+    busca: &str,
+    config: ConfigSeletor,
+) -> Vec<egui::epaint::ClippedShape> {
     let origem = Id::new("emoji-origem");
     let ancora = Rect::from_min_size(pos2(20.0, 20.0), vec2(200.0, 24.0));
     let mut tempo = 10.0;
@@ -469,7 +482,7 @@ fn desenhos_da_busca(ctx: &Context, busca: &str) -> Vec<egui::epaint::ClippedSha
     };
     Indice::aquecer();
     quadro(ctx);
-    abrir_seletor_unicode(ctx, ancora, origem, ConfigSeletor::math());
+    abrir_seletor_unicode(ctx, ancora, origem, config);
     bancada_casca::componentes::definir_busca_do_seletor(ctx, busca);
     // O índice carrega em segundo plano: espera a grade aparecer (no máximo ~10 s).
     let mut shapes = Vec::new();
@@ -545,4 +558,69 @@ fn so_com_glifo_aceita_emoji_de_familia_nomeada() {
         emojis.iter().any(|(_, f)| *f == nome),
         "o emoji deveria ser desenhado na família do app: {emojis:?}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fontes de reserva (`fontes-de-simbolos`) e sequências emoji.
+// ---------------------------------------------------------------------------------------------
+
+/// Contexto com as fontes da família `bancada` (e, com a feature, as reservas Noto).
+fn contexto_com_familia() -> Context {
+    let ctx = Context::default();
+    ctx.set_fonts(bancada_casca::fontes::definicoes_com_familia(
+        "bancada",
+        egui::FontDefinitions::default(),
+    ));
+    ctx
+}
+
+#[test]
+fn aba_de_emojis_padrao_nao_mostra_chip_de_codigo() {
+    // A aba inicial do `emoji_primeiro()` (Emojis, sem busca): nada de chip com código.
+    let ctx = contexto_com_familia();
+    let (chips, emojis) = so_emoji_e_chips(&desenhos_da_busca_com(
+        &ctx,
+        "",
+        ConfigSeletor::emoji_primeiro(),
+    ));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
+    assert!(!emojis.is_empty(), "a aba de emojis não desenhou emoji");
+}
+
+#[test]
+fn busca_por_emoji_de_sequencia_some_em_vez_de_virar_letras_soltas() {
+    // Bandeira (indicadores regionais), família (ZWJ), tom de pele e keycap exigem shaping, que
+    // o egui não faz: o seletor não os mostra (o emoji base continua).
+    let ctx = contexto_com_familia();
+    for busca in [
+        "bandeira brasil",
+        "familia",
+        "joinha tom de pele",
+        "teclas 1",
+    ] {
+        let shapes = desenhos_da_busca_com(&ctx, busca, ConfigSeletor::emoji_primeiro());
+        let (chips, emojis) = so_emoji_e_chips(&shapes);
+        assert!(chips.is_empty(), "{busca}: chips {chips:?}");
+        for (t, _) in emojis
+            .iter()
+            .filter(|(t, _)| t.chars().all(|c| !c.is_ascii() && !c.is_alphabetic()))
+        {
+            let n = t
+                .chars()
+                .filter(|c| !matches!(*c, '\u{FE0F}' | '\u{FE0E}'))
+                .count();
+            assert!(
+                n <= 1 && !t.contains(['\u{200D}', '\u{20E3}']),
+                "{busca}: sequência desenhada: {t:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "fontes-de-simbolos")]
+#[test]
+fn busca_raiz_com_as_reservas_nao_tem_chip() {
+    let ctx = contexto_com_familia();
+    let (chips, _) = so_emoji_e_chips(&desenhos_da_busca(&ctx, "raiz"));
+    assert!(chips.is_empty(), "chips de código: {chips:?}");
 }
