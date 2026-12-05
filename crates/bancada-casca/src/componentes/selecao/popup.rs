@@ -478,10 +478,15 @@ pub(crate) fn rotulo_do_campo(
     } else {
         e.cor("field-label")
     };
-    ui.label(
-        egui::RichText::new(rotulo)
-            .font(e.fonte_auxiliar())
-            .color(cor),
+    // Sem quebra: o rótulo do campo é curto e nunca deve virar uma letra por linha, mesmo
+    // quando o campo cai num contêiner que sobrou estreito.
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(rotulo)
+                .font(e.fonte_auxiliar())
+                .color(cor),
+        )
+        .wrap_mode(egui::TextWrapMode::Extend),
     );
 }
 

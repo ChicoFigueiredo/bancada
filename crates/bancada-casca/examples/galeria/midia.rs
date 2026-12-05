@@ -333,7 +333,7 @@ impl Default for Demo {
                     "1 / 0",
                     EstadoCelula::Erro,
                     Some(3),
-                    Some("Erro: divisão por zero em `1 / 0` (linha 1, coluna 3)"),
+                    Some("Erro: divisão por zero em 1 / 0 (linha 1, coluna 3)"),
                     0.0,
                 ),
                 c(
@@ -552,7 +552,7 @@ impl Demo {
                     c.saida = Some("Erro: divisão por zero".to_owned());
                 } else {
                     c.estado = EstadoCelula::Ok;
-                    c.saida = Some(format!("↳ {}", c.codigo.lines().last().unwrap_or("")));
+                    c.saida = Some(format!("› {}", c.codigo.lines().last().unwrap_or("")));
                 }
             }
             if c.estado == EstadoCelula::Executando && c.inicio.is_finite() {
@@ -565,7 +565,7 @@ impl Demo {
                 .estado(estado)
                 .saida(saida.as_deref())
                 .somente_leitura(c.leitura)
-                .dica("Digite uma expressão ou use Inserir ▸ Símbolo (Ctrl+.)")
+                .dica("Digite uma expressão ou use Inserir › Símbolo (Ctrl+.)")
                 .show(ui);
             if let Some(ev) = r.evento
                 && !matches!(

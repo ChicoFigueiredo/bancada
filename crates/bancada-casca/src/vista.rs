@@ -58,7 +58,7 @@ pub const ICONES_PADRAO_DA_CASCA: [(&str, &str); 12] = [
     ("recolher", "⏶"),
     ("expandir", "⏷"),
     ("ribbon-classico", "☰"),
-    ("ribbon-simples", "▬"),
+    ("ribbon-simples", "—"),
     ("densidade", "↕"),
     ("fechar", "✖"),
     ("tela-cheia", "⛶"),

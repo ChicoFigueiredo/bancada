@@ -1,7 +1,7 @@
 //! Barra contextual: ações em lote sobre uma seleção, flutuando sobre o conteúdo.
 
-use super::botao::botao_icone;
 use crate::componentes::estilo::EstiloDs;
+use crate::vista::glifos::{Glifo, botao_glifo};
 use egui::{Align2, Area, Context, Frame, Id, Key, Margin, Order, Popup, Rect, RichText, Ui, pos2};
 
 /// Textos da barra (vêm do chamador, por causa da tradução).
@@ -23,7 +23,10 @@ pub struct RespostaDaBarra<R> {
 }
 
 /// Barra flutuante de ações em lote, centrada na base de `ancora` (a área da lista ou tabela).
-/// Só aparece com `n_selecionados > 0` (senão devolve `None`). `acoes` desenha os botões (use
+/// Só aparece com `n_selecionados > 0` e com `ancora` alta o bastante para conter a barra
+/// (senão devolve `None`: a barra nunca sai da âncora para cobrir o conteúdo vizinho). Passe a
+/// parte **visível** da área (`area.intersect(ui.clip_rect())`): uma âncora fora da tela seria
+/// puxada para a borda da janela e cobriria o que está ali. `acoes` desenha os botões (use
 /// [`Botao`](super::Botao), [`botao_de_menu`](super::botao_de_menu)…). Fundo `contextbar-bg`.
 pub fn barra_contextual<R>(
     ctx: &Context,
@@ -37,6 +40,11 @@ pub fn barra_contextual<R>(
     }
     let e = EstiloDs::do_contexto(ctx);
     let m = e.medidas;
+    // Sem espaço para a barra dentro da âncora ela cobriria o conteúdo ao redor.
+    let altura_da_barra = m.altura_controle + 2.0 * m.vao + 2.0 * m.borda;
+    if !(ancora.width() > 0.0 && ancora.height() >= altura_da_barra + m.inset) {
+        return None;
+    }
     let moldura = Frame::new()
         .fill(e.cor("contextbar-bg"))
         .stroke(e.borda())
@@ -60,7 +68,9 @@ pub fn barra_contextual<R>(
                                 .color(e.cor("color-text-primary")),
                         );
                         let r = acoes(ui);
-                        if botao_icone(ui, "✕", textos.limpar).clicked() {
+                        if botao_glifo(ui, Glifo::Fechar, m.altura_controle, textos.limpar)
+                            .clicked()
+                        {
                             limpar = true;
                         }
                         r

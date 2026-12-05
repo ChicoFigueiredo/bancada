@@ -231,6 +231,7 @@ impl<'a> Campo<'a> {
         corpo: impl FnOnce(&mut Ui, Option<Id>) -> (Response, bool),
     ) -> Response {
         let e = EstiloDs::do_contexto(ui.ctx());
+        super::estilo::caber_na_linha(ui, self.largura_efetiva(ui, &e));
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
             let cor_rotulo = if ui.is_enabled() {
@@ -242,7 +243,12 @@ impl<'a> Campo<'a> {
                 let texto = RichText::new(self.rotulo)
                     .font(e.fonte_corpo())
                     .color(cor_rotulo);
-                ui.add(egui::Label::new(texto).selectable(false)).id
+                ui.add(
+                    egui::Label::new(texto)
+                        .selectable(false)
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                )
+                .id
             });
             let (resposta, invalido) = corpo(ui, rid);
             let mensagem = self
@@ -628,11 +634,20 @@ pub(crate) fn moldura(
 
 /// Largura de um botão interno de campo com `texto`.
 pub(crate) fn largura_do_botao(ui: &Ui, e: &EstiloDs, texto: &str) -> f32 {
-    let g = ui
-        .painter()
-        .layout_no_wrap(texto.to_owned(), e.fonte_corpo(), e.cor("field-fg"));
-    (g.size().x + 2.0 * e.medidas.vao).max(altura_interna(e))
+    let largura_do_conteudo = if texto == CHEVRON_PARA_BAIXO {
+        e.medidas.icone_p * 0.6
+    } else {
+        ui.painter()
+            .layout_no_wrap(texto.to_owned(), e.fonte_corpo(), e.cor("field-fg"))
+            .size()
+            .x
+    };
+    (largura_do_conteudo + 2.0 * e.medidas.vao).max(altura_interna(e))
 }
+
+/// Texto-marcador de [`botao_interno`] que pede o chevron para baixo desenhado em vetor (as
+/// fontes das famílias não têm ▾, e um caractere ausente viraria o quadradinho de tofu).
+pub(crate) const CHEVRON_PARA_BAIXO: &str = "▾";
 
 /// Botão quieto dentro de um campo (limpar, mostrar/ocultar, stepper, calendário). `dica` é o
 /// nome acessível e a dica de ponteiro.
@@ -666,13 +681,22 @@ pub(crate) fn botao_interno(
         } else {
             e.cor("button-disabled-fg")
         };
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            texto,
-            e.fonte_corpo(),
-            cor,
-        );
+        if texto == CHEVRON_PARA_BAIXO {
+            let lado = e.medidas.icone_p;
+            crate::vista::glifos::Glifo::Chevron(crate::vista::glifos::Direcao::Baixo).pintar(
+                ui.painter(),
+                egui::Rect::from_center_size(rect.center(), vec2(lado, lado)),
+                cor,
+            );
+        } else {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                texto,
+                e.fonte_corpo(),
+                cor,
+            );
+        }
         e.desenhar_foco(ui, &r, e.raio(1));
     }
     if ativo { r.on_hover_text(dica) } else { r }

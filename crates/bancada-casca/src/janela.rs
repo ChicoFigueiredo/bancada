@@ -149,6 +149,16 @@ pub fn lado_da_familia(familia: &str) -> LadoDosControles {
     }
 }
 
+/// O lado dos controles num host: no macOS ficam sempre no início (os três círculos do sistema),
+/// nos outros o lado vem da família do Tema ([`lado_da_familia`]).
+pub fn lado_dos_controles(host: HostDeJanela, familia: &str) -> LadoDosControles {
+    if host == HostDeJanela::MacOs {
+        LadoDosControles::Inicio
+    } else {
+        lado_da_familia(familia)
+    }
+}
+
 /// O host onde a janela roda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HostDeJanela {
@@ -259,6 +269,12 @@ impl CapacidadesDaJanela {
                 ..base
             },
         }
+    }
+
+    /// Os controles são os três círculos coloridos (fechar, minimizar, zoom) com o glifo só ao
+    /// pairar, como no macOS. Nos outros hosts são botões retangulares com ícone.
+    pub fn controles_em_circulos(&self) -> bool {
+        self.host == HostDeJanela::MacOs
     }
 
     /// O Snap do sistema está disponível com esta moldura? Só na nativa (quem manda é o
@@ -739,6 +755,23 @@ mod testes {
             ordem_dos_controles(LadoDosControles::Fim)[2],
             ControleDeJanela::Fechar
         );
+    }
+
+    #[test]
+    fn no_macos_os_controles_ficam_sempre_no_inicio() {
+        for familia in ["bancada", "bruma", "oficina", "estudio", "alto-contraste"] {
+            assert_eq!(
+                lado_dos_controles(HostDeJanela::MacOs, familia),
+                LadoDosControles::Inicio,
+                "{familia}"
+            );
+            assert_eq!(
+                lado_dos_controles(HostDeJanela::Windows, familia),
+                lado_da_familia(familia)
+            );
+        }
+        assert!(CapacidadesDaJanela::do_host(HostDeJanela::MacOs).controles_em_circulos());
+        assert!(!CapacidadesDaJanela::do_host(HostDeJanela::Windows).controles_em_circulos());
     }
 
     #[test]

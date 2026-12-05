@@ -1,7 +1,7 @@
 //! Campo de data (`dd/mm/aaaa`) e de hora (`hh:mm`): texto com máscara, validação de calendário
 //! e, na data, um calendário em popover navegável pelo teclado.
 
-use super::{Campo, Leitura, Opcoes, botao_interno, largura_do_botao};
+use super::{CHEVRON_PARA_BAIXO, Campo, Leitura, Opcoes, botao_interno, largura_do_botao};
 use crate::componentes::estilo::EstiloDs;
 use egui::{
     Align2, EventFilter, Frame, Id, Key, Margin, Modifiers, Popup, PopupCloseBehavior, Rect,
@@ -285,7 +285,7 @@ impl Campo<'_> {
         let reservado = if self.somente_leitura {
             0.0
         } else {
-            largura_do_botao(ui, &e, "▾") + e.medidas.vao
+            largura_do_botao(ui, &e, CHEVRON_PARA_BAIXO) + e.medidas.vao
         };
         self.editar_validado(
             ui,
@@ -356,7 +356,14 @@ fn calendario_do_campo(
     hoje: Option<Data>,
     textos: &super::TextosDoCampo<'_>,
 ) -> Option<Option<Data>> {
-    let botao = botao_interno(ui, e, id.with("cal"), "▾", textos.abrir_calendario, true);
+    let botao = botao_interno(
+        ui,
+        e,
+        id.with("cal"),
+        CHEVRON_PARA_BAIXO,
+        textos.abrir_calendario,
+        true,
+    );
     let id_pop = id.with("popup");
     let id_est = id.with("cal-ativo");
     let quadro = Frame::new()

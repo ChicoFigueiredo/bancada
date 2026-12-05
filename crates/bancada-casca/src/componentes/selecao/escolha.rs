@@ -121,6 +121,11 @@ impl<'a, Id: Clone + PartialEq + Hash> Select<'a, Id> {
         let mut st = EstadoPopup::ler(&ctx, id);
         let habil: Vec<bool> = linhas.iter().map(Linha::habilitada).collect();
 
+        crate::componentes::estilo::caber_na_linha(
+            ui,
+            c.largura.unwrap_or(e.medidas.altura_controle * 8.0),
+        );
+
         let mut resp = ui
             .vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
@@ -588,6 +593,10 @@ impl<'a, Id: Clone + PartialEq + Hash> Combobox<'a, Id> {
         } else {
             0.0
         };
+        crate::componentes::estilo::caber_na_linha(
+            ui,
+            c.largura.unwrap_or(e.medidas.altura_controle * 8.0),
+        );
         let rect = ui
             .vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
@@ -922,6 +931,10 @@ impl<'a, Id: Clone + PartialEq + Hash> Autocomplete<'a, Id> {
         } else {
             0.0
         };
+        crate::componentes::estilo::caber_na_linha(
+            ui,
+            c.largura.unwrap_or(e.medidas.altura_controle * 8.0),
+        );
         let (rect, rt, mut resp) = ui
             .vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;

@@ -36,7 +36,11 @@ pub enum Densidade {
 }
 
 impl Densidade {
-    pub const TODAS: [Densidade; 3] = [Densidade::Compacta, Densidade::Padrao, Densidade::Confortavel];
+    pub const TODAS: [Densidade; 3] = [
+        Densidade::Compacta,
+        Densidade::Padrao,
+        Densidade::Confortavel,
+    ];
 
     /// A próxima no ciclo Compacta → Padrão → Confortável → Compacta.
     pub fn proxima(self) -> Self {
@@ -319,7 +323,11 @@ impl Medidas {
                 m("panel-header-h", 32.0)
             },
             respiro_controle: m("space-2", 8.0) + base / 4.0,
-            vao: if compacta { m("space-1", 4.0) } else { m("space-2", 8.0) },
+            vao: if compacta {
+                m("space-1", 4.0)
+            } else {
+                m("space-2", 8.0)
+            },
             vao_grupo: m("space-4", 16.0),
             inset: m("space-4", 16.0) + base / 2.0,
             altura_linha: densidade.altura_de_linha(),
@@ -494,6 +502,23 @@ pub fn montar_visuals(tema: &TemaAtivo) -> egui::Visuals {
         estado.expansion = 0.0;
     }
     v.disabled_alpha = 0.5;
+    if let Some(ds) = &tema.tema.ds {
+        let c = |n: &str| ds::cor_egui(ds.exigir(n));
+        // Com o Design System os componentes pintam o estado desabilitado com os próprios
+        // tokens (`color-text-disabled`, `button-disabled-fg`): multiplicar o alfa de novo
+        // apagaria o texto (no alto contraste, AAA, ficava ilegível). Os widgets nativos do
+        // egui desabilitados continuam esmaecidos pelo `gray_out`.
+        v.disabled_alpha = 1.0;
+        // Deslizante nativo: o egui pinta o trilho e a alça em repouso com `inactive.bg_fill` e
+        // o contorno da alça com `fg_stroke`. O trilho precisa se destacar do painel
+        // (`slider-track`, a superfície mais forte) e a alça ganha contorno funcional.
+        w.inactive.bg_fill = c("slider-track");
+        w.inactive.fg_stroke = Stroke::new(m.borda * 1.5, p.tinta);
+        w.hovered.bg_fill = c("slider-thumb");
+        w.hovered.fg_stroke = Stroke::new(m.borda * 1.5, c("color-focus"));
+        w.active.bg_fill = c("slider-thumb");
+        w.active.fg_stroke = Stroke::new(m.borda * 1.5, c("color-focus"));
+    }
     v
 }
 

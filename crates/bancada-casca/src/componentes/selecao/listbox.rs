@@ -147,6 +147,11 @@ impl<'a, Id: Clone + PartialEq + Hash> Listbox<'a, Id> {
             .min(ui.available_width().max(e.medidas.altura_controle * 3.0));
         let altura = linha_h * c.linhas as f32 + 2.0 * e.medidas.borda;
 
+        crate::componentes::estilo::caber_na_linha(
+            ui,
+            c.largura.unwrap_or(e.medidas.altura_controle * 8.0),
+        );
+
         let (rect, mut resp) = ui
             .vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;

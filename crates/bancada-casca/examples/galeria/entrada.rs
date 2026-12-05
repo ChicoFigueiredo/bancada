@@ -84,7 +84,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::SomenteLeitura,
         ],
         teclado: "Digitar insere a pontuação; Backspace apaga o que se vê; incompleto, ao sair, mostra erro.",
-        acessibilidade: "O texto formatado é o valor; `desmascarar` devolve só os dígitos.",
+        acessibilidade: "O texto formatado é o valor; desmascarar devolve só os dígitos.",
         exemplo: "campo_mascarado(ui, &mut cpf, \"###.###.###-##\");",
     },
     Ficha {
@@ -354,7 +354,9 @@ impl Demo {
 
     fn texto(&mut self, ui: &mut egui::Ui) {
         secao(ui, 0);
-        ui.horizontal_top(|ui| {
+        // Colunas de campos que passam para a linha de baixo quando a largura não comporta todas.
+        let quebra = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+        ui.with_layout(quebra, |ui| {
             ui.vertical(|ui| {
                 Campo::novo("Nome")
                     .placeholder("Como aparece nos documentos")

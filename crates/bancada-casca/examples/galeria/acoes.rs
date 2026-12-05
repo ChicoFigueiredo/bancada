@@ -1,6 +1,7 @@
 //! Página da galeria: família `acoes` (botões, alternância, dividido, menu, segmentado, barra
 //! contextual).
 
+use crate::cartao::icone_ds;
 use crate::ficha::{Estado, Ficha};
 use bancada_casca::componentes::acoes::{
     Botao, TextosDaBarra, Variante, alternancia, barra_contextual, botao_de_menu, botao_dividido,
@@ -17,7 +18,7 @@ const E_BOTAO: &[Estado] = &[
     Estado::Carregando,
 ];
 
-const TECLADO_BOTAO: &str = "Tab/Shift+Tab focam; Enter e Espaço acionam; o botão de ação padrão (`padrao(true)`) também responde ao Enter quando nenhum outro controle está com o foco. Sem foco inicial próprio; o foco permanece no botão depois do clique.";
+const TECLADO_BOTAO: &str = "Tab/Shift+Tab focam; Enter e Espaço acionam; o botão de ação padrão (padrao(true)) também responde ao Enter quando nenhum outro controle está com o foco. Sem foco inicial próprio; o foco permanece no botão depois do clique.";
 const A11Y_BOTAO: &str = "widget_info Button com o rótulo; ocupado e desabilitado saem como não habilitados, e o motivo vai na dica. Só-ícone: o rótulo vira nome acessível e dica. Rótulos vêm do chamador (i18n).";
 
 pub const FICHAS: &[Ficha] = &[
@@ -123,7 +124,7 @@ pub const FICHAS: &[Ficha] = &[
             Estado::Selecionado,
             Estado::Desabilitado,
         ],
-        teclado: "Tab foca; Enter e Espaço invertem. `changed()` diz que o valor mudou.",
+        teclado: "Tab foca; Enter e Espaço invertem. changed() diz que o valor mudou.",
         acessibilidade: "widget_info Button com estado marcado (pressionado) e o rótulo.",
         exemplo: "if alternancia(ui, &mut negrito, \"Negrito\").changed() { aplicar(); }",
     },
@@ -241,18 +242,22 @@ impl Demo {
         self.botoes(ui);
         ui.heading(FICHAS[4].nome);
         ui.horizontal(|ui| {
-            for (g, r) in [("★", "Favoritar"), ("✎", "Editar"), ("🗑", "Apagar")] {
-                botao_icone(ui, g, r);
+            for (g, r) in [
+                ("estrela", "Favoritar"),
+                ("editar", "Editar"),
+                ("lixeira", "Apagar"),
+            ] {
+                botao_icone(ui, icone_ds(ui, g), r);
             }
             ui.add(
                 Botao::novo("Fixar")
-                    .icone("★")
+                    .icone(icone_ds(ui, "estrela"))
                     .somente_icone(true)
                     .variante(Variante::Primario),
             );
             ui.add(
                 Botao::novo("Sem permissão")
-                    .icone("✎")
+                    .icone(icone_ds(ui, "editar"))
                     .somente_icone(true)
                     .desabilitado_com_motivo("Você não pode editar"),
             );
@@ -297,9 +302,14 @@ impl Demo {
             ui.heading(FICHAS[i].nome);
             ui.horizontal_wrapped(|ui| {
                 ui.add(Botao::novo(nome).variante(v));
-                ui.add(Botao::novo(nome).variante(v).icone("★"));
+                ui.add(Botao::novo(nome).variante(v).icone(icone_ds(ui, "estrela")));
                 ui.add(Botao::novo(nome).variante(v).ocupado(true));
-                ui.add(Botao::novo(nome).variante(v).icone("★").ocupado(true));
+                ui.add(
+                    Botao::novo(nome)
+                        .variante(v)
+                        .icone(icone_ds(ui, "estrela"))
+                        .ocupado(true),
+                );
                 ui.add(
                     Botao::novo(nome)
                         .variante(v)
@@ -393,15 +403,24 @@ impl Demo {
             &mut self.mostrar_barra,
             "Mostrar a barra (limpe a seleção com Esc)",
         );
+        let n_itens = self.selecao.len() as f32;
         let area = ui
             .group(|ui| {
-                ui.set_min_size(egui::vec2(ui.available_width(), 150.0));
+                // Os itens ficam no alto e o fundo é livre para a barra (que flutua sobre o
+                // rodapé desta área e não cobre nada que esteja fora dela).
+                let altura_da_barra = 72.0;
+                ui.set_min_size(egui::vec2(
+                    ui.available_width(),
+                    n_itens * ui.spacing().interact_size.y + altura_da_barra,
+                ));
                 for (i, marcado) in self.selecao.iter_mut().enumerate() {
                     ui.checkbox(marcado, format!("Item {}", i + 1));
                 }
             })
             .response
             .rect;
+        // Só a parte visível da área serve de âncora: com o rodapé fora da tela a barra sumiria.
+        let area = area.intersect(ui.clip_rect());
         let n = self.selecao.iter().filter(|s| **s).count();
         if !self.mostrar_barra {
             return;

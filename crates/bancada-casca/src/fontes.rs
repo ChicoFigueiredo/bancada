@@ -10,6 +10,10 @@ pub const FAMILIA_FORTE: &str = "bancada-forte";
 #[cfg(feature = "fontes-embutidas")]
 const PREFIXO: &str = "bancada-ui-";
 
+/// Fonte padrão do egui usada como última reserva de símbolos na família proporcional.
+#[cfg(feature = "fontes-embutidas")]
+const RESERVA_DE_SIMBOLOS: &str = "Hack";
+
 /// Bytes `(regular, forte)` da família do Design System (`bancada`, `bruma`, `oficina`,
 /// `estudio`, `alto-contraste`). `None` para id desconhecido ou sem a feature.
 #[cfg(feature = "fontes-embutidas")]
@@ -88,6 +92,15 @@ pub fn definicoes_com_familia(
     };
     instalar(FontFamily::Proportional, chave_regular);
     instalar(FontFamily::Monospace, chave_mono);
+
+    // Última reserva da proporcional: a Hack do egui (hoje só na monoespaçada) cobre setas,
+    // ● e ▲/▼ que nem as famílias nem Ubuntu/emoji têm; sem ela, o texto mostraria tofu.
+    if base.font_data.contains_key(RESERVA_DE_SIMBOLOS) {
+        let lista = base.families.entry(FontFamily::Proportional).or_default();
+        if !lista.iter().any(|k| k == RESERVA_DE_SIMBOLOS) {
+            lista.push(RESERVA_DE_SIMBOLOS.to_owned());
+        }
+    }
 
     // A forte usa o mesmo fallback da proporcional (sem as chaves "bancada-ui-").
     let fallback: Vec<String> = base

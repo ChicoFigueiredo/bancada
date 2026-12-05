@@ -1596,9 +1596,10 @@ impl<A: AppCasca> Casca<A> {
     }
 
     /// Barra de título e tempos de dica do tema em vigor.
-    fn aplicar_cromo_do_tema(&self, ctx: &egui::Context) {
+    fn aplicar_cromo_do_tema(&mut self, ctx: &egui::Context) {
+        let host = self.estado.janela.capacidades().host;
         let tema = &self.estado.tema;
-        let lado = crate::janela::lado_da_familia(&tema.tema.familia);
+        let lado = crate::janela::lado_dos_controles(host, &tema.tema.familia);
         crate::janela::definir_aparencia_da_barra(
             ctx,
             crate::janela::AparenciaDaBarra {

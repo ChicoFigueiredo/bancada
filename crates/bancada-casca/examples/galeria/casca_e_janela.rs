@@ -5,7 +5,7 @@
 use crate::ficha::{Estado, Ficha};
 use bancada_casca::casca::ids;
 use bancada_casca::egui::{self, RichText};
-use bancada_casca::janela::CapacidadesDaJanela;
+use bancada_casca::janela::{CapacidadesDaJanela, HostDeJanela};
 use bancada_casca::{Pedido, abrir_flutuante, executar, link_item, pedir};
 
 const ESTADOS_BASE: &[Estado] = &[
@@ -282,6 +282,19 @@ pub const FICHAS: &[Ficha] = &[
     },
 ];
 
+/// O nome do host como o usuário o conhece (o `Debug` da enumeração escreveria "MacOs").
+fn nome_do_host(h: HostDeJanela) -> &'static str {
+    match h {
+        HostDeJanela::Windows => "Windows",
+        HostDeJanela::MacOs => "macOS",
+        HostDeJanela::LinuxWayland => "Linux (Wayland)",
+        HostDeJanela::LinuxX11 => "Linux (X11)",
+        HostDeJanela::LinuxOutro => "Linux",
+        HostDeJanela::Web => "Web",
+        HostDeJanela::Outro => "Outro",
+    }
+}
+
 #[derive(Default)]
 pub struct Demo {}
 
@@ -292,8 +305,8 @@ impl Demo {
         cabecalho(ui, 0);
         let c = CapacidadesDaJanela::detectar();
         ui.label(format!(
-            "Host detectado: {:?}. A moldura é escolhida ao abrir a janela (ConfigCasca::moldura).",
-            c.host
+            "Host detectado: {}. A moldura é escolhida ao abrir a janela (ConfigCasca::moldura).",
+            nome_do_host(c.host)
         ));
         for x in &c.excecoes {
             ui.label(format!("• {x}"));

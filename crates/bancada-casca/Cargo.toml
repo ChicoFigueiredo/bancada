@@ -56,5 +56,9 @@ plataforma-nativa = ["dep:arboard", "dep:rfd"]
 glow = ["eframe/glow"]
 wgpu = ["eframe/wgpu"]
 
+# Só para os testes de cobertura de glifos das fontes (já está na árvore via epaint).
+[dev-dependencies]
+skrifa = "0.44"
+
 [lints]
 workspace = true

@@ -226,8 +226,8 @@ impl EstiloDs {
             .map_or(Terminacao::Redonda, |m| m.terminacao)
     }
 
-    /// A família pede elevação (sombra) no cromo? Bruma e Estúdio sim; Oficina e Alto Contraste
-    /// usam contorno.
+    /// A família pede elevação (sombra) no cromo? Vem de `elevacao_cromo` em
+    /// `design-system.json`: hoje só a Bruma; as demais usam contorno.
     #[must_use]
     pub fn elevacao(&self) -> bool {
         self.metricas().is_none_or(|m| m.elevacao_cromo)
@@ -269,10 +269,7 @@ pub fn legado_de(semantico: &str) -> Option<&'static str> {
 }
 
 /// Semânticos sem par legado direto: a melhor aproximação nos tokens 1.x.
-fn reserva_sem_legado(
-    semantico: &str,
-    cor: impl Fn(&str) -> Option<Color32>,
-) -> Option<Color32> {
+fn reserva_sem_legado(semantico: &str, cor: impl Fn(&str) -> Option<Color32>) -> Option<Color32> {
     let reserva = match semantico {
         "color-surface-0" => "surface-0",
         "color-surface-3" => "surface-3",
@@ -294,6 +291,17 @@ fn reserva_sem_legado(
     cor(reserva)
 }
 
+/// Num layout que quebra linha (`horizontal_wrapped`), passa para a linha de baixo se o que
+/// resta na atual é menor que `largura`. Um campo desenhado num `vertical` não quebra sozinho:
+/// ele só recebe o que sobrou da linha, e rótulo e caixa saíam espremidos ou cortados. Fora de
+/// um layout que quebra linha não faz nada.
+pub(crate) fn caber_na_linha(ui: &mut egui::Ui, largura: f32) {
+    let layout = *ui.layout();
+    if layout.is_horizontal() && layout.main_wrap && ui.available_width() < largura {
+        ui.end_row();
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod testes {
@@ -311,8 +319,7 @@ mod testes {
     fn todo_token_de_componente_resolve_em_todo_tema() {
         let tokens = include_str!("../../dados-de-exemplo/tokens.json");
         let temas = include_str!("../../dados-de-exemplo/temas.json");
-        let cat =
-            CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
+        let cat = CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(tokens, temas).unwrap());
         for t in cat.temas() {
             let e = estilo_de(&cat, &t.id);
             for (nome, _) in COMPONENTES {

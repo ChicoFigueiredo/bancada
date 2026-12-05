@@ -160,8 +160,22 @@ fn pintar_cena(ui: &mut egui::Ui, ds: &TemaDs) {
     let c = CoresDaCena::de(ds);
     let m = &ds.metricas;
     let h = m.controle;
-    let (area, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), h * 9.5 + 40.0), Sense::hover());
+    // Os quatro botões ficam numa linha se couberem; senão passam para as linhas de baixo, em
+    // vez de sair do cartão. A área ganha a altura das linhas extras.
+    const BOTOES: usize = 4;
+    const LARGURA_DO_BOTAO: f32 = 74.0;
+    const VAO: f32 = 8.0;
+    let largura_util = (ui.available_width() - 24.0 - 28.0).max(0.0);
+    let por_linha =
+        (((largura_util + VAO) / (LARGURA_DO_BOTAO + VAO)).floor() as usize).clamp(1, BOTOES);
+    let linhas_de_botoes = BOTOES.div_ceil(por_linha);
+    let largura_do_botao = ((largura_util - VAO * (por_linha - 1) as f32) / por_linha as f32)
+        .clamp(40.0, LARGURA_DO_BOTAO);
+    let extra = (linhas_de_botoes - 1) as f32 * (h + VAO);
+    let (area, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), h * 9.5 + 40.0 + extra),
+        Sense::hover(),
+    );
     let p = ui.painter_at(area);
     p.rect_filled(area, raio(m.raios[2]), c.fundo);
     let cartao = area.shrink(12.0);
@@ -204,15 +218,23 @@ fn pintar_cena(ui: &mut egui::Ui, ds: &TemaDs) {
     y += m.auxiliar + 12.0;
 
     // Botões: primário, secundário, desabilitado, destrutivo.
-    let mut x = x0;
-    for (rotulo, fundo, texto, contorno) in [
+    for (i, (rotulo, fundo, texto, contorno)) in [
         ("Aprovar", c.acao, c.acao_texto, None),
         ("Editar", c.painel, c.texto, Some(c.borda)),
         ("Enviar", c.painel_2, c.texto_desabilitado, None),
         ("Excluir", c.painel, c.perigo, Some(c.perigo)),
-    ] {
-        let w = 74.0;
-        let r = Rect::from_min_size(pos2(x, y), vec2(w, h));
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (linha, coluna) = (i / por_linha, i % por_linha);
+        let r = Rect::from_min_size(
+            pos2(
+                x0 + coluna as f32 * (largura_do_botao + VAO),
+                y + linha as f32 * (h + VAO),
+            ),
+            vec2(largura_do_botao, h),
+        );
         p.rect_filled(r, raio(m.raios[1]), fundo);
         if let Some(cor) = contorno {
             p.rect_stroke(
@@ -229,9 +251,8 @@ fn pintar_cena(ui: &mut egui::Ui, ds: &TemaDs) {
             fonte(m.controle_px.max(m.texto)),
             texto,
         );
-        x += w + 8.0;
     }
-    y += h + 12.0;
+    y += linhas_de_botoes as f32 * (h + VAO) + 4.0;
 
     // Campo com foco.
     let campo = Rect::from_min_size(pos2(x0, y), vec2(cartao.width() - 28.0, h));
@@ -428,7 +449,7 @@ impl Transversais {
             })
             .collect();
         ui.label(format!(
-            "{} de {} desenhos. As setas e os desenhos marcados com ⇄ espelham no RTL.",
+            "{} de {} desenhos. As setas e os desenhos marcados com (espelha) espelham no RTL.",
             visiveis.len(),
             ids.len()
         ));
@@ -474,13 +495,18 @@ impl Transversais {
                 for (id, falhas, total) in resumo {
                     let ok = *falhas == 0;
                     let cor = e.cor(if ok { "color-success" } else { "color-danger" });
-                    ui.label(
-                        RichText::new(format!(
-                            "{} {id}: {falhas}/{total}",
-                            if ok { "OK" } else { "FALHA" }
-                        ))
-                        .font(e.fonte_auxiliar())
-                        .color(cor),
+                    // Sem quebra: cada resumo ("OK <tema>: 0/44") vai inteiro para a linha de
+                    // baixo quando não cabe, em vez de separar o "OK" do nome do tema.
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} {id}: {falhas}/{total}",
+                                if ok { "OK" } else { "FALHA" }
+                            ))
+                            .font(e.fonte_auxiliar())
+                            .color(cor),
+                        )
+                        .wrap_mode(egui::TextWrapMode::Extend),
                     );
                 }
             });
@@ -494,7 +520,9 @@ impl Transversais {
             .filter(|p| !self.so_falhas || !p.passa())
             .collect();
         ui.label(format!("{} par(es) em {atual}.", pares.len()));
-        egui::ScrollArea::vertical()
+        // Rola também na horizontal: a grade tem seis colunas e, em janelas estreitas, a de
+        // "Razão" ficava cortada na borda.
+        egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 egui::Grid::new("contraste-grade")
@@ -553,7 +581,7 @@ impl Transversais {
         });
         ui.separator();
         let s = &mut self.sonda;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let _ = ui.button("Primeiro");
             let _ = ui.button("Segundo");
             ui.checkbox(&mut s.marcado, "Marcável");
@@ -570,7 +598,10 @@ impl Transversais {
                         ui.selectable_value(&mut s.escolha, i, *n);
                     }
                 });
-            ui.add_enabled(false, egui::Button::new("Desabilitado (pulado)"));
+            ui.add_enabled(
+                false,
+                egui::Button::new("Desabilitado (pulado)").wrap_mode(egui::TextWrapMode::Extend),
+            );
         });
         let camada = egui::LayerId::new(egui::Order::Foreground, Id::new("galeria-trilha"));
         let p = ctx.layer_painter(camada);
@@ -686,15 +717,23 @@ fn celula_de_icone(
         );
     }
     let nome = if d.espelha {
-        format!("{} ⇄", d.id)
+        format!("{} (espelha)", d.id)
     } else {
         d.id.clone()
     };
-    p.text(
-        pos2(r.center().x, r.bottom() - 10.0),
-        Align2::CENTER_CENTER,
+    // O nome quebra dentro da célula (ids longos e o marcador "(espelha)" não passam da borda).
+    let g = p.layout(
         nome,
         e.fonte_auxiliar(),
+        e.cor("color-text-secondary"),
+        r.width() - 8.0,
+    );
+    p.galley(
+        pos2(
+            r.center().x - g.size().x / 2.0,
+            r.bottom() - 4.0 - g.size().y,
+        ),
+        g,
         e.cor("color-text-secondary"),
     );
     let resp = resp.on_hover_text(format!(
