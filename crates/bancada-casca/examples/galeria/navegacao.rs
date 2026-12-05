@@ -303,7 +303,7 @@ pub const FICHAS: &[Ficha] = &[
         nome: "Seletor Unicode (existente)",
         api: "componentes::seletor_unicode",
         proposito: "Inserir caracteres e emojis.",
-        quando_usar: "Já existe (§7.1); demonstrado na página de Entrada e por Ctrl+Shift+U.",
+        quando_usar: "Já existe (§7.1); demonstrado na página de Entrada (botão e Ctrl/Cmd+Shift+Espaço).",
         tokens: &["unicode-cell-active"],
         variantes: &["na casca"],
         estados: &[Estado::Padrao, Estado::FocoVisivel, Estado::Vazio],

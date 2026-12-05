@@ -439,6 +439,10 @@ impl AppCasca for Galeria {
     }
 
     fn ao_executar(&mut self, _ctx: &egui::Context, _id: &str) {}
+
+    fn ao_inserir_simbolo(&mut self, ctx: &egui::Context) {
+        entrada::pedir_seletor(ctx);
+    }
 }
 
 /// O nome em pt-BR da Densidade (o `Debug` da enumeração não tem acento).

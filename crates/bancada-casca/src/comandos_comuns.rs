@@ -182,6 +182,7 @@ pub fn acoes_de_edicao(e: &EstadoEdicao, t: &Textos) -> Vec<Acao> {
 pub fn acao_inserir_simbolo(t: &Textos, disponivel: bool) -> Acao {
     Acao::nova(INSERIR_SIMBOLO, t.t("casca-inserir-simbolo"))
         .icone("simbolo-unicode")
+        .atalho(Atalho::ctrl(Key::Space).com_shift())
         .dica(t.t("casca-inserir-simbolo-dica"))
         .keytip("S")
         .habilitada_se(disponivel, t.t("casca-inserir-simbolo-motivo"))

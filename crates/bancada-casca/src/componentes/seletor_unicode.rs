@@ -18,6 +18,11 @@
 //! }
 //! ```
 //!
+//! Para texto editado fora do quadro (células de caderno, buffers do app) há versões puras:
+//! [`inserir_no_texto`], [`inserir_na_selecao`] e [`inserir_em_intervalo`]. Os tipos de
+//! `bancada-unicode` que a API usa são reexportados aqui e em `bancada_casca::bancada_unicode`.
+//! [`definir_busca_do_seletor`] preenche a busca por código.
+//!
 //! # Teclado
 //!
 //! O foco abre na busca e a seleção do campo de origem fica intacta. `Tab` e `Shift+Tab`
@@ -66,9 +71,7 @@
 //! [`limpar_memoria_do_seletor`].
 
 use crate::tema::{Paleta, TemaAtivo};
-use bancada_unicode::{
-    Categoria, ConfigSeletor, Destino, Fonte, Indice, Item, Memoria, buscar_em, itens_da_aba,
-};
+use bancada_unicode::{buscar_em, itens_da_aba};
 use egui::text::{CCursor, CCursorRange};
 use egui::{
     Align2, Area, Color32, Context, CornerRadius, Event, EventFilter, FontId, Frame, Id, ImeEvent,
@@ -76,6 +79,11 @@ use egui::{
     StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// Os tipos de `bancada-unicode` que a API pública do seletor usa, para o app depender só da
+/// casca.
+pub use bancada_unicode::{Apresentacao, ItemApp, PoliticaHistorico, Provedor, eh_grafema_unico};
+pub use bancada_unicode::{Categoria, ConfigSeletor, Destino, Fonte, Indice, Item, Memoria};
 
 /// O id do comando "Inserir símbolo ou emoji", para a Ribbon, o menu e o atalho.
 pub const ID_COMANDO_INSERIR_SIMBOLO: &str = "inserir.simbolo";
@@ -96,6 +104,10 @@ pub fn texto_do_atalho_padrao(macos: bool) -> &'static str {
 
 /// Consome o atalho padrão, se foi apertado neste quadro. O app chama antes de desenhar os
 /// campos e então abre o seletor com [`abrir_seletor_unicode`].
+///
+/// Com a casca, isto normalmente não é preciso: a Ação `inserir.simbolo` já leva este atalho e
+/// a casca o consome e chama `AppCasca::ao_inserir_simbolo` (uma vez só). Quem consome por conta
+/// própria, antes da casca, impede a Ação de disparar; os dois caminhos nunca disparam juntos.
 #[must_use]
 pub fn consumir_atalho_padrao(ctx: &Context) -> bool {
     ctx.input_mut(|i| i.consume_shortcut(&ATALHO_PADRAO))
@@ -292,6 +304,41 @@ pub fn abrir_seletor_unicode(ctx: &Context, ancora: Rect, origem: Id, config: Co
     ctx.request_repaint();
 }
 
+/// Como [`abrir_seletor_unicode`], mas já com `busca` digitada no campo de busca (por exemplo,
+/// um código como `U+2135` ou um nome). Útil para atalhos que abrem o seletor pré-filtrado, para
+/// testes e para capturas de tela.
+pub fn abrir_seletor_unicode_com_busca(
+    ctx: &Context,
+    ancora: Rect,
+    origem: Id,
+    config: ConfigSeletor,
+    busca: &str,
+) {
+    abrir_seletor_unicode(ctx, ancora, origem, config);
+    definir_busca_do_seletor(ctx, busca);
+}
+
+/// Preenche o campo de busca do seletor aberto com `texto` (substitui o que havia) e volta ao
+/// primeiro resultado. Não faz nada se o seletor está fechado; chame depois de
+/// [`abrir_seletor_unicode`] ou use [`abrir_seletor_unicode_com_busca`].
+pub fn definir_busca_do_seletor(ctx: &Context, texto: &str) {
+    if let Some(e) = estado_do(ctx) {
+        let mut e = travar(&e);
+        if e.aberto {
+            e.consulta = texto.to_owned();
+            e.selecionado = 0;
+            e.rolar_para_selecao = true;
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// A busca atual do seletor aberto (vazia se fechado).
+#[must_use]
+pub fn busca_do_seletor(ctx: &Context) -> String {
+    estado_do(ctx).map_or_else(String::new, |e| travar(&e).consulta.clone())
+}
+
 /// Fecha o seletor sem inserir e devolve o foco ao campo de origem.
 pub fn fechar_seletor_unicode(ctx: &Context) {
     if let Some(e) = estado_do(ctx) {
@@ -320,25 +367,55 @@ pub fn inserir_no_campo(ui: &Ui, resposta: &Response, buffer: &mut String, texto
     let (ini, fim) = match estado.cursor.char_range() {
         Some(r) => {
             let [a, b] = r.sorted_cursors();
-            (a.index.0.min(total), b.index.0.min(total))
+            (a.index.0, b.index.0)
         }
         None => (total, total),
     };
-    let byte = |n: usize| {
-        buffer
-            .char_indices()
-            .nth(n)
-            .map_or(buffer.len(), |(b, _)| b)
-    };
-    let (b0, b1) = (byte(ini), byte(fim));
-    buffer.replace_range(b0..b1, texto);
-    let novo = ini + texto.chars().count();
+    let novo = inserir_em_intervalo(buffer, ini, fim, texto);
     estado
         .cursor
         .set_char_range(Some(CCursorRange::one(CCursor::new(novo))));
     TextEdit::store_state(ctx, id, estado);
     ctx.memory_mut(|m| m.request_focus(id));
     ctx.request_repaint();
+    true
+}
+
+/// Troca por `insercao` o trecho `[ini, fim)` de `texto`, com os índices em **caracteres**
+/// (`char`, como `CCursor` e [`InsercaoUnicode::selecao_original`]; não em bytes). Os índices
+/// são limitados ao tamanho do texto e, se vierem invertidos, reordenados. Devolve o novo
+/// cursor (em caracteres), logo depois do texto inserido. Pura: serve a texto editado fora do
+/// quadro (células de caderno, buffers do app).
+pub fn inserir_em_intervalo(texto: &mut String, ini: usize, fim: usize, insercao: &str) -> usize {
+    let total = texto.chars().count();
+    let (a, b) = (ini.min(fim).min(total), ini.max(fim).min(total));
+    let byte = |n: usize| texto.char_indices().nth(n).map_or(texto.len(), |(b, _)| b);
+    let (b0, b1) = (byte(a), byte(b));
+    texto.replace_range(b0..b1, insercao);
+    a + insercao.chars().count()
+}
+
+/// Insere `insercao` em `texto` na posição `cursor` (em **caracteres**, não em bytes; passado
+/// do fim vale o fim) e avança `cursor` para depois do inserido. Devolve `false`, sem mexer em
+/// nada, se `insercao` está vazia.
+pub fn inserir_no_texto(texto: &mut String, cursor: &mut usize, insercao: &str) -> bool {
+    if insercao.is_empty() {
+        return false;
+    }
+    *cursor = inserir_em_intervalo(texto, *cursor, *cursor, insercao);
+    true
+}
+
+/// Como [`inserir_no_texto`], mas troca a seleção guardada pelo app (`CCursorRange`, em
+/// caracteres) e deixa `selecao` recolhida depois do inserido. Devolve `false`, sem mexer em
+/// nada, se `insercao` está vazia.
+pub fn inserir_na_selecao(texto: &mut String, selecao: &mut CCursorRange, insercao: &str) -> bool {
+    if insercao.is_empty() {
+        return false;
+    }
+    let [a, b] = selecao.sorted_cursors();
+    let novo = inserir_em_intervalo(texto, a.index.0, b.index.0, insercao);
+    *selecao = CCursorRange::one(CCursor::new(novo));
     true
 }
 
@@ -845,15 +922,17 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
                         cores.tinta
                     };
                     let amostra = l.item.amostra();
-                    let legivel = !l.item.invisivel && celula_visivel(ui, &amostra);
+                    let do_app = e_texto_do_app(&l.item);
+                    let legivel = !l.item.invisivel && (do_app || celula_visivel(ui, &amostra));
                     if legivel {
-                        ui.painter().text(
-                            rect.center(),
-                            Align2::CENTER_CENTER,
-                            &amostra,
-                            FontId::proportional(20.0),
-                            cor,
-                        );
+                        let ajustado = texto_ajustado(ui, rect, &amostra, 20.0, 11.0, cor);
+                        if ajustado || do_app {
+                            r.clone().on_hover_text(format!(
+                                "{}\n{}",
+                                l.item.texto,
+                                l.item.nome_para(&locale)
+                            ));
+                        }
                     } else {
                         let codigo = if l.item.invisivel {
                             sigla_invisivel(&l.item)
@@ -900,7 +979,7 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
                 "{}, {}, {}, {} {} {} {}",
                 e.aba.rotulo(&locale),
                 it.nome_para(&locale),
-                it.rotulo_codigos(),
+                codigos_ou_trecho(it),
                 t(&locale, "item", "item"),
                 e.selecionado + 1,
                 t(&locale, "de", "of"),
@@ -918,6 +997,70 @@ fn desenhar_grade(ui: &mut Ui, e: &mut Estado, cores: &Cores, rtl: bool) {
             e.inserir_pendente = Some(idx);
         }
     }
+}
+
+/// O trecho de um item do app (mais de um grafema), cortado com reticências a `max` caracteres.
+fn trecho(texto: &str, max: usize) -> String {
+    if texto.chars().count() <= max {
+        return texto.to_owned();
+    }
+    let mut s: String = texto.chars().take(max.saturating_sub(1)).collect();
+    s.push('…');
+    s
+}
+
+/// O item é um texto do app (por exemplo `sqrt(x)`) e não um único grafema Unicode? Então os
+/// códigos Unicode não o descrevem: o detalhe mostra o trecho e o nome.
+fn e_texto_do_app(item: &Item) -> bool {
+    matches!(item.fonte, Fonte::App { .. }) && !eh_grafema_unico(&item.texto)
+}
+
+/// O que identifica o item na linha do detalhe e na acessibilidade: os códigos Unicode, ou o
+/// trecho de texto para itens compostos do app.
+fn codigos_ou_trecho(item: &Item) -> String {
+    if e_texto_do_app(item) {
+        format!("\u{201C}{}\u{201D}", trecho(&item.texto, 24))
+    } else {
+        item.rotulo_codigos()
+    }
+}
+
+/// Tamanho da fonte para um texto de largura `natural` (no tamanho `base`) caber em `max`:
+/// reduz proporcionalmente, sem passar de `minimo`. Se nem assim cabe, o chamador corta.
+fn tamanho_ajustado(natural: f32, max: f32, base: f32, minimo: f32) -> f32 {
+    if natural <= max || natural <= 0.0 {
+        base
+    } else {
+        (base * max / natural).clamp(minimo, base)
+    }
+}
+
+/// Desenha `texto` centrado em `rect`, num tamanho que caiba (de `base` até `minimo`); se ainda
+/// não cabe, corta com reticências. Nada sai de `rect`. Devolve `true` se mudou o tamanho ou
+/// cortou (a dica deve então mostrar o texto inteiro).
+fn texto_ajustado(ui: &Ui, rect: Rect, texto: &str, base: f32, minimo: f32, cor: Color32) -> bool {
+    let max = (rect.width() - 4.0).max(1.0);
+    let natural = ui
+        .painter()
+        .layout_no_wrap(texto.to_owned(), FontId::proportional(base), cor)
+        .size()
+        .x;
+    let tamanho = tamanho_ajustado(natural, max, base, minimo);
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        texto.to_owned(),
+        FontId::proportional(tamanho),
+        cor,
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: max,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = ui.painter().layout_job(job);
+    let pos = rect.center() - galley.size() / 2.0;
+    ui.painter().with_clip_rect(rect).galley(pos, galley, cor);
+    natural > max
 }
 
 fn sigla_invisivel(item: &Item) -> String {
@@ -946,20 +1089,27 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
             ui.painter()
                 .rect_filled(amostra_rect, CornerRadius::same(4), cores.superficie_2);
             let amostra = item.amostra();
-            let fonte = FontId::proportional(if item.invisivel { 11.0 } else { 28.0 });
-            let texto_visivel = !item.invisivel && celula_visivel(ui, &amostra);
-            let (txt, fonte) = if texto_visivel || item.invisivel {
-                (amostra, fonte)
+            let do_app = e_texto_do_app(item);
+            let texto_visivel = !item.invisivel && (do_app || celula_visivel(ui, &amostra));
+            if item.invisivel {
+                ui.painter().text(
+                    amostra_rect.center(),
+                    Align2::CENTER_CENTER,
+                    amostra,
+                    FontId::proportional(11.0),
+                    cores.tinta,
+                );
+            } else if texto_visivel {
+                texto_ajustado(ui, amostra_rect, &amostra, 28.0, 11.0, cores.tinta);
             } else {
-                (item.rotulo_codigos(), FontId::monospace(10.0))
-            };
-            ui.painter().text(
-                amostra_rect.center(),
-                Align2::CENTER_CENTER,
-                txt,
-                fonte,
-                cores.tinta,
-            );
+                ui.painter().text(
+                    amostra_rect.center(),
+                    Align2::CENTER_CENTER,
+                    item.rotulo_codigos(),
+                    FontId::monospace(10.0),
+                    cores.tinta,
+                );
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add(
@@ -970,7 +1120,8 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
                     )
                     .truncate(),
                 );
-                let mut linha2 = format!("{}  ·  {}", item.rotulo_codigos(), item.rotulo(&locale));
+                let mut linha2 =
+                    format!("{}  ·  {}", codigos_ou_trecho(item), item.rotulo(&locale));
                 let ap = item.apresentacao.rotulo(&locale);
                 if !ap.is_empty() {
                     linha2.push_str("  ·  ");
@@ -1045,7 +1196,7 @@ fn desenhar_detalhe(ui: &mut Ui, e: &mut Estado, cores: &Cores, memoria: &Memori
                 "{}: {}, {}, {}",
                 t(&locale, "Detalhe", "Details"),
                 it.nome_para(&locale),
-                it.rotulo_codigos(),
+                codigos_ou_trecho(it),
                 it.rotulo(&locale)
             )
         });
@@ -1218,4 +1369,62 @@ fn desenhar_carregando(ctx: &Context, e: &Estado, cores: &Cores) {
                     );
                 });
         });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn item_do_app(texto: &str) -> Item {
+        let mut it = Item {
+            texto: texto.to_owned(),
+            codigos: texto.chars().map(u32::from).collect(),
+            nome: "Raiz quadrada".to_owned(),
+            nome_pt: None,
+            nome_en: None,
+            categoria: Categoria::Simbolos,
+            tambem_em: vec![],
+            bloco: String::new(),
+            escrita: String::new(),
+            grupo: String::new(),
+            aliases: vec![],
+            palavras_chave: vec![],
+            eh_emoji: false,
+            apresentacao: Apresentacao::Neutra,
+            invisivel_ou_combinante: false,
+            invisivel: false,
+            combinante: false,
+            fonte: Fonte::App {
+                provedor: "app".to_owned(),
+                id: "x".to_owned(),
+            },
+        };
+        it.texto = texto.to_owned();
+        it
+    }
+
+    #[test]
+    fn fonte_reduz_ate_o_minimo_e_nao_cresce() {
+        assert_eq!(tamanho_ajustado(10.0, 32.0, 20.0, 11.0), 20.0);
+        assert_eq!(
+            tamanho_ajustado(64.0, 32.0, 20.0, 11.0),
+            11.0,
+            "limitada ao mínimo"
+        );
+        let t = tamanho_ajustado(40.0, 32.0, 20.0, 11.0);
+        assert!((t - 16.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn item_composto_do_app_mostra_o_trecho_e_nao_os_codigos() {
+        let it = item_do_app("sqrt(x)");
+        assert!(e_texto_do_app(&it));
+        let r = codigos_ou_trecho(&it);
+        assert!(r.contains("sqrt(x)") && !r.contains("U+"), "{r}");
+        let longo = item_do_app(&"a".repeat(60));
+        assert!(codigos_ou_trecho(&longo).contains('…'));
+        // um único caractere do app, ou do Unicode, segue com os códigos
+        assert!(!e_texto_do_app(&item_do_app("∑")));
+        assert_eq!(codigos_ou_trecho(&item_do_app("∑")), "U+2211");
+    }
 }

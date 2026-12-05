@@ -249,3 +249,158 @@ fn inserir_no_campo_troca_a_selecao_em_uma_edicao() {
     cena.quadros(2);
     assert_eq!(cena.texto, "ab🇧🇷ef");
 }
+
+// -- reexportações, atalho, texto fora do quadro, busca por código, itens do app ---------------
+
+#[test]
+fn a_casca_reexporta_o_crate_e_os_tipos_do_seletor() {
+    // O app usa só `bancada_casca`: os mesmos tipos por três caminhos.
+    let a: bancada_casca::bancada_unicode::ConfigSeletor = ConfigSeletor::math();
+    let b: bancada_casca::componentes::seletor_unicode::ConfigSeletor = a.clone();
+    let c: bancada_casca::componentes::ConfigSeletor = b;
+    let _: Option<bancada_casca::componentes::Item> = None;
+    let _: bancada_casca::componentes::Memoria = bancada_casca::bancada_unicode::Memoria::nova();
+    let _: Option<bancada_casca::componentes::Destino> = None;
+    assert_eq!(c, a);
+}
+
+#[test]
+fn a_acao_inserir_simbolo_leva_o_atalho_padrao_sem_conflito() {
+    use bancada_casca::acoes::ListaDeAcoes;
+    use bancada_casca::comandos_comuns::acao_inserir_simbolo;
+    use bancada_casca::componentes::ATALHO_PADRAO;
+    let acao = acao_inserir_simbolo(&bancada_casca::Textos::pt_br(), true);
+    let atalho = acao.atalho.expect("a Ação já traz o atalho");
+    assert!(atalho.bate(ATALHO_PADRAO.logical_key, ATALHO_PADRAO.modifiers));
+    let lista = ListaDeAcoes::nova(vec![acao]).expect("sem conflito");
+    assert_eq!(
+        lista
+            .por_atalho(ATALHO_PADRAO.logical_key, ATALHO_PADRAO.modifiers)
+            .map(|a| a.id.as_str()),
+        Some("inserir.simbolo")
+    );
+}
+
+#[test]
+fn o_atalho_padrao_e_consumido_uma_vez_so() {
+    let ctx = Context::default();
+    let ev = Event::Key {
+        key: Key::Space,
+        physical_key: Some(Key::Space),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND | Modifiers::SHIFT,
+    };
+    let entrada = RawInput {
+        events: vec![ev],
+        ..RawInput::default()
+    };
+    let (mut primeira, mut segunda) = (false, false);
+    let mut saida = ctx.run_ui(entrada, |_ui| {
+        primeira = bancada_casca::componentes::consumir_atalho_padrao(&ctx);
+        segunda = bancada_casca::componentes::consumir_atalho_padrao(&ctx);
+    });
+    saida.textures_delta.clear();
+    assert!(primeira && !segunda);
+}
+
+#[test]
+fn inserir_no_texto_usa_indices_em_caracteres() {
+    use bancada_casca::componentes::{inserir_em_intervalo, inserir_na_selecao, inserir_no_texto};
+    use egui::text::{CCursor, CCursorRange};
+    // multibyte antes do cursor: "çã" ocupa 4 bytes, mas 2 caracteres
+    let mut t = "çãb".to_owned();
+    let mut cursor = 2;
+    assert!(inserir_no_texto(&mut t, &mut cursor, "ℵ"));
+    assert_eq!(t, "çãℵb");
+    assert_eq!(cursor, 3);
+    // fim do texto e cursor além do fim
+    let mut cursor = 99;
+    assert!(inserir_no_texto(&mut t, &mut cursor, "🇧🇷"));
+    assert_eq!(t, "çãℵb🇧🇷");
+    assert_eq!(
+        cursor,
+        4 + 2,
+        "o cursor conta caracteres (a bandeira tem 2)"
+    );
+    // vazio não mexe
+    let mut cursor = 1;
+    assert!(!inserir_no_texto(&mut t, &mut cursor, ""));
+    assert_eq!((t.as_str(), cursor), ("çãℵb🇧🇷", 1));
+    // texto vazio
+    let (mut vazio, mut c) = (String::new(), 0);
+    assert!(inserir_no_texto(&mut vazio, &mut c, "α"));
+    assert_eq!((vazio.as_str(), c), ("α", 1));
+    // seleção substituída, inclusive invertida
+    let mut t = "aéb→cd".to_owned();
+    let mut sel = CCursorRange::two(CCursor::new(4), CCursor::new(1));
+    assert!(inserir_na_selecao(&mut t, &mut sel, "∑"));
+    assert_eq!(t, "a∑cd");
+    assert_eq!(sel, CCursorRange::one(CCursor::new(2)));
+    // seleção recolhida insere no cursor
+    let mut sel = CCursorRange::one(CCursor::new(1));
+    assert!(inserir_na_selecao(&mut t, &mut sel, "é"));
+    assert_eq!(t, "aé∑cd");
+    // intervalo fora do texto é limitado
+    let mut t = "ab".to_owned();
+    assert_eq!(inserir_em_intervalo(&mut t, 1, 50, "Z"), 2);
+    assert_eq!(t, "aZ");
+}
+
+#[test]
+fn definir_busca_preenche_a_busca_por_codigo() {
+    use bancada_casca::componentes::{
+        abrir_seletor_unicode_com_busca, busca_do_seletor, definir_busca_do_seletor,
+    };
+    let mut cena = Cena::nova("");
+    abrir_seletor_unicode_com_busca(
+        &cena.ctx,
+        cena.ancora,
+        cena.origem,
+        ConfigSeletor::math(),
+        "U+2135",
+    );
+    cena.quadros(4);
+    assert_eq!(busca_do_seletor(&cena.ctx), "U+2135");
+    let escolha = cena.tecla(Key::Enter, Modifiers::NONE).expect("insere");
+    assert_eq!(escolha.texto, "ℵ");
+
+    // depois de aberto, também se define a busca
+    cena.abrir(ConfigSeletor::math());
+    definir_busca_do_seletor(&cena.ctx, "U+03B1");
+    cena.quadros(3);
+    let escolha = cena.tecla(Key::Enter, Modifiers::NONE).expect("insere");
+    assert_eq!(escolha.texto, "α");
+
+    // fechado, não faz nada
+    definir_busca_do_seletor(&cena.ctx, "x");
+    assert_eq!(busca_do_seletor(&cena.ctx), "U+03B1");
+}
+
+fn config_com_itens_do_app() -> ConfigSeletor {
+    use bancada_casca::componentes::{ItemApp, Provedor};
+    let mut config = ConfigSeletor::math();
+    config.provedores.push(Provedor {
+        id: "app".to_owned(),
+        rotulo: "App".to_owned(),
+        itens: vec![
+            ItemApp::novo("raiz", "sqrt(x)", "Raiz quadrada", &["raiz"]),
+            ItemApp::novo("pw", "piecewise", "Função por partes", &["piecewise"]),
+        ],
+    });
+    config
+}
+
+#[test]
+fn itens_do_app_longos_desenham_e_inserem_o_texto() {
+    let mut cena = Cena::nova("");
+    cena.abrir(config_com_itens_do_app());
+    cena.digitar("piecewise");
+    cena.quadros(3); // grade e detalhe desenhados com o item do app
+    let escolha = cena.tecla(Key::Enter, Modifiers::NONE).expect("insere");
+    assert_eq!(escolha.texto, "piecewise");
+    assert!(matches!(
+        escolha.item.fonte,
+        bancada_casca::componentes::seletor_unicode::Fonte::App { .. }
+    ));
+}

@@ -10,7 +10,7 @@ Versão principal: o Bancada passa a ser dono da aparência dos apps. Guia de mi
 - **Fontes por família** embutidas (feature `fontes-embutidas`, padrão) e **163 ícones** em quatro traços que seguem a família.
 - **Inventário §6 de componentes** em `componentes::{acoes, entrada, selecao, navegacao, dados, feedback, midia}`, pintado só com tokens por `EstiloDs`. Fichas em `docs/componentes/`.
 - **Galeria executável**: `cargo run -p bancada-casca --example galeria`.
-- **`bancada-unicode`** e o seletor flutuante de caracteres e emoji (`inserir.simbolo`, Ctrl/Cmd+Shift+Espaço).
+- **`bancada-unicode`** e o seletor flutuante de caracteres e emoji (`inserir.simbolo`, Ctrl/Cmd+Shift+Espaço, já registrado na Ação). A casca reexporta `bancada_unicode` e os tipos do seletor; `inserir_no_texto`/`inserir_na_selecao`/`inserir_em_intervalo` inserem em texto fora do quadro; `definir_busca_do_seletor` e `abrir_seletor_unicode_com_busca` preenchem a busca; rótulos longos de itens do app encolhem ou são cortados na célula, e o detalhe mostra o trecho e o nome em vez dos códigos.
 - **`bancada-preferencias`**: preferências por GUID v5 com SQLite e IndexedDB.
 - **Barra de título própria** (`Moldura::Propria`), menu do sistema e protocolo de fechamento (`pode_fechar`…).
 - **Abas fixas da Ribbon** (Arquivo, Início, Inserir, Exibir), vista Arquivo, comandos de edição comuns e gestor de overlays (§7.3).

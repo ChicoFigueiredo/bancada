@@ -47,6 +47,8 @@ pub mod vista;
 pub use acoes::{Acao, Disponibilidade, EstadoChave, IdAcao, ListaDeAcoes, TipoAcao};
 pub use app::{AppCasca, PainelDock, SecaoBastidores, SegmentoStatus, Tom};
 pub use atalhos::Atalho;
+/// O catálogo, a busca e a memória do seletor de símbolos, para o app depender só da casca.
+pub use bancada_unicode;
 pub use casca::{Casca, ConfigCasca, Estado, FORMATO_DAS_PREFERENCIAS, Preferencias, ids};
 pub use comandos_comuns::EstadoEdicao;
 pub use i18n::Textos;

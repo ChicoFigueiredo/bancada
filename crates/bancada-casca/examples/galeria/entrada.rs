@@ -6,6 +6,9 @@ use bancada_casca::componentes::entrada::{
     caixa_triestado, campo_caminho, campo_mascarado, campo_numero, deslizante, desmascarar,
     grupo_radio, interruptor, intervalo, seletor_de_cor,
 };
+use bancada_casca::componentes::seletor_unicode::{
+    ConfigSeletor, abrir_seletor_unicode, inserir_no_campo, seletor_unicode,
+};
 use bancada_casca::egui;
 
 const TEXTO_LONGO: &str = "Um texto bem mais comprido do que a largura do campo, para mostrar o \
@@ -296,6 +299,17 @@ pub struct Demo {
     cor_translucida: [u8; 4],
     email: String,
     cpf_validado: String,
+    simbolos: String,
+}
+
+/// O id do campo de texto da demonstração do seletor de símbolos.
+const ID_CAMPO_SIMBOLOS: &str = "g-simbolos";
+
+/// A Ação `inserir.simbolo` (atalho Ctrl/Cmd+Shift+Espaço ou Ribbon) foi executada: guarda o
+/// pedido para a demonstração, que sabe qual é o campo de texto.
+pub fn pedir_seletor(ctx: &egui::Context) {
+    let quadro = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("g-pedido-simbolo"), quadro));
 }
 
 impl Default for Demo {
@@ -330,6 +344,7 @@ impl Default for Demo {
             cor_translucida: [0xe5, 0x3e, 0x3e, 0x80],
             email: "pessoa@".into(),
             cpf_validado: "123.456.789-00".into(),
+            simbolos: "x = ".into(),
         }
     }
 }
@@ -350,6 +365,40 @@ impl Demo {
         self.escolhas(ui);
         self.faixas_e_cor(ui);
         self.validacao(ui);
+        self.simbolos(ui);
+    }
+
+    /// Campo de texto com o seletor de símbolos: o botão e o atalho da Ação `inserir.simbolo`
+    /// abrem o seletor; a escolha entra no cursor do campo.
+    fn simbolos(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(12.0);
+        ui.heading("Seletor de símbolos (inserir.simbolo)");
+        ui.separator();
+        let ctx = ui.ctx().clone();
+        let origem = egui::Id::new(ID_CAMPO_SIMBOLOS);
+        let (campo, botao) = ui
+            .horizontal(|ui| {
+                let campo = ui.add(
+                    egui::TextEdit::singleline(&mut self.simbolos)
+                        .id(origem)
+                        .desired_width(300.0),
+                );
+                let botao = ui.button("Σ Símbolos");
+                (campo, botao)
+            })
+            .inner;
+        ui.label("Com o cursor no campo, aperte Ctrl/Cmd+Shift+Espaço ou use o botão.");
+        let pedido = ctx
+            .data_mut(|d| d.remove_temp::<u64>(egui::Id::new("g-pedido-simbolo")))
+            .is_some_and(|n| ctx.cumulative_pass_nr().saturating_sub(n) <= 2);
+        if botao.clicked() || (pedido && campo.has_focus()) {
+            abrir_seletor_unicode(&ctx, campo.rect, origem, ConfigSeletor::math());
+        }
+        if let Some(escolha) = seletor_unicode(&ctx)
+            && escolha.origem == origem
+        {
+            inserir_no_campo(ui, &campo, &mut self.simbolos, &escolha.texto);
+        }
     }
 
     fn texto(&mut self, ui: &mut egui::Ui) {

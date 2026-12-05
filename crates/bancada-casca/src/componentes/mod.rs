@@ -22,13 +22,13 @@ pub mod dados;
 pub mod entrada;
 pub mod estilo;
 pub mod feedback;
+pub mod janelas;
 pub mod midia;
 pub mod navegacao;
-pub mod selecao;
-pub mod janelas;
 pub mod numerico;
 pub mod ordem;
 pub mod popover;
+pub mod selecao;
 pub mod seletor_unicode;
 pub mod valor;
 
@@ -50,8 +50,11 @@ pub use popover::{
     abrir_popover, algum_popover_aberto, fechar_popover, popover, popover_aberto, secao,
 };
 pub use seletor_unicode::{
-    ATALHO_PADRAO, ID_COMANDO_INSERIR_SIMBOLO, InsercaoUnicode, abrir_seletor_unicode,
-    consumir_atalho_padrao, definir_memoria_do_seletor, fechar_seletor_unicode, inserir_no_campo,
+    ATALHO_PADRAO, ConfigSeletor, Destino, ID_COMANDO_INSERIR_SIMBOLO, InsercaoUnicode, Item,
+    ItemApp, Memoria, PoliticaHistorico, Provedor, abrir_seletor_unicode,
+    abrir_seletor_unicode_com_busca, busca_do_seletor, consumir_atalho_padrao,
+    definir_busca_do_seletor, definir_memoria_do_seletor, fechar_seletor_unicode,
+    inserir_em_intervalo, inserir_na_selecao, inserir_no_campo, inserir_no_texto,
     limpar_memoria_do_seletor, memoria_do_seletor, seletor_unicode, seletor_unicode_aberto,
     texto_do_atalho_padrao,
 };
