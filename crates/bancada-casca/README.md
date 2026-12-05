@@ -99,8 +99,8 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | Ação com menu | `Acao::nova("filtro.estado", "Estado").menu(&["filtro.todos", "filtro.abertos"])` | executar a Ação abre o menu com as Ações dadas (da lista única); o app recebe só a escolhida. |
 | Ações da casca | `ids::{VOLTAR, AVANCAR, PALETA, MAPA_DE_ATALHOS, RIBBON_RECOLHER, RIBBON_CLASSICO, RIBBON_SIMPLES, DENSIDADE_COMPACTA, TELA_CHEIA, MODO_FOCO, MENU_PLANO, MENU_ACORDEAO, MENU_SUBMENUS}`, `ids::painel("detalhe")` | o app as põe nas abas como qualquer Ação (ex.: as caixas de painel na aba Exibir). Atalhos reservados: Alt+←/→, Ctrl+K, Ctrl+/, Ctrl+F1, F10 (Foco), F11 (tela cheia). Alt+letra abre os KeyTips direto na aba. |
 | Atalhos | `Atalho::{tecla, ctrl, alt}`, `.com_shift()`, `Atalho::ler("Ctrl+Shift+K")` | modificadores comparados com exatidão. Com um campo de texto em foco, só disparam os com Ctrl ou Alt, ou os de Ações com `.dispara_digitando()` (seção abaixo). |
-| Ribbon | `Aba::nova(id, rótulo, keytip).contextual(visível).grupo(Grupo::novo(id, rótulo, &[ids]))`, `ModoRibbon` | por padrão a primeira Ação do grupo é Grande e o resto Médio; `Grupo::novo(..,&[]).grande(id).media(id).pequena(id)` declara o tamanho de cada Ação (Grande: ícone 32 e rótulo em 2 linhas; Médio: ícone 16 e rótulo ao lado; Pequeno: só o ícone, rótulo na dica), `.icone(nome)` e `.prioridade(n)` guiam a redução: sem largura, o clássico reduz os grupos de menor prioridade (Grandes viram Médios, tudo vira Pequeno, por fim o grupo recolhe num botão que abre um painel). A aba Arquivo (KeyTip `A`) aparece quando `secoes_bastidores()` não é vazio. |
-| Bastidores | `SecaoBastidores`, `desenhar_bastidores`, `vista::opcoes_de_aparencia(ui, &textos)` | `opcoes_de_aparencia` desenha Tema (por família), Densidade e Escala. |
+| Ribbon | `Aba::nova(id, rótulo, keytip).contextual(visível).grupo(Grupo::novo(id, rótulo, &[ids]))`, `ModoRibbon` | por padrão a primeira Ação do grupo é Grande e o resto Médio; `Grupo::novo(..,&[]).grande(id).media(id).pequena(id)` declara o tamanho de cada Ação (Grande: ícone 32 e rótulo em 2 linhas; Médio: ícone 16 e rótulo ao lado; Pequeno: só o ícone, rótulo na dica), `.icone(nome)` e `.prioridade(n)` guiam a redução: sem largura, o clássico reduz os grupos de menor prioridade (Grandes viram Médios, tudo vira Pequeno, por fim o grupo recolhe num botão que abre um painel). As abas fixas Arquivo, Início, Inserir e Exibir existem sempre (seção abaixo). |
+| Bastidores | `SecaoBastidores`, `desenhar_bastidores`, `vista::opcoes_de_aparencia(ui, &textos)` | a vista Arquivo (seção abaixo). `opcoes_de_aparencia` desenha Tema (por família), Densidade e Escala. |
 | Navegação | `Rota` (opaca), `GrupoNavegacao` (`selo`, `id`, `recolhivel()`, `recolhido_por_padrao()`), `ItemNavegacao` (`contagem`, `indisponivel(selo, motivo)`, `filhos(vec![…])`, `ItemNavegacao::pasta(rótulo, ícone)`, `id`, `subitem()`), `Elo`, `Historico`, `Local` | o item ativo acende por igualdade ou prefixo (`fornecedor` acende em `fornecedor:energia`), inclusive nos filhos. Veja "Menu lateral em níveis" abaixo. |
 | Link de item | `link_item(ui, rótulo, rota)` | clique abre no mesmo lugar (centro, ou no próprio flutuante); Ctrl+clique ou botão do meio abre num flutuante novo. |
 | Página de item | `vista::abas_de_pagina(ui, rota, &[AbaDePagina::nova(id, rótulo).contagem(n).indisponivel(motivo)])` | abas da página (Movimentações, Registros · a conferir, Rastro…); a desabilitada mostra o motivo na dica; a escolha fica guardada por rota. |
@@ -116,6 +116,48 @@ Exemplo completo, com tudo ligado: `cargo run -p bancada-casca --example demonst
 | i18n | `Textos::pt_br()`, `.acrescentar(ftl)`, `.t(id)`, `.t_com(id, args)` | textos da casca em `i18n/pt-BR/casca.ftl` (ids `casca-*`). O app acrescenta os dele e passa em `ConfigCasca::textos`. |
 | Ícones | `FamiliaDeIcones::com_fonte(bytes).glifos([("delete", "\u{e872}")])` | a casca não embute fonte; sem glifo, o botão mostra só o rótulo. Ícones que a casca usa (com reserva nas fontes do egui se o app não mapear): `voltar`, `avancar`, `paleta`, `atalhos`, `recolher`, `expandir`, `ribbon-classico`, `ribbon-simples`, `densidade`, `fechar`, `tela-cheia`, `foco`. A fonte entra por `add_font` (não apaga as do app); `pronta(ctx)` diz se já vale neste quadro. |
 | Fonte da interface | `ConfigCasca::fonte_interface` | bytes da Manrope (SBF), à frente da proporcional padrão. |
+
+## Ribbon: abas fixas, Arquivo, edição e dicas
+
+**Abas fixas (§7.6).** `ids::{ABA_ARQUIVO, ABA_INICIO, ABA_INSERIR, ABA_EXIBIR}` (`"casca.aba.*"`),
+nessa ordem, KeyTips `A`, `I`, `N`, `X`, nos três modos; nome, ordem e id são da casca. O app
+contribui grupos com `Aba::fixa(AbaFixa::Inicio).grupo(..)` (ou uma `Aba::nova(ids::ABA_INICIO, ..)`: o
+mesmo id funde) e acrescenta as abas dele depois; um grupo do app com o id de um grupo da casca o
+substitui. A casca põe o grupo Edição em Início, Símbolos em Inserir e, em Exibir, Painéis do dock,
+Ribbon, Menu lateral e Janela. Aba contextual: aparece quando `.contextual(true)`, **não** vira a
+atual; se o contexto some com ela ativa, a Ribbon volta à última aba fixa escolhida, sem tocar no
+foco (`EstadoRibbon::{selecionar_aba, abrir_aba, normalizar}`).
+
+**Arquivo (§7.4).** A vista ocupa tudo abaixo da barra de título (a faixa de abas some até
+voltar). Navegação à esquerda: as operações que o app declara como Ações (`comandos_comuns::arquivo`:
+`arquivo.novo, abrir, recentes, salvar, salvar-como, importar, exportar, imprimir`, com rótulo, ícone,
+atalho e motivo da própria Ação; `comandos_comuns::acao_de_arquivo(&textos, id)` dá uma pronta) e,
+depois, as `secoes_bastidores()`; o conteúdo de cada uma é `desenhar_bastidores(ui, id)`. Numa operação
+sem conteúdo do app, a casca mostra o resumo e um botão que a executa e volta. Abaixo de 720 pt a
+navegação vira um trilho de ícones. Setas/Home/End movem a seleção, Enter ou clique ativa; Voltar ou
+Esc fecham, e o foco volta à guia (ou ao controle que tinha o foco). Sem operações nem seções há só a
+Aparência.
+
+**Comandos comuns (§7.5).** `editar.{recortar,copiar,colar,colar-especial,desfazer,refazer}` e
+`inserir.simbolo` (ícone `simbolo-unicode`) já estão na lista; o app diz o que vale com
+`AppCasca::estado_edicao() -> EstadoEdicao { pode_recortar, pode_copiar, pode_colar,
+formatos_colar_especial: Vec<(id, rótulo)>, pode_desfazer, pode_refazer }` (padrão: tudo falso, tudo
+desabilitado com motivo) e recebe as Ações em `ao_executar`; cada formato vira
+`editar.colar-especial.<id>`, no menu da seta do botão Colar. Desfazer e Refazer entram na Barra de
+Acesso Rápido quando habilitados. `inserir.simbolo` chama `AppCasca::ao_inserir_simbolo(ctx)` (padrão:
+encaminha a `ao_executar`), com `pode_inserir_simbolo()`. Atalhos: Ctrl+X/C/V, Ctrl+Z, Ctrl+Y ou
+Ctrl+Shift+Z, Ctrl+Alt+V. Com um `TextEdit` em foco eles são do campo (a colagem nativa não muda); só o
+Ctrl+Alt+V dispara mesmo digitando. Sem campo, `Event::Cut/Copy/Paste` viram as Ações habilitadas. Uma
+Ação do app com o mesmo id vale no lugar da da casca.
+
+**Dicas e overlays (§7.3).** `overlays::dica(resp, ConteudoDica)` (os botões da casca já a usam):
+abre com hover de 550 ms ou foco por teclado de 300 ms (150 ms entre vizinhos), fecha 120 ms depois de
+o ponteiro sair do alvo e da dica; Esc fecha sem mover o foco e só reabre depois de sair e voltar; não
+abre em arraste, IME, janela sem foco ou com outro overlay capturando. 32 em, distância 8, vira na
+borda. Tempos: `overlays::{definir_tempos, tempos}` (o tema os lerá). O gestor (`overlays::{abrir,
+refletir, fechar, superior, tratar_escape, consumir_fechamento}`) guarda a pilha
+`Popover < Menu < Tooltip < Modal < Sistema`, dá o Esc à camada superior (a dica primeiro) e devolve o
+foco ao acionador.
 
 ## Paleta por Tom
 

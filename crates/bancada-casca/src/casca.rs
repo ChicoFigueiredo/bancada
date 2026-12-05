@@ -45,6 +45,11 @@ pub mod ids {
     pub const PREFIXO_EXPIRACAO: &str = "casca.notificacoes.expiracao.";
     /// Prefixo das alternâncias de painel do dock: `casca.painel.<id do painel>`.
     pub const PREFIXO_PAINEL: &str = "casca.painel.";
+    /// Abas fixas da Ribbon (§7.6): ids estáveis em qualquer modo.
+    pub const ABA_ARQUIVO: &str = crate::ribbon::ABA_ARQUIVO;
+    pub const ABA_INICIO: &str = crate::ribbon::ABA_INICIO;
+    pub const ABA_INSERIR: &str = crate::ribbon::ABA_INSERIR;
+    pub const ABA_EXIBIR: &str = crate::ribbon::ABA_EXIBIR;
 
     /// Id da opção do menu de Expiração com esta duração.
     pub fn expiracao(segundos: u32) -> String {
@@ -103,16 +108,26 @@ pub struct ConfigCasca {
     /// Área de transferência e diálogos de arquivo, que o app usa por
     /// [`crate::plataforma`]. Padrão: [`crate::plataforma::plataforma_padrao`].
     pub plataforma: Arc<dyn Plataforma>,
+    /// Quem desenha a moldura da janela (`window.frame`): a barra de título própria do Bancada
+    /// (`custom`, padrão) ou a decoração do sistema (`native`). Ver [`crate::janela`].
+    pub moldura: crate::janela::Moldura,
 }
 
 impl ConfigCasca {
+    /// Bancada 2.0: só o Design System (cinco famílias × claro/escuro), tema `bancada-claro`.
+    pub fn padrao(titulo: impl Into<String>) -> Self {
+        Self::nova(titulo, "", "")
+    }
+
+    /// Modo de compatibilidade: os temas do Design System mais os do `tokens.json`/`temas.json`
+    /// do app (formato 1.x). Com os dois textos vazios equivale a [`ConfigCasca::padrao`].
     pub fn nova(titulo: impl Into<String>, tokens_json: &str, temas_json: &str) -> Self {
         Self {
             titulo: titulo.into(),
             tokens_json: tokens_json.to_owned(),
             temas_json: temas_json.to_owned(),
             tema_inicial: String::new(),
-            densidade: Densidade::Confortavel,
+            densidade: Densidade::Padrao,
             escala: 1.0,
             icones: FamiliaDeIcones::sem_fonte(),
             textos: Textos::pt_br(),
@@ -126,7 +141,14 @@ impl ConfigCasca {
             acompanhar_zoom: true,
             estilo_menu: EstiloMenu::Plano,
             plataforma: plataforma_padrao(),
+            moldura: crate::janela::Moldura::Propria,
         }
+    }
+
+    /// Escolhe a moldura da janela (`window.frame`).
+    pub fn moldura(mut self, moldura: crate::janela::Moldura) -> Self {
+        self.moldura = moldura;
+        self
     }
 
     /// Troca a Plataforma (por exemplo, a [`crate::PlataformaEmMemoria`] nos testes).
@@ -175,9 +197,18 @@ impl ConfigCasca {
     }
 }
 
+/// Formato atual das [`Preferencias`]. 2 = Bancada 2.0 (Densidade em três níveis). Arquivo sem
+/// `formato` é do 1.x: a `densidade` `confortavel` de lá vira [`Densidade::Padrao`].
+pub const FORMATO_DAS_PREFERENCIAS: u32 = 2;
+
 /// O que a janela lembra entre sessões. Serializável (JSON) para o app gravar onde quiser.
+/// Ler um JSON do Bancada 1.x migra sozinho (ver [`FORMATO_DAS_PREFERENCIAS`]).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Self")]
 pub struct Preferencias {
+    /// Versão do formato; ausente = 1.x.
+    #[serde(default)]
+    pub formato: u32,
     pub tema: String,
     pub densidade: Densidade,
     pub escala: f32,
@@ -212,11 +243,37 @@ pub struct Preferencias {
     pub menu_aberto: BTreeMap<String, bool>,
 }
 
+impl serde::Serialize for Preferencias {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Preferencias::serialize(self, s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Preferencias {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut p = Preferencias::deserialize(d)?;
+        p.migrar();
+        Ok(p)
+    }
+}
+
+impl Preferencias {
+    /// Leva preferências de um formato antigo ao atual. Idempotente.
+    pub fn migrar(&mut self) {
+        if self.formato < 2 && self.densidade == Densidade::Confortavel {
+            // O "confortável" do 1.x tinha controles de 32 px: é o Padrão do 2.0.
+            self.densidade = Densidade::Padrao;
+        }
+        self.formato = FORMATO_DAS_PREFERENCIAS;
+    }
+}
+
 impl Default for Preferencias {
     /// Tema vazio (cai no primeiro do catálogo), Densidade e modo do Ribbon padrão, Escala 1.
     /// Serve para `Preferencias { campo, ..Default::default() }` em testes e migrações.
     fn default() -> Self {
         Self {
+            formato: FORMATO_DAS_PREFERENCIAS,
             tema: String::new(),
             densidade: Densidade::default(),
             escala: 1.0,
@@ -310,6 +367,11 @@ pub struct Estado {
     pub(crate) fonte_interface: Option<Vec<u8>>,
     pub(crate) definicoes_de_fontes: Option<egui::FontDefinitions>,
     pub(crate) fontes_instaladas: bool,
+    /// Passo do egui em que as fontes do app entraram (as do Design System vêm no passo seguinte,
+    /// lendo as definições já aplicadas).
+    pub(crate) passo_das_fontes: u64,
+    /// Família de fonte do Design System e traço de ícone em vigor (`None` = fontes do app).
+    pub(crate) fontes_do_tema: Option<(Option<String>, crate::icones::TracoDeIcone)>,
     pub(crate) icone_janela: Option<egui::IconData>,
     pub(crate) id_app: Option<String>,
     pub ribbon: EstadoRibbon,
@@ -334,6 +396,8 @@ pub struct Estado {
     /// O painel do dock ou a região do app maximizada no centro (Esc restaura).
     pub(crate) maximizado: Option<String>,
     pub(crate) plataforma: Arc<dyn Plataforma>,
+    /// Moldura, capacidades do host, menu de sistema e fluxo de fechamento.
+    pub(crate) janela: crate::janela::JanelaDaCasca,
     pub(crate) tela_cheia_aplicada: bool,
     /// O estilo do menu lateral que o app definiu e o que o usuário escolheu por cima.
     pub(crate) estilo_menu_do_app: EstiloMenu,
@@ -401,13 +465,24 @@ pub struct Casca<A: AppCasca> {
 
 impl<A: AppCasca> Casca<A> {
     pub fn nova(app: A, config: ConfigCasca) -> Result<Self, ErroTokens> {
-        let catalogo = Arc::new(CatalogoDeTemas::ler(
-            &config.tokens_json,
-            &config.temas_json,
-        )?);
+        // Bancada 2.0: o catálogo nasce do Design System. Tokens do app (1.x) entram em modo de
+        // compatibilidade, somando os temas dele aos dez do Design System.
+        let catalogo = Arc::new(if config.tokens_json.trim().is_empty() {
+            CatalogoDeTemas::design_system()
+        } else {
+            CatalogoDeTemas::com_design_system(CatalogoDeTemas::ler(
+                &config.tokens_json,
+                &config.temas_json,
+            )?)
+        });
+        let tema_inicial = if config.tema_inicial.is_empty() {
+            crate::tema::ds::TEMA_PADRAO
+        } else {
+            config.tema_inicial.as_str()
+        };
         let tema = Arc::new(TemaAtivo::novo(
             &catalogo,
-            &config.tema_inicial,
+            tema_inicial,
             config.densidade,
             config.escala,
         )?);
@@ -434,6 +509,8 @@ impl<A: AppCasca> Casca<A> {
                 fonte_interface: config.fonte_interface,
                 definicoes_de_fontes: config.definicoes_de_fontes,
                 fontes_instaladas: false,
+                passo_das_fontes: 0,
+                fontes_do_tema: None,
                 icone_janela: config.icone_janela,
                 id_app: config.id_app,
                 ribbon: EstadoRibbon::default(),
@@ -453,6 +530,7 @@ impl<A: AppCasca> Casca<A> {
                 tela_cheia: false,
                 maximizado: None,
                 plataforma: config.plataforma,
+                janela: crate::janela::JanelaDaCasca::nova(config.moldura),
                 tela_cheia_aplicada: false,
                 estilo_menu_do_app: config.estilo_menu,
                 estilo_menu_escolhido: None,
@@ -492,6 +570,10 @@ impl<A: AppCasca> Casca<A> {
             .with_title(titulo.clone())
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([720.0, 480.0]);
+        if self.estado.janela.moldura == crate::janela::Moldura::Propria {
+            // Barra de título própria: sem decoração do sistema e sem transparência.
+            viewport = viewport.with_decorations(false).with_transparent(false);
+        }
         if let Some(janela) = self.estado.persistencia.janela.assentado() {
             viewport = janela.aplicar(viewport);
         }
@@ -703,6 +785,11 @@ impl<A: AppCasca> Casca<A> {
                     .alternancia(visivel),
             );
         }
+        acoes.extend(crate::comandos_comuns::acoes_comuns(
+            &self.app.estado_edicao(),
+            self.app.pode_inserir_simbolo(),
+            t,
+        ));
         acoes
     }
 
@@ -711,13 +798,27 @@ impl<A: AppCasca> Casca<A> {
     /// para a barra de status.
     pub(crate) fn montar_quadro(&mut self) -> Quadro {
         let mut todas = self.app.acoes();
-        todas.extend(self.acoes_da_casca());
+        // As Ações comuns (`editar.*`, `inserir.simbolo`) que o app já declara valem no lugar das
+        // da casca.
+        let do_app: std::collections::HashSet<String> =
+            todas.iter().map(|a| a.id.clone()).collect();
+        todas.extend(
+            self.acoes_da_casca()
+                .into_iter()
+                .filter(|a| !(crate::comandos_comuns::e_comum(&a.id) && do_app.contains(&a.id))),
+        );
         let mut erros = Vec::new();
         let acoes = loop {
             match ListaDeAcoes::nova(todas.clone()) {
                 Ok(lista) => break lista,
                 Err(erro) => {
-                    erros.push(erro.to_string());
+                    // Um atalho que as Ações comuns da casca perdem para o app não é erro.
+                    let silencioso = matches!(&erro, ErroAcoes::AtalhoEmConflito { primeira, segunda, .. }
+                        if (crate::comandos_comuns::e_comum(primeira) || crate::comandos_comuns::e_comum(segunda))
+                            && !(primeira.starts_with("casca.") || segunda.starts_with("casca.")));
+                    if !silencioso {
+                        erros.push(erro.to_string());
+                    }
                     match erro {
                         ErroAcoes::IdVazio => todas.retain(|a| !a.id.is_empty()),
                         ErroAcoes::IdRepetido(id) => {
@@ -729,7 +830,10 @@ impl<A: AppCasca> Casca<A> {
                             primeira, segunda, ..
                         } => {
                             // O atalho da casca vence; entre duas do app, fica com a primeira.
-                            let perde = if segunda.starts_with("casca.") {
+                            let comum = crate::comandos_comuns::e_comum;
+                            let perde = if comum(&segunda) {
+                                segunda
+                            } else if comum(&primeira) || segunda.starts_with("casca.") {
                                 primeira
                             } else {
                                 segunda
@@ -743,16 +847,27 @@ impl<A: AppCasca> Casca<A> {
             }
         };
         erros.extend(crate::navegacao::validar(&self.app.navegacao()));
-        let abas = self.app.abas();
+        let paineis: Vec<String> = self.app.paineis().into_iter().map(|p| p.id).collect();
+        let abas = ribbon::montar_abas(self.app.abas(), &self.estado.textos, &paineis);
         if let Err(erro) = ribbon::validar_abas(&abas, &acoes) {
             erros.push(erro.to_string());
         }
-        let com_arquivo = !self.app.secoes_bastidores().is_empty();
-        let guias = ribbon::guias_visiveis(&abas, com_arquivo);
-        let acesso_rapido = self
-            .app
-            .acesso_rapido()
+        // Arquivo, Início, Inserir e Exibir existem sempre (§7.6).
+        let guias = ribbon::guias_visiveis(&abas, true);
+        self.estado.ribbon.normalizar(&guias);
+        let do_app: Vec<IdAcao> = self.app.acesso_rapido();
+        // Desfazer e Refazer entram na Barra de Acesso Rápido quando o editor os oferece.
+        let historico = [
+            crate::comandos_comuns::DESFAZER,
+            crate::comandos_comuns::REFAZER,
+        ]
+        .into_iter()
+        .filter(|id| acoes.esta_habilitada(id) && !do_app.iter().any(|a| a == id))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+        let acesso_rapido = historico
             .into_iter()
+            .chain(do_app)
             .filter(|id| acoes.get(id).is_some())
             .collect();
         self.estado.erros = erros;
@@ -786,6 +901,8 @@ impl<A: AppCasca> Casca<A> {
         self.estado.ribbon.apos_executar();
         if id.starts_with("casca.") {
             self.tratar_acao_da_casca(ctx, id);
+        } else if id == crate::comandos_comuns::INSERIR_SIMBOLO {
+            self.app.ao_inserir_simbolo(ctx);
         } else {
             self.app.ao_executar(ctx, id);
         }
@@ -808,8 +925,8 @@ impl<A: AppCasca> Casca<A> {
             ids::MENU_SUBMENUS => self.definir_estilo_menu(EstiloMenu::Submenus),
             ids::DENSIDADE_COMPACTA => {
                 let nova = match e.tema.densidade {
-                    Densidade::Compacta => Densidade::Confortavel,
-                    Densidade::Confortavel => Densidade::Compacta,
+                    Densidade::Compacta => Densidade::Padrao,
+                    Densidade::Padrao | Densidade::Confortavel => Densidade::Compacta,
                 };
                 pedidos::pedir(ctx, Pedido::Densidade(nova));
             }
@@ -834,6 +951,7 @@ impl<A: AppCasca> Casca<A> {
         // Recolhido também é preferência (o Office lembra).
         let modo = self.estado.ribbon.modo;
         Preferencias {
+            formato: FORMATO_DAS_PREFERENCIAS,
             tema: t.tema.id.clone(),
             densidade: t.densidade,
             escala: t.escala,
@@ -995,10 +1113,7 @@ impl<A: AppCasca> Casca<A> {
             Pedido::Restaurar => self.restaurar(),
             Pedido::FecharBastidores => self.estado.ribbon.bastidores_abertos = false,
             Pedido::MostrarPainel(id) => self.mostrar_painel(&id),
-            Pedido::AbrirAba(id) => {
-                self.estado.ribbon.bastidores_abertos = false;
-                self.estado.ribbon.aba_ativa = Some(id);
-            }
+            Pedido::AbrirAba(id) => self.estado.ribbon.abrir_aba(&id),
         }
     }
 
@@ -1041,6 +1156,11 @@ impl<A: AppCasca> Casca<A> {
 
     /// Teclado e mouse globais: Alt (KeyTips), botões laterais do mouse e atalhos.
     pub(crate) fn tratar_entrada(&mut self, ctx: &egui::Context, quadro: &Quadro) {
+        // O Escape é da camada superior (dica, vista Arquivo…) antes de qualquer outro tratamento.
+        crate::overlays::tratar_escape(ctx);
+        if crate::overlays::consumir_fechamento(ctx, crate::vista::arquivo::id_do_overlay()) {
+            self.estado.ribbon.bastidores_abertos = false;
+        }
         // Botões laterais do mouse: Voltar e Avançar no centro.
         let (voltar, avancar) = ctx.input(|i| {
             (
@@ -1185,7 +1305,16 @@ impl<A: AppCasca> Casca<A> {
         // Atalhos: modificadores exatos; com um campo de texto em foco, só os com Ctrl ou Alt,
         // ou os de Ações que pediram `dispara_digitando`.
         let digitando = ctx.egui_wants_keyboard_input();
+        // Com um campo de texto em foco, Ctrl+X/C/V, Ctrl+Z/Y… são do campo (§7.5).
+        let texto_em_foco = ctx.text_edit_focused();
         let modificadores = ctx.input(|i| i.modifiers);
+        for id in crate::comandos_comuns::eventos_de_edicao(
+            ctx,
+            &quadro.acoes,
+            texto_em_foco || modal_aberto,
+        ) {
+            self.executar_acao(ctx, quadro, &id);
+        }
         let disparadas: Vec<(IdAcao, bool)> = ctx.input_mut(|i| {
             let mut ids = Vec::new();
             i.events.retain(|e| {
@@ -1208,9 +1337,14 @@ impl<A: AppCasca> Casca<A> {
                     }
                     _ => return true,
                 };
-                let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers) else {
+                let Some(acao) = quadro.acoes.por_atalho(*key, *modifiers).or_else(|| {
+                    crate::comandos_comuns::refazer_por_ctrl_shift_z(&quadro.acoes, *key, *modifiers)
+                }) else {
                     return true;
                 };
+                if texto_em_foco && crate::comandos_comuns::e_do_campo(&acao.id) {
+                    return true;
+                }
                 let forte = acao.atalho.is_some_and(|a| a.tem_modificador_forte());
                 if digitando && !forte && !acao.dispara_digitando {
                     return true;
@@ -1252,7 +1386,7 @@ impl<A: AppCasca> Casca<A> {
                 let guia = ribbon::Guia::Aba(id.clone());
                 let e = &mut self.estado.ribbon;
                 e.bastidores_abertos = false;
-                e.aba_ativa = Some(id);
+                e.selecionar_aba(&id);
                 if e.modo == ModoRibbon::Recolhido {
                     e.corpo_aberto = true;
                 } else {
@@ -1277,6 +1411,7 @@ impl<A: AppCasca> Casca<A> {
         self.abrir_rota_restaurada(&ctx);
         crate::plataforma::publicar(&ctx, &self.estado.plataforma);
         let quadro = self.montar_quadro();
+        crate::overlays::sincronizar_da_casca(&ctx, &self.estado);
         pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
         self.tratar_entrada(&ctx, &quadro);
         pedidos::publicar_maximizado(&ctx, self.estado.maximizado.as_deref());
@@ -1421,9 +1556,13 @@ impl<A: AppCasca> Casca<A> {
                 ctx.add_font(insercao);
             }
             self.estado.fontes_instaladas = true;
+            self.estado.passo_das_fontes = ctx.cumulative_pass_nr();
+        } else if ctx.cumulative_pass_nr() > self.estado.passo_das_fontes {
+            self.aplicar_fontes_do_tema(ctx);
         }
         if !self.estado.tema_aplicado {
             self.estado.tema.aplicar(ctx);
+            self.aplicar_cromo_do_tema(ctx);
             ctx.data_mut(|d| {
                 d.insert_temp(
                     egui::Id::new("bancada-casca.catalogo"),
@@ -1432,6 +1571,51 @@ impl<A: AppCasca> Casca<A> {
             });
             self.estado.tema_aplicado = true;
         }
+    }
+}
+
+impl<A: AppCasca> Casca<A> {
+    /// Fonte da família e traço dos ícones do tema em vigor (Bancada-exclusivo no 2.0: num tema
+    /// do Design System a tipografia e o traço são da família, não do app). Só chama
+    /// `set_fonts` quando a família ou o traço mudam.
+    fn aplicar_fontes_do_tema(&mut self, ctx: &egui::Context) {
+        let tema = &self.estado.tema.tema;
+        let traco = crate::icones::TracoDeIcone::da_familia(&tema.familia);
+        let familia = tema.ds.as_ref().map(|d| d.familia.clone());
+        let alvo = (familia, traco);
+        if self.estado.fontes_do_tema.as_ref() == Some(&alvo) {
+            return;
+        }
+        let atuais = ctx.fonts(|f| f.definitions().clone());
+        let defs = match &alvo.0 {
+            Some(f) => crate::fontes::definicoes_com_familia(f, atuais),
+            None => crate::fontes::definicoes_sem_familia(atuais),
+        };
+        ctx.set_fonts(crate::icones::definicoes_com_traco(defs, traco));
+        self.estado.fontes_do_tema = Some(alvo);
+    }
+
+    /// Barra de título e tempos de dica do tema em vigor.
+    fn aplicar_cromo_do_tema(&self, ctx: &egui::Context) {
+        let tema = &self.estado.tema;
+        let lado = crate::janela::lado_da_familia(&tema.tema.familia);
+        crate::janela::definir_aparencia_da_barra(
+            ctx,
+            crate::janela::AparenciaDaBarra {
+                lado,
+                altura: tema.medidas.altura_titulo,
+            },
+        );
+        let i = &bancada_design::fonte_embutida().interacao;
+        crate::overlays::definir_tempos(
+            ctx,
+            crate::overlays::TemposDeDica {
+                hover_s: f64::from(i.dica_hover_ms) / 1000.0,
+                foco_s: f64::from(i.dica_foco_ms) / 1000.0,
+                troca_s: f64::from(i.dica_troca_ms) / 1000.0,
+                fechar_s: f64::from(i.dica_fechar_ms) / 1000.0,
+            },
+        );
     }
 }
 

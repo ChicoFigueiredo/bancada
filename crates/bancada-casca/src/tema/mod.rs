@@ -2,6 +2,7 @@
 //! muda o `Spacing`; a Escala é o `zoom_factor` do egui. O app consulta os tokens semânticos a
 //! partir do `egui::Context` com [`TemaAtivo::do_contexto`].
 
+pub mod ds;
 pub mod tokens;
 pub mod tons;
 pub mod verificacao;
@@ -17,16 +18,44 @@ pub use verificacao::{
     verificar_contraste_aaa, verificar_contraste_nivel, verificar_tons, verificar_tons_do_catalogo,
 };
 
-/// Densidade da interface.
+/// Densidade da interface (spec §4, "Densidade"): três níveis. O `confortavel` do Bancada 1.x
+/// (controles de 32 px) é o [`Densidade::Padrao`] do 2.0; as [`crate::Preferencias`] antigas são
+/// migradas ao ler.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Default, Hash, serde::Serialize, serde::Deserialize,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Densidade {
-    #[default]
-    Confortavel,
-    /// Um passo abaixo nos respiros (grade de 4 px) e controles de 24 px.
+    /// Controles na altura compacta da família, respiros um passo abaixo.
     Compacta,
+    /// A altura de controle da família (32 px na Bancada).
+    #[default]
+    Padrao,
+    /// Um passo acima: mais respiro e alvos maiores (toque, apresentação).
+    Confortavel,
+}
+
+impl Densidade {
+    pub const TODAS: [Densidade; 3] = [Densidade::Compacta, Densidade::Padrao, Densidade::Confortavel];
+
+    /// A próxima no ciclo Compacta → Padrão → Confortável → Compacta.
+    pub fn proxima(self) -> Self {
+        match self {
+            Densidade::Compacta => Densidade::Padrao,
+            Densidade::Padrao => Densidade::Confortavel,
+            Densidade::Confortavel => Densidade::Compacta,
+        }
+    }
+
+    /// Altura de linha de lista/tabela (28/34/40, spec §4).
+    pub fn altura_de_linha(self) -> f32 {
+        let l = &bancada_design::fonte_embutida().linhas;
+        match self {
+            Densidade::Compacta => l.compacta,
+            Densidade::Padrao => l.padrao,
+            Densidade::Confortavel => l.confortavel,
+        }
+    }
 }
 
 /// Escalas oferecidas nas Opções (multiplicam todas as medidas).
@@ -184,12 +213,73 @@ pub struct Medidas {
     pub altura_ribbon_simples: f32,
     pub altura_status: f32,
     pub altura_cabecalho_painel: f32,
+    /// Respiro horizontal interno de botões e campos.
+    pub respiro_controle: f32,
+    /// Vão entre controles vizinhos e entre grupos.
+    pub vao: f32,
+    pub vao_grupo: f32,
+    /// Inset de conteúdo (bordas de painéis e diálogos).
+    pub inset: f32,
+    /// Altura de linha de lista e tabela.
+    pub altura_linha: f32,
+    /// Anel de foco: largura e afastamento.
+    pub largura_foco: f32,
+    pub afastamento_foco: f32,
+    /// Espessura de borda de controles.
+    pub borda: f32,
+    /// Barra de título própria e barra de ferramentas.
+    pub altura_titulo: f32,
+    pub altura_toolbar: f32,
 }
 
 impl Medidas {
+    /// Medidas de um tema do Design System: as métricas da família na Densidade pedida.
+    pub fn do_design_system(t: &bancada_design::TemaDs, densidade: Densidade) -> Self {
+        let m = &t.metricas;
+        let (controle, passo) = match densidade {
+            Densidade::Compacta => (m.controle_compacto, -1.0),
+            Densidade::Padrao => (m.controle, 0.0),
+            Densidade::Confortavel => (m.controle + 8.0, 1.0),
+        };
+        let fonte = bancada_design::fonte_embutida();
+        let linha = match densidade {
+            Densidade::Compacta => fonte.linhas.compacta,
+            Densidade::Padrao => fonte.linhas.padrao,
+            Densidade::Confortavel => fonte.linhas.confortavel,
+        };
+        Self {
+            altura_controle: controle,
+            respiro_painel: (m.inset_conteudo + 4.0 * passo).max(4.0),
+            raio_s: m.raios[0],
+            raio_m: m.raios[1],
+            raio_l: m.raios[2],
+            raio_xl: m.raios[3],
+            icone_p: 16.0,
+            icone_g: 32.0,
+            altura_abas_ribbon: controle,
+            altura_ribbon_classico: 96.0 + 12.0 * passo,
+            altura_ribbon_simples: m.toolbar + 8.0 * passo,
+            altura_status: 24.0 + 4.0 * passo.max(0.0),
+            altura_cabecalho_painel: controle,
+            respiro_controle: (m.controle_px + 2.0 * passo).max(4.0),
+            vao: (m.controle_vao + 2.0 * passo).max(2.0),
+            vao_grupo: (m.grupo_vao + 4.0 * passo).max(4.0),
+            inset: (m.inset_conteudo + 4.0 * passo).max(4.0),
+            altura_linha: linha,
+            largura_foco: m.foco_largura,
+            afastamento_foco: m.foco_afastamento,
+            borda: m.borda,
+            altura_titulo: m.barra_titulo,
+            altura_toolbar: m.toolbar,
+        }
+    }
+
+    /// Medidas de um tema de compatibilidade (tokens 1.x do app).
     pub fn de(tokens: &Tokens, densidade: Densidade) -> Self {
         let m = |n: &str, reserva: f32| tokens.medida(n).unwrap_or(reserva);
         let compacta = densidade == Densidade::Compacta;
+        let confortavel = densidade == Densidade::Confortavel;
+        let base = if confortavel { 8.0 } else { 0.0 };
         Self {
             altura_controle: if compacta {
                 m("control-h-compact", 24.0)
@@ -228,7 +318,30 @@ impl Medidas {
             } else {
                 m("panel-header-h", 32.0)
             },
+            respiro_controle: m("space-2", 8.0) + base / 4.0,
+            vao: if compacta { m("space-1", 4.0) } else { m("space-2", 8.0) },
+            vao_grupo: m("space-4", 16.0),
+            inset: m("space-4", 16.0) + base / 2.0,
+            altura_linha: densidade.altura_de_linha(),
+            largura_foco: 2.0,
+            afastamento_foco: 2.0,
+            borda: 1.0,
+            altura_titulo: 32.0,
+            altura_toolbar: m("ribbon-simple-h", 40.0),
         }
+        .confortavel_se(confortavel)
+    }
+
+    fn confortavel_se(mut self, sim: bool) -> Self {
+        if sim {
+            self.altura_controle += 8.0;
+            self.respiro_painel += 4.0;
+            self.altura_abas_ribbon += 4.0;
+            self.altura_ribbon_classico += 12.0;
+            self.altura_ribbon_simples += 8.0;
+            self.altura_cabecalho_painel += 4.0;
+        }
+        self
     }
 }
 
@@ -253,7 +366,10 @@ impl TemaAtivo {
             paleta,
             densidade,
             escala,
-            medidas: Medidas::de(catalogo.tokens(), densidade),
+            medidas: match &tema.ds {
+                Some(ds) => Medidas::do_design_system(ds, densidade),
+                None => Medidas::de(catalogo.tokens(), densidade),
+            },
             tokens: Arc::new(catalogo.tokens().clone()),
             tema,
         })
@@ -293,6 +409,21 @@ impl TemaAtivo {
     }
 }
 
+/// Sombras do Design System: cor `color-shadow`, deslocamento e desfoque por camada.
+fn sombra_do_design_system(ds: &bancada_design::TemaDs, nome: &str) -> egui::Shadow {
+    let (y, blur) = match nome {
+        "shadow-flyout" => (4, 12),
+        "shadow-floating" => (8, 24),
+        _ => (16, 40),
+    };
+    egui::Shadow {
+        offset: [0, y],
+        blur,
+        spread: 0,
+        color: ds::cor_egui(ds.exigir("color-shadow")),
+    }
+}
+
 fn raio(px: f32) -> CornerRadius {
     CornerRadius::same(px.round().clamp(0.0, 255.0) as u8)
 }
@@ -306,9 +437,12 @@ pub fn montar_visuals(tema: &TemaAtivo) -> egui::Visuals {
         Base::Clara => egui::Visuals::light(),
     };
     let tokens = tema.tokens();
-    let sombra = |n: &str| tokens.sombra(n, base).unwrap_or_default();
-    let fio = |c: Color32| Stroke::new(1.0, c);
+    let sombra = |n: &str| match &tema.tema.ds {
+        Some(ds) => sombra_do_design_system(ds, n),
+        None => tokens.sombra(n, base).unwrap_or_default(),
+    };
     let m = &tema.medidas;
+    let fio = |c: Color32| Stroke::new(m.borda, c);
 
     v.override_text_color = None;
     v.weak_text_color = Some(p.tinta_suave);
@@ -326,6 +460,14 @@ pub fn montar_visuals(tema: &TemaAtivo) -> egui::Visuals {
     v.window_shadow = sombra("shadow-floating");
     v.menu_corner_radius = raio(m.raio_l);
     v.popup_shadow = sombra("shadow-flyout");
+    if let Some(ds) = &tema.tema.ds {
+        let c = |n: &str| ds::cor_egui(ds.exigir(n));
+        v.panel_fill = c("color-panel");
+        v.window_fill = c("color-popup");
+        v.extreme_bg_color = c("color-control-bg");
+        v.faint_bg_color = c("color-surface-2");
+        v.code_bg_color = c("color-surface-2");
+    }
     v.selection.bg_fill = p.destaque_sutil;
     v.selection.stroke = fio(p.destaque_tinta);
     v.text_cursor.stroke = Stroke::new(2.0, p.tinta);
@@ -363,7 +505,19 @@ pub const CORPO_GRANDE: &str = "body-large";
 /// `Style` completo: Visuals do Tema, escala tipográfica e Spacing da Densidade.
 pub fn montar_estilo(tema: &TemaAtivo) -> Style {
     let tokens = tema.tokens();
-    let tam = |n: &str, reserva: f32| tokens.texto(n).map_or(reserva, |t| t.tamanho);
+    let metricas = tema.tema.ds.as_ref().map(|d| d.metricas.clone());
+    let tam = |n: &str, reserva: f32| {
+        if let Some(m) = &metricas {
+            return match n {
+                "caption" | ROTULO_RIBBON | "log" => m.auxiliar,
+                "body" => m.texto,
+                "title" => m.titulo,
+                CORPO_GRANDE => m.subtitulo,
+                _ => reserva,
+            };
+        }
+        tokens.texto(n).map_or(reserva, |t| t.tamanho)
+    };
     let sans = |s| FontId::new(s, FontFamily::Proportional);
     let mut estilo = Style {
         visuals: montar_visuals(tema),
@@ -390,32 +544,30 @@ pub fn montar_estilo(tema: &TemaAtivo) -> Style {
     .into_iter()
     .collect();
     let m = &tema.medidas;
-    let e = |n: &str, reserva: f32| tokens.medida(n).unwrap_or(reserva);
     let sp = &mut estilo.spacing;
-    match tema.densidade {
-        Densidade::Confortavel => {
-            sp.item_spacing = vec2(e("space-2", 8.0), e("space-2", 8.0) - 2.0);
-            sp.button_padding = vec2(e("space-2", 8.0), e("space-1", 4.0) + e("space-05", 2.0));
-        }
-        Densidade::Compacta => {
-            sp.item_spacing = vec2(e("space-1", 4.0), e("space-1", 4.0) - 1.0);
-            sp.button_padding = vec2(e("space-2", 8.0) - 2.0, e("space-05", 2.0));
-        }
-    }
+    let vertical = match tema.densidade {
+        Densidade::Compacta => 2.0,
+        Densidade::Padrao => 6.0,
+        Densidade::Confortavel => 8.0,
+    };
+    sp.item_spacing = vec2(m.vao, (m.vao - 2.0).max(2.0));
+    sp.button_padding = vec2(m.respiro_controle, vertical);
     sp.interact_size = vec2(m.altura_controle + 8.0, m.altura_controle);
     sp.window_margin = Margin::same(m.respiro_painel.round() as i8);
     sp.menu_margin = Margin::same((m.respiro_painel / 4.0).round() as i8);
     sp.icon_width = m.icone_p;
     sp.icon_width_inner = m.icone_p - 6.0;
-    sp.tooltip_width = 320.0;
     // Deslizantes: alça redonda e trilho preenchido até a alça na cor de destaque (o trilho
     // vazio sozinho some em fundos escuros).
     estilo.visuals.handle_shape = egui::style::HandleShape::Circle;
     estilo.visuals.slider_trailing_fill = true;
-    estilo.interaction.tooltip_delay = 0.6;
-    // Entre botões vizinhos (a Ribbon) a dica troca sem esperar de novo.
-    estilo.interaction.tooltip_grace_time = 0.5;
-    estilo.animation_time = 0.12;
+    // Tempos de interação e movimento do Design System (spec §5): dica após 550 ms de hover,
+    // troca imediata entre vizinhos dentro da janela de 300 ms, transições de 180 ms.
+    let fonte = bancada_design::fonte_embutida();
+    estilo.interaction.tooltip_delay = fonte.interacao.dica_hover_ms as f32 / 1000.0;
+    estilo.interaction.tooltip_grace_time = fonte.interacao.dica_troca_ms as f32 / 1000.0;
+    estilo.animation_time = fonte.movimento.entrada_ms as f32 / 1000.0;
+    estilo.spacing.tooltip_width = fonte.interacao.dica_largura_em * tam("body", 14.0);
     estilo
 }
 

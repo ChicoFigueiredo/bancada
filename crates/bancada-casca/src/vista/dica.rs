@@ -8,20 +8,23 @@
 use crate::acoes::{Acao, EstadoChave, TipoAcao};
 use crate::app::Tom;
 use crate::i18n::TextosFixos;
+use crate::overlays::{self, Camada, DISTANCIA, LARGURA_MAXIMA_EM, Overlay};
 use crate::tema::{Paleta, faixa_de_tom};
 use egui::{
-    CornerRadius, FontFamily, FontId, Frame, Margin, Response, RichText, TextStyle, Ui,
-    text::LayoutJob,
+    Align2, Context, CornerRadius, FontFamily, FontId, Frame, Id, Margin, Order, Rect, Response,
+    RichText, TextStyle, Ui, pos2, text::LayoutJob,
 };
 
-/// Largura máxima do texto da descrição, em pontos.
-const LARGURA_MAXIMA: f32 = 280.0;
+/// Tolerância de ponto flutuante nas comparações de tempo.
+const EPS: f64 = 1e-6;
+/// Folga do retângulo útil, em pontos.
+const MARGEM_UTIL: f32 = 8.0;
 /// Espaço entre o título e o chip do atalho.
 const FOLGA_TITULO: f32 = 12.0;
 
 /// O que a dica mostra. Cada parte vazia some.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct ConteudoDica {
+pub struct ConteudoDica {
     pub titulo: String,
     /// O atalho de teclado, no chip à direita do título ("Ctrl+N").
     pub atalho: String,
@@ -33,6 +36,38 @@ pub(crate) struct ConteudoDica {
 }
 
 impl ConteudoDica {
+    /// Uma dica só com o título.
+    pub fn novo(titulo: impl Into<String>) -> Self {
+        Self {
+            titulo: titulo.into(),
+            ..Self::default()
+        }
+    }
+
+    /// O atalho, no chip à direita do título.
+    pub fn atalho(mut self, atalho: impl Into<String>) -> Self {
+        self.atalho = atalho.into();
+        self
+    }
+
+    /// Uma ou duas frases.
+    pub fn descricao(mut self, descricao: impl Into<String>) -> Self {
+        self.descricao = descricao.into();
+        self
+    }
+
+    /// O motivo numa faixa do Tom.
+    pub fn motivo(mut self, tom: Tom, texto: impl Into<String>) -> Self {
+        self.motivo = Some((tom, texto.into()));
+        self
+    }
+
+    /// As letras do KeyTip (o rodapé diz "Alt, depois X").
+    pub fn keytip(mut self, letras: impl Into<String>) -> Self {
+        self.keytip = letras.into();
+        self
+    }
+
     pub(crate) fn da_acao(acao: &Acao) -> Self {
         let motivo = if let Some(m) = acao.motivo() {
             Some((Tom::Aviso, m.to_owned()))
@@ -74,10 +109,256 @@ pub(crate) fn dica_da_acao(resp: Response, acao: &Acao, p: &Paleta) -> Response 
     dica_rica(resp, ConteudoDica::da_acao(acao), *p)
 }
 
-/// Mostra a dica rica com o `conteudo` quando o ponteiro repousa sobre `resp`. O atraso e a
-/// janela de graça entre botões vizinhos são do estilo do tema (`interaction.tooltip_*`).
+/// O estado compartilhado das dicas de um `Context`: no máximo uma dica aberta por vez.
+#[derive(Clone, Default)]
+struct EstadoDica {
+    /// O controle cuja dica está aberta.
+    aberta: Option<Id>,
+    /// O controle que espera abrir, e desde quando.
+    candidato: Option<(Id, f64)>,
+    /// Desde quando ponteiro e foco estão fora do controle e da dica abertos.
+    fora_desde: Option<f64>,
+    /// Quando a última dica fechou (a janela de troca entre vizinhos).
+    fechada_em: Option<f64>,
+    /// Controle em que o Escape (ou o clique) fechou a dica: só reabre depois de sair e voltar.
+    bloqueada: Option<Id>,
+    /// A última passada em que o controle da dica aberta foi desenhado.
+    visto_na_passada: u64,
+    /// Onde a dica foi desenhada no último quadro.
+    rect_dica: Option<Rect>,
+    /// Quem tem o foco e desde quando, e o último clique do ponteiro: o foco que veio sem
+    /// clique é de teclado.
+    foco: Option<Id>,
+    foco_desde: f64,
+    clique_em: f64,
+    /// Há uma composição de IME em andamento.
+    ime: bool,
+}
+
+fn id_do_estado() -> Id {
+    Id::new("bancada-casca.dicas")
+}
+
+fn carregar(ctx: &Context) -> EstadoDica {
+    ctx.data(|d| d.get_temp::<EstadoDica>(id_do_estado()))
+        .unwrap_or_default()
+}
+
+fn id_do_overlay(alvo: Id) -> Id {
+    overlays::id_da_dica(alvo)
+}
+
+/// Atualiza o que se sabe do foco, do ponteiro e do IME (barato; roda a cada chamada).
+fn observar(ctx: &Context, st: &mut EstadoDica, agora: f64) {
+    let foco = ctx.memory(|m| m.focused());
+    if st.foco != foco {
+        st.foco = foco;
+        st.foco_desde = agora;
+    }
+    ctx.input(|i| {
+        if i.pointer.any_pressed() || i.pointer.any_released() {
+            st.clique_em = agora;
+        }
+        for e in &i.events {
+            if let egui::Event::Ime(ime) = e {
+                match ime {
+                    egui::ImeEvent::Preedit { text, .. } => st.ime = !text.is_empty(),
+                    egui::ImeEvent::Commit(_) => st.ime = false,
+                    _ => {}
+                }
+            }
+        }
+    });
+}
+
+fn encerrar(ctx: &Context, st: &mut EstadoDica, agora: f64) {
+    if let Some(alvo) = st.aberta.take() {
+        overlays::fechar(ctx, id_do_overlay(alvo));
+        st.fechada_em = Some(agora);
+    }
+    st.rect_dica = None;
+    st.fora_desde = None;
+}
+
+/// O lado em que a dica abre: embaixo se cabe; senão em cima se cabe; senão onde há mais espaço.
+fn abre_embaixo(util: Rect, alvo: Rect, altura: f32) -> bool {
+    let embaixo = util.bottom() - alvo.bottom() - DISTANCIA;
+    let em_cima = alvo.top() - util.top() - DISTANCIA;
+    if altura <= embaixo {
+        true
+    } else if altura <= em_cima {
+        false
+    } else {
+        embaixo >= em_cima
+    }
+}
+
+/// A largura máxima da dica: 32 em, ou o retângulo útil se for menor.
+fn largura_maxima(ctx: &Context) -> f32 {
+    let em = ctx
+        .global_style()
+        .text_styles
+        .get(&TextStyle::Body)
+        .map_or(14.0, |f| f.size);
+    let util = ctx.content_rect().width() - 2.0 * MARGEM_UTIL;
+    (LARGURA_MAXIMA_EM * em).min(util.max(120.0))
+}
+
+fn mostrar(
+    ctx: &Context,
+    alvo_id: Id,
+    alvo: Rect,
+    c: &ConteudoDica,
+    p: &Paleta,
+    st: &mut EstadoDica,
+) {
+    let util = ctx.content_rect().shrink(MARGEM_UTIL.min(2.0));
+    let altura = st.rect_dica.map_or(0.0, |r| r.height());
+    let (pos, pivo) = if abre_embaixo(util, alvo, altura) {
+        (
+            pos2(alvo.left(), alvo.bottom() + DISTANCIA),
+            Align2::LEFT_TOP,
+        )
+    } else {
+        (
+            pos2(alvo.left(), alvo.top() - DISTANCIA),
+            Align2::LEFT_BOTTOM,
+        )
+    };
+    let largura = largura_maxima(ctx);
+    let area = egui::Area::new(Id::new(("casca.dica.area", alvo_id)))
+        .order(Order::Tooltip)
+        .pivot(pivo)
+        .fixed_pos(pos)
+        .constrain_to(util)
+        .interactable(false)
+        // Movimento reduzido: sem animação de entrada quando o estilo zera o tempo.
+        .fade_in(ctx.global_style().animation_time > 0.0)
+        .show(ctx, |ui| {
+            Frame::popup(ui.style())
+                .fill(p.superficie_1)
+                .show(ui, |ui| {
+                    ui.set_max_width(largura);
+                    desenhar(ui, c, p);
+                });
+        });
+    st.rect_dica = Some(area.response.rect);
+}
+
+/// Liga a dica rica ao controle `resp` (ver [`crate::overlays`] para os tempos e as regras). O
+/// texto também vai ao `WidgetInfo` do controle (ver `estados::informar`), então o leitor de
+/// tela não depende da dica aparecer. Devolve a própria `resp`.
 pub(crate) fn dica_rica(resp: Response, conteudo: ConteudoDica, p: Paleta) -> Response {
-    resp.on_hover_ui(|ui| desenhar(ui, &conteudo, &p))
+    let ctx = resp.ctx.clone();
+    let id = resp.id;
+    let agora = ctx.input(|i| i.time);
+    let passada = ctx.cumulative_pass_nr();
+    let t = overlays::tempos(&ctx);
+    let mut st = carregar(&ctx);
+    let foco_antes = st.foco;
+    observar(&ctx, &mut st, agora);
+
+    // Escape: a dica é a camada que fecha primeiro e sem mover o foco.
+    if overlays::superior(&ctx).is_some_and(|o| o.camada == Camada::Tooltip) {
+        overlays::tratar_escape(&ctx);
+    }
+    if let Some(alvo) = st.aberta
+        && overlays::consumir_fechamento(&ctx, id_do_overlay(alvo))
+    {
+        st.bloqueada = Some(alvo);
+        encerrar(&ctx, &mut st, agora);
+        // O egui tira o foco do controle no Escape; a dica fecha sem mover o foco.
+        if foco_antes == Some(alvo) {
+            ctx.memory_mut(|m| m.request_focus(alvo));
+        }
+    }
+    // O controle da dica aberta sumiu (rolou para fora, foi invalidado): fecha.
+    if st.aberta.is_some() && passada > st.visto_na_passada + 1 {
+        encerrar(&ctx, &mut st, agora);
+    }
+
+    let arrastando = ctx.input(|i| i.pointer.is_decidedly_dragging()) || ctx.dragged_id().is_some();
+    let janela_sem_foco = !ctx.input(|i| i.focused);
+    let suprimida =
+        arrastando || st.ime || janela_sem_foco || overlays::bloqueia_dica(&ctx, resp.layer_id);
+
+    let hover = resp.hovered();
+    let foco_de_teclado = resp.has_focus() && st.clique_em < st.foco_desde - EPS;
+    let ativo = (hover || foco_de_teclado) && !suprimida;
+    // Clicar no controle dispensa a dica até o ponteiro sair e voltar.
+    if hover && ctx.input(|i| i.pointer.any_pressed()) {
+        st.bloqueada = Some(id);
+        if st.aberta == Some(id) {
+            encerrar(&ctx, &mut st, agora);
+        }
+    }
+    if st.bloqueada == Some(id) && !(hover || foco_de_teclado) {
+        st.bloqueada = None;
+    }
+    let liberada = st.bloqueada != Some(id);
+
+    if ativo && liberada {
+        if st.aberta == Some(id) {
+            st.fora_desde = None;
+        } else {
+            let desde = match st.candidato {
+                Some((c, d)) if c == id => d,
+                _ => {
+                    st.candidato = Some((id, agora));
+                    agora
+                }
+            };
+            let em_troca =
+                st.aberta.is_some() || st.fechada_em.is_some_and(|f| agora - f < t.troca_s + EPS);
+            let atraso = if em_troca {
+                t.troca_s
+            } else if hover {
+                t.hover_s
+            } else {
+                t.foco_s
+            };
+            let faltam = desde + atraso - agora;
+            if faltam <= EPS {
+                if let Some(antiga) = st.aberta.take() {
+                    overlays::fechar(&ctx, id_do_overlay(antiga));
+                }
+                st.aberta = Some(id);
+                st.candidato = None;
+                st.fora_desde = None;
+                st.rect_dica = None;
+                overlays::abrir(&ctx, Overlay::novo(Camada::Tooltip, id_do_overlay(id)));
+            } else {
+                ctx.request_repaint_after_secs(faltam as f32);
+            }
+        }
+    } else if st.candidato.is_some_and(|(c, _)| c == id) {
+        st.candidato = None;
+    }
+
+    if st.aberta == Some(id) {
+        let sobre_a_dica = st.rect_dica.is_some_and(|r| {
+            ctx.input(|i| i.pointer.hover_pos())
+                .is_some_and(|pos| r.expand(1.0).contains(pos))
+        });
+        let mantem = (ativo && liberada) || (sobre_a_dica && !suprimida);
+        if mantem {
+            st.fora_desde = None;
+        } else {
+            let desde = *st.fora_desde.get_or_insert(agora);
+            let faltam = desde + t.fechar_s - agora;
+            if faltam <= EPS || suprimida {
+                encerrar(&ctx, &mut st, agora);
+            } else {
+                ctx.request_repaint_after_secs(faltam as f32);
+            }
+        }
+    }
+    if st.aberta == Some(id) {
+        st.visto_na_passada = passada;
+        mostrar(&ctx, id, resp.rect, &conteudo, &p, &mut st);
+    }
+    ctx.data_mut(|d| d.insert_temp(id_do_estado(), st));
+    resp
 }
 
 /// O desenho da dica; separado para a cena de captura poder abri-lo sem ponteiro de verdade.
@@ -88,12 +369,13 @@ pub(crate) fn desenhar(ui: &mut Ui, c: &ConteudoDica, p: &Paleta) {
         .get(&TextStyle::Body)
         .cloned()
         .unwrap_or_else(|| FontId::proportional(14.0));
-    // A largura é a do conteúdo, até o máximo: dica curta não vira uma faixa de 280.
+    // A largura é a do conteúdo, até o máximo: dica curta não vira uma faixa inteira.
+    let maxima = largura_maxima(ui.ctx()).min(ui.available_width().max(120.0));
     let descricao_w = if c.descricao.is_empty() {
         0.0
     } else {
         ui.painter()
-            .layout(c.descricao.clone(), fonte.clone(), p.tinta, LARGURA_MAXIMA)
+            .layout(c.descricao.clone(), fonte.clone(), p.tinta, maxima)
             .size()
             .x
     };
@@ -116,8 +398,8 @@ pub(crate) fn desenhar(ui: &mut Ui, c: &ConteudoDica, p: &Paleta) {
         };
         t.size().x * 1.1 + chip_w
     };
-    let largura = descricao_w.max(titulo_w).clamp(120.0, LARGURA_MAXIMA);
-    ui.set_max_width(LARGURA_MAXIMA);
+    let largura = descricao_w.max(titulo_w).clamp(120.0, maxima);
+    ui.set_max_width(maxima);
     ui.set_min_width(largura);
     ui.spacing_mut().item_spacing.y = 6.0;
 

@@ -1,0 +1,23 @@
+[package]
+name = "bancada-unicode"
+description = "Índice offline de caracteres Unicode e emojis, busca normalizada com ordenação por degraus e memória de recentes e favoritos (sem interface)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# Expande o índice embutido (deflate cru); Rust puro.
+miniz_oxide = "0.8"
+# Grafemas (UAX #29): uma sequência emoji (ZWJ, bandeira, tom de pele) é um só item.
+unicode-segmentation = "1"
+# Normalização NFD para tirar acentos da consulta e dos textos.
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -454,7 +454,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bancada-armazem"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -463,9 +463,11 @@ dependencies = [
 
 [[package]]
 name = "bancada-casca"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "arboard",
+ "bancada-design",
+ "bancada-unicode",
  "eframe",
  "egui",
  "egui_tiles",
@@ -481,8 +483,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bancada-design"
+version = "2.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bancada-navegador"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "bancada-segredos",
  "base64 0.22.1",
@@ -498,8 +508,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bancada-preferencias"
+version = "2.0.0"
+dependencies = [
+ "bancada-armazem",
+ "js-sys",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "bancada-rede"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "bancada-armazem",
  "bancada-rede",
@@ -518,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "bancada-segredos"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "argon2",
  "bancada-segredos",
@@ -528,6 +555,17 @@ dependencies = [
  "serde",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "bancada-unicode"
+version = "2.0.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -3598,6 +3636,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1_smol"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4196,6 +4240,7 @@ checksum = "bed99139f7dac9b5cfe5f17be4d66dc7079a34dee1d74bcc77217119240e267c"
 dependencies = [
  "js-sys",
  "serde_core",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 

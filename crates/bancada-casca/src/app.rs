@@ -1,6 +1,7 @@
 //! O contrato entre a casca e o app: o trait [`AppCasca`] e os tipos que ele devolve.
 
 use crate::acoes::{Acao, IdAcao};
+use crate::janela::{Decisao, FechamentoPedido};
 use crate::navegacao::{Elo, GrupoNavegacao, Local, Rota};
 use crate::notificacoes::Resposta;
 use crate::paleta::Destino;
@@ -217,15 +218,41 @@ pub trait AppCasca {
         Vec::new()
     }
 
-    /// As seções dos bastidores. Vazio = sem aba Arquivo.
+    /// As seções dos bastidores, listadas na vista Arquivo depois das operações de arquivo
+    /// (`arquivo.*`). A aba Arquivo existe sempre (§7.6); sem seções nem operações a casca
+    /// oferece só a Aparência.
     fn secoes_bastidores(&self) -> Vec<SecaoBastidores> {
         Vec::new()
     }
 
-    /// Desenha uma seção dos bastidores. Para a seção de Opções, o app pode chamar
-    /// [`crate::vista::opcoes_de_aparencia`].
+    /// Desenha o conteúdo de uma opção da vista Arquivo: uma seção dos bastidores (para a de
+    /// Opções, o app pode chamar [`crate::vista::opcoes_de_aparencia`]) ou uma operação de
+    /// arquivo declarada como Ação (`arquivo.novo`, `arquivo.salvar`…, ver
+    /// [`crate::comandos_comuns::arquivo`]). Numa operação em que o app não desenha nada, a
+    /// casca mostra o resumo da Ação e um botão para executá-la.
     fn desenhar_bastidores(&mut self, ui: &mut egui::Ui, id: &str) {
         let _ = (ui, id);
+    }
+
+    /// O que o editor ativo aceita agora (§7.5): habilita Recortar, Copiar, Colar, Colar
+    /// especial, Desfazer e Refazer (`editar.*`) no Ribbon, na Barra de Acesso Rápido e na
+    /// Paleta. O padrão é tudo falso: os comandos ficam desabilitados, cada um com o motivo. As
+    /// Ações chegam em [`AppCasca::ao_executar`]; os atalhos de edição não disparam com um
+    /// campo de texto em foco.
+    fn estado_edicao(&self) -> crate::comandos_comuns::EstadoEdicao {
+        crate::comandos_comuns::EstadoEdicao::default()
+    }
+
+    /// O editor ativo aceita "Inserir símbolo ou emoji" (`inserir.simbolo`, aba Inserir)?
+    fn pode_inserir_simbolo(&self) -> bool {
+        true
+    }
+
+    /// A Ação `inserir.simbolo` foi executada: abra o seletor de símbolos (ver
+    /// `componentes::seletor_unicode`). O padrão a encaminha a [`AppCasca::ao_executar`], onde o
+    /// app também pode tratá-la pelo id.
+    fn ao_inserir_simbolo(&mut self, ctx: &egui::Context) {
+        self.ao_executar(ctx, crate::comandos_comuns::INSERIR_SIMBOLO);
     }
 
     /// Uma Ação do app foi executada (Ribbon, atalho, KeyTip, Paleta ou Barra de Acesso Rápido).
@@ -253,6 +280,39 @@ pub trait AppCasca {
     /// Um segmento clicável da barra de status foi clicado.
     fn ao_clicar_status(&mut self, ctx: &egui::Context, id: &str) {
         let _ = (ctx, id);
+    }
+
+    /// O nome do documento aberto, mostrado na barra de título ao lado do título da página.
+    fn documento_aberto(&self) -> Option<String> {
+        None
+    }
+
+    /// O documento aberto tem alterações não salvas (o indicador de modificação da barra de
+    /// título; só aparece com [`AppCasca::documento_aberto`]).
+    fn tem_alteracoes(&self) -> bool {
+        false
+    }
+
+    /// A janela vai fechar (botão Fechar, Alt+F4, menu de sistema, `Cmd+W`). O padrão é
+    /// [`FechamentoPedido::Fechar`]. Devolva [`FechamentoPedido::Pendente`] com alterações não
+    /// salvas ou operação em curso: a casca cancela o fechamento e mostra Salvar, Descartar e
+    /// Cancelar, e a escolha chega em [`AppCasca::ao_decidir_fechamento`].
+    fn pode_fechar(&mut self) -> FechamentoPedido {
+        FechamentoPedido::Fechar
+    }
+
+    /// Texto do diálogo de fechamento no lugar do padrão (por exemplo, "Uma exportação está em
+    /// andamento").
+    fn mensagem_de_fechamento(&self) -> Option<String> {
+        None
+    }
+
+    /// O usuário escolheu no diálogo de fechamento. `Salvar`: grave; a casca pede o fechamento
+    /// de novo e pergunta [`AppCasca::pode_fechar`] outra vez (um salvamento que ainda não
+    /// terminou continua `Pendente` e o diálogo volta). `Descartar`: a casca fecha sem
+    /// perguntar de novo. `Cancelar`: nada a fazer, a sessão continua.
+    fn ao_decidir_fechamento(&mut self, ctx: &egui::Context, decisao: Decisao) {
+        let _ = (ctx, decisao);
     }
 
     /// Uma Notificação emitida com [`crate::notificar`] teve Resposta: um Botão clicado, foi

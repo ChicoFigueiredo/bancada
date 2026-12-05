@@ -1,0 +1,80 @@
+{
+  "$schema": "bancada-design-system/1",
+  "versao": "1.0.0",
+  "aprovacao": "Cloud Design · Design System Bancada (claude.ai/artifact/GhdKMhLuJSDvoVSpjzZxp6), especificação v1.0 de 4 dez 2026",
+  "autor": "Bancada",
+  "licenca": "MIT OR Apache-2.0",
+  "escala_de_espaco": [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48],
+  "movimento": { "entrada_ms": 120, "transicao_ms": 180, "saida_ms": 90, "curva": [0.2, 0.0, 0.2, 1.0] },
+  "interacao": {
+    "dica_hover_ms": 550, "dica_foco_ms": 300, "dica_troca_ms": 150, "dica_fechar_ms": 120,
+    "dica_distancia": 8, "dica_largura_em": 32,
+    "busca_debounce_ms": 120, "preferencia_debounce_ms": 450, "tolerancia_arraste": 4
+  },
+  "camadas": { "conteudo": 0, "dock": 100, "popover": 200, "dica": 300, "modal": 400, "sistema": 500 },
+  "foco": { "largura": 2, "afastamento": 2 },
+  "linhas": { "compacta": 28, "padrao": 34, "confortavel": 40 },
+  "tipografia_comum": { "auxiliar": 12, "subtitulo": 16, "titulo": 20, "destaque": 28, "mono": "JetBrains Mono", "matematica": "STIX Two Math" },
+  "estados": {
+    "claro":  { "info": "#174A9C", "sucesso": "#146343", "aviso": "#764B00", "perigo": "#AA2234", "pendente": "#504398", "neutro": "#495566", "perigo_fundo": "#AA2234", "sobre_perigo": "#FFFFFF", "mistura_popup": "#000000", "sombra": "#141C2D" },
+    "escuro": { "info": "#A6C9FF", "sucesso": "#89DFB0", "aviso": "#FFD386", "perigo": "#FFADB7", "pendente": "#C9B9FF", "neutro": "#BAC4D2", "perigo_fundo": "#FFADB7", "sobre_perigo": "#2A0A10", "mistura_popup": "#FFFFFF", "sombra": "#000000" }
+  },
+  "familias": [
+    {
+      "id": "bancada", "nome": "Bancada", "versao": "1.0.0", "inspiracao": "Superfícies neutras, acento azul, contornos discretos e elevação reservada a menus e overlays.",
+      "contraste": "aa",
+      "fonte_ui": "IBM Plex Sans", "texto": 13, "linha": 20, "peso_rotulo": 500, "peso_titulo": 600,
+      "controle": 32, "controle_compacto": 28, "controle_px": 12, "controle_vao": 6, "grupo_vao": 12, "inset_conteudo": 16, "barra_titulo": 36, "toolbar": 40,
+      "raios": [4, 6, 8, 12], "traco": 1.5, "terminacao": "redonda", "borda": 1, "controles_janela": "fim", "elevacao_cromo": false,
+      "esquemas": {
+        "claro":  { "canvas": "#F5F6F8", "superficie": "#FFFFFF", "texto": "#17202D", "texto_2": "#455267", "acao": "#2858C5", "sobre_acao": "#FFFFFF", "foco": "#1748B8", "contorno": "#6F7B8D" },
+        "escuro": { "canvas": "#151920", "superficie": "#212731", "texto": "#EDF1F7", "texto_2": "#BAC4D2", "acao": "#A9C2FF", "sobre_acao": "#111725", "foco": "#A9C2FF", "contorno": "#8795A9" }
+      }
+    },
+    {
+      "id": "bruma", "nome": "Bruma", "versao": "1.0.0", "inspiracao": "Inspiração macOS: controles à esquerda, agrupamento arredondado, profundidade sutil.",
+      "contraste": "aa",
+      "fonte_ui": "Figtree", "texto": 13, "linha": 20, "peso_rotulo": 500, "peso_titulo": 600,
+      "controle": 34, "controle_compacto": 28, "controle_px": 12, "controle_vao": 8, "grupo_vao": 16, "inset_conteudo": 24, "barra_titulo": 44, "toolbar": 48,
+      "raios": [6, 10, 14, 18], "traco": 1.75, "terminacao": "redonda", "borda": 1, "controles_janela": "inicio", "elevacao_cromo": true,
+      "esquemas": {
+        "claro":  { "canvas": "#EEF2FA", "superficie": "#FAFBFF", "texto": "#1B2435", "texto_2": "#46546B", "acao": "#3857AD", "sobre_acao": "#FFFFFF", "foco": "#2855B8", "contorno": "#6C7890" },
+        "escuro": { "canvas": "#171E2D", "superficie": "#222C40", "texto": "#F0F3FA", "texto_2": "#B9C5DB", "acao": "#ADC4FF", "sobre_acao": "#172135", "foco": "#B6C9FF", "contorno": "#889AB8" }
+      }
+    },
+    {
+      "id": "oficina", "nome": "Oficina", "versao": "1.0.0", "inspiracao": "Inspiração Windows/Office: agrupamento explícito, separadores, geometria firme.",
+      "contraste": "aa",
+      "fonte_ui": "Noto Sans", "texto": 14, "linha": 20, "peso_rotulo": 400, "peso_titulo": 600,
+      "controle": 32, "controle_compacto": 28, "controle_px": 12, "controle_vao": 6, "grupo_vao": 12, "inset_conteudo": 20, "barra_titulo": 36, "toolbar": 44,
+      "raios": [4, 6, 8, 12], "traco": 1.5, "terminacao": "reta", "borda": 1, "controles_janela": "fim", "elevacao_cromo": false,
+      "esquemas": {
+        "claro":  { "canvas": "#F1F4F8", "superficie": "#FFFFFF", "texto": "#152232", "texto_2": "#485873", "acao": "#155AAD", "sobre_acao": "#FFFFFF", "foco": "#1759AA", "contorno": "#687B93" },
+        "escuro": { "canvas": "#151C26", "superficie": "#202B3B", "texto": "#EDF3FB", "texto_2": "#BECBE0", "acao": "#9CC6FF", "sobre_acao": "#122136", "foco": "#A8CEFF", "contorno": "#889BB6" }
+      }
+    },
+    {
+      "id": "estudio", "nome": "Estúdio", "versao": "1.0.0", "inspiracao": "Inspiração Adobe e apps criativos: centro de trabalho dominante, acento verde-azulado, painéis densos.",
+      "contraste": "aa",
+      "fonte_ui": "Source Sans 3", "texto": 13, "linha": 18, "peso_rotulo": 600, "peso_titulo": 700,
+      "controle": 30, "controle_compacto": 28, "controle_px": 10, "controle_vao": 6, "grupo_vao": 8, "inset_conteudo": 16, "barra_titulo": 36, "toolbar": 40,
+      "raios": [3, 4, 6, 10], "traco": 1.5, "terminacao": "redonda", "borda": 1, "controles_janela": "fim", "elevacao_cromo": false,
+      "esquemas": {
+        "claro":  { "canvas": "#EFEEEB", "superficie": "#FBFAF8", "texto": "#252627", "texto_2": "#53565A", "acao": "#12685D", "sobre_acao": "#FFFFFF", "foco": "#12685D", "contorno": "#70757A" },
+        "escuro": { "canvas": "#18191B", "superficie": "#242629", "texto": "#F3F1ED", "texto_2": "#C4C3BB", "acao": "#82D5C3", "sobre_acao": "#122820", "foco": "#8AE1CB", "contorno": "#919490" }
+      }
+    },
+    {
+      "id": "alto-contraste", "nome": "Alto Contraste", "versao": "1.0.0", "inspiracao": "Planos opacos, foco forte, contornos funcionais e diferenciação por texto, forma e padrão.",
+      "contraste": "aaa",
+      "fonte_ui": "Atkinson Hyperlegible", "texto": 14, "linha": 22, "peso_rotulo": 700, "peso_titulo": 700,
+      "controle": 36, "controle_compacto": 32, "controle_px": 12, "controle_vao": 8, "grupo_vao": 16, "inset_conteudo": 20, "barra_titulo": 40, "toolbar": 48,
+      "raios": [2, 4, 6, 8], "traco": 2.0, "terminacao": "reta", "borda": 2, "controles_janela": "fim", "elevacao_cromo": false,
+      "foco_largura": 3,
+      "esquemas": {
+        "claro":  { "canvas": "#FFFFFF", "superficie": "#FFFFFF", "texto": "#121212", "texto_2": "#292929", "acao": "#1738A6", "sobre_acao": "#FFFFFF", "foco": "#1738A6", "contorno": "#343434" },
+        "escuro": { "canvas": "#0C0D10", "superficie": "#15161C", "texto": "#FFFFFF", "texto_2": "#E6E6E6", "acao": "#FFDF55", "sobre_acao": "#0C0D10", "foco": "#FFDF55", "contorno": "#BFBFC8" }
+      }
+    }
+  ]
+}
