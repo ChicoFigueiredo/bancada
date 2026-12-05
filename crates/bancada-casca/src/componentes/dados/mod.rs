@@ -8,7 +8,7 @@
 //! | `estado` | [`Selecao`], [`ModoDeSelecao`], [`Ordenacao`], [`NoDaLinha`], [`TextosDeDados`] |
 //! | `lista` | [`lista_virtual`], [`grade_de_itens`], [`painel_de_arquivos`], [`area_de_previa`] |
 //! | `tabela` | [`tabela`]: ordenável, filtrável, redimensionável, em lote, treegrid |
-//! | `paineis` | [`cartao_de_metrica`], [`legenda`], [`linha_do_tempo`] |
+//! | `paineis` | [`cartao_de_metrica`], [`legenda`], [`legenda_continua`], [`linha_do_tempo`] |
 
 mod corpo;
 pub mod estado;
@@ -24,6 +24,6 @@ pub use lista::{
 };
 pub use paineis::{
     CartaoDeMetrica, EstadoDoEvento, EventoDeTempo, FormaDeAmostra, ItemDeLegenda, Sentido,
-    Variacao, cartao_de_metrica, legenda, linha_do_tempo,
+    Variacao, cartao_de_metrica, legenda, legenda_continua, linha_do_tempo,
 };
 pub use tabela::{Coluna, ConfigTabela, EstadoDaTabela, RespostaDaTabela, tabela};

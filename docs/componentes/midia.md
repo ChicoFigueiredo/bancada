@@ -122,3 +122,7 @@ Código: `bancada_casca::componentes::midia` (`crates/bancada-casca/src/componen
 - Redimensionar colunas da grade, seleção de intervalos e copiar/colar de blocos (ficam para a tabela virtualizada e para um passo seguinte da grade).
 - Pan vertical por teclado dedicado no canvas além de `Ctrl`+setas, e seleção/movimento de objetos (é do app: o canvas devolve gestos, não conhece objetos).
 - Coalescer tecla repetida (↑ no BPM, setas do scrubber) em um único passo de desfazer: hoje cada toque é um passo.
+
+## Régua com rótulos do app (`regua_de_zoom_com_rotulos`)
+
+Igual à `regua_de_zoom`, mas o texto de cada marca maior vem de `rotulo(valor, casas)`: porcentagem (`|u, _| format!("{:.0} %", u * 100.0)`), tempo em mm:ss, notas musicais. A `regua_de_zoom` é esta função com o formato linear `valor unidade`.

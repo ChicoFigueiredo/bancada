@@ -274,6 +274,81 @@ pub fn legenda(
     clicado
 }
 
+/// Legenda contínua: barra de escala de cor de `minimo` a `maximo`, para gráficos que colorem
+/// por uma variável contínua (a 4ª dimensão de um gráfico 3D, um mapa de calor). As cores são
+/// tokens (`chart-1`…, semânticos), interpoladas em linha na ordem dada; com um só token, a
+/// barra vai do fundo do gráfico (`color-surface-2`) até ele. `rotulo` é o nome da variável;
+/// `minimo`/`maximo` já vêm formatados pelo app (unidade, casas, locale).
+pub fn legenda_continua(
+    ui: &mut Ui,
+    rotulo: &str,
+    minimo: &str,
+    maximo: &str,
+    cores: &[&str],
+    largura: f32,
+) -> Response {
+    let e = EstiloDs::do_contexto(ui.ctx());
+    let fonte = e.fonte_auxiliar();
+    let cor_txt = e.cor("color-text-secondary");
+    let altura_barra = e.medidas.icone_p * 0.6;
+    let mut paradas: Vec<Color32> = cores.iter().map(|t| e.cor(t)).collect();
+    if paradas.len() == 1 {
+        paradas.insert(0, e.cor("color-surface-2"));
+    }
+    let resp = ui
+        .vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = e.medidas.vao / 2.0;
+            if !rotulo.is_empty() {
+                ui.label(
+                    egui::RichText::new(rotulo)
+                        .font(fonte.clone())
+                        .color(cor_txt),
+                );
+            }
+            let (rect, _) = ui.allocate_exact_size(vec2(largura, altura_barra), Sense::hover());
+            if paradas.len() >= 2 {
+                let mut malha = egui::Mesh::default();
+                let n = paradas.len() - 1;
+                for (i, c) in paradas.iter().enumerate() {
+                    let x = rect.left() + rect.width() * i as f32 / n as f32;
+                    malha.colored_vertex(pos2(x, rect.top()), *c);
+                    malha.colored_vertex(pos2(x, rect.bottom()), *c);
+                    if i > 0 {
+                        let b = (2 * i) as u32;
+                        malha.add_triangle(b - 2, b - 1, b);
+                        malha.add_triangle(b - 1, b + 1, b);
+                    }
+                }
+                ui.painter().add(Shape::mesh(malha));
+            }
+            ui.painter().rect_stroke(
+                rect,
+                e.raio(1),
+                Stroke::new(e.medidas.borda, e.cor("color-border-visual")),
+                StrokeKind::Inside,
+            );
+            ui.horizontal(|ui| {
+                ui.set_width(largura);
+                ui.label(
+                    egui::RichText::new(minimo)
+                        .font(fonte.clone())
+                        .color(cor_txt),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(maximo)
+                            .font(fonte.clone())
+                            .color(cor_txt),
+                    );
+                });
+            });
+        })
+        .response;
+    let texto = format!("{rotulo}: {minimo} a {maximo}");
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &texto));
+    resp
+}
+
 fn item_da_legenda(
     ui: &mut Ui,
     e: &EstiloDs,

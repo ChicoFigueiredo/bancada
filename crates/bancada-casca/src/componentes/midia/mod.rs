@@ -45,7 +45,9 @@ pub use grade::{
 pub use notebook::{
     CelulaNotebook, EstadoCelula, EventoCelula, RotulosCelula, editar_celula, focar_celula,
 };
-pub use regua::{ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom};
+pub use regua::{
+    ConfigRegua, EventoRegua, RotulosRegua, Vista, Vista2D, regua_de_zoom, regua_de_zoom_com_rotulos,
+};
 pub use transporte::{
     ConfigScrubber, ConfigTransporte, EstadoTransporte, EventoScrubber, EventoTransporte, Marcador,
     RotulosTransporte, controles_de_transporte, formatar_tempo, scrubber,

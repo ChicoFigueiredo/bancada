@@ -103,3 +103,9 @@ vazio, erro = círculo com ×, aviso = losango). Interativa opcional: cada event
 Lista virtualizada de arquivos (nome à esquerda, "tamanho · data" à direita, rótulo acessível com
 tipo) ao lado de `area_de_previa` (`preview-bg`, borda, conteúdo recortado; sem item mostra o
 texto de vazio do app). O app carrega e desenha a prévia do arquivo do cursor.
+
+## Legenda contínua (`legenda_continua`)
+
+**Propósito:** escala de cor de mínimo a máximo para gráficos coloridos por uma variável contínua (4ª dimensão em 3D, mapa de calor).
+**API:** `legenda_continua(ui, rotulo, minimo, maximo, &["chart-1", "chart-3", "chart-5"], largura) -> Response`. As cores são tokens interpolados na ordem dada; com um só token, a barra parte de `color-surface-2`. `minimo`/`maximo` chegam formatados pelo app.
+**Estados:** padrão (não interativa). **Acessibilidade:** rótulo "variável: mínimo a máximo". **Tokens:** os da escala, `color-border-visual`, `color-text-secondary`.

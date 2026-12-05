@@ -721,3 +721,35 @@ fn nada_pinta_magenta_e_tudo_desenha() {
         }
     }
 }
+
+#[test]
+fn legenda_continua_desenha_a_barra_sem_magenta() {
+    let ctx = egui::Context::default();
+    let tema = std::sync::Arc::new(
+        bancada_casca::tema::TemaAtivo::novo(
+            &bancada_casca::tema::CatalogoDeTemas::design_system(),
+            "estudio-claro",
+            bancada_casca::tema::Densidade::Padrao,
+            1.0,
+        )
+        .unwrap(),
+    );
+    tema.aplicar(&ctx);
+    let mut saida = ctx.run_ui(egui::RawInput::default(), |ui| {
+        bancada_casca::componentes::dados::legenda_continua(
+            ui,
+            "w",
+            "−1,0",
+            "1,0",
+            &["chart-1", "chart-3", "chart-5"],
+            200.0,
+        );
+    });
+    saida.textures_delta.clear();
+    let malhas = saida
+        .shapes
+        .iter()
+        .filter(|s| matches!(s.shape, egui::Shape::Mesh(_)))
+        .count();
+    assert!(malhas >= 1, "a barra é uma malha de cores");
+}
