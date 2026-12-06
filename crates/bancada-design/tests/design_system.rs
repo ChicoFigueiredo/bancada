@@ -2,8 +2,8 @@
 
 use bancada_design::catalogo::{Instalada, Manifesto};
 use bancada_design::{
-    Atendimento, COMPONENTES, Catalogo, EscolhaDeTema, Esquema, FAMILIAS,
-    SEMANTICOS_OBRIGATORIOS, Versao, contraste, exportar,
+    Atendimento, COMPONENTES, Catalogo, EscolhaDeTema, Esquema, FAMILIAS, SEMANTICOS_OBRIGATORIOS,
+    Versao, contraste, exportar,
 };
 
 #[test]
@@ -25,7 +25,10 @@ fn todo_tema_resolve_todos_os_tokens_obrigatorios() {
                 assert!(t.semanticos.contains_key(*n), "{} sem {n}", t.id());
             }
             for (n, de) in COMPONENTES {
-                assert!(SEMANTICOS_OBRIGATORIOS.contains(de), "{n} aponta para {de}, que não é semântico");
+                assert!(
+                    SEMANTICOS_OBRIGATORIOS.contains(de),
+                    "{n} aponta para {de}, que não é semântico"
+                );
                 assert!(t.componentes.contains_key(*n), "{} sem {n}", t.id());
             }
         }
@@ -78,20 +81,26 @@ fn versao_de(familia: &str, v: Versao) -> Instalada {
 #[test]
 fn v1_e_v2_coexistem_e_a_correcao_de_v1_nao_troca_a_principal() {
     let mut c = Catalogo::default();
-    c.instalar(versao_de("bancada", Versao::nova(1, 0, 0))).unwrap();
-    c.instalar(versao_de("bancada", Versao::nova(2, 0, 0))).unwrap();
+    c.instalar(versao_de("bancada", Versao::nova(1, 0, 0)))
+        .unwrap();
+    c.instalar(versao_de("bancada", Versao::nova(2, 0, 0)))
+        .unwrap();
     let escolha = EscolhaDeTema {
         familia: "bancada".into(),
         versao_principal: 1,
     };
     assert_eq!(c.selecionaveis().len(), 2);
-    c.instalar(versao_de("bancada", Versao::nova(1, 0, 1))).unwrap();
+    c.instalar(versao_de("bancada", Versao::nova(1, 0, 1)))
+        .unwrap();
     match c.atender(&escolha).unwrap() {
         Atendimento::Escolhida(t) => assert_eq!(t.manifesto.versao, Versao::nova(1, 0, 1)),
         outro => panic!("{outro:?}"),
     }
     assert_eq!(c.selecionaveis().len(), 2);
-    assert!(c.instalar(versao_de("bancada", Versao::nova(1, 0, 1))).is_err());
+    assert!(
+        c.instalar(versao_de("bancada", Versao::nova(1, 0, 1)))
+            .is_err()
+    );
 }
 
 #[test]
@@ -127,8 +136,14 @@ fn exporta_css_e_dtcg_da_mesma_fonte() {
 #[test]
 fn arquivos_exportados_no_repositorio_estao_em_dia() {
     let c = Catalogo::embutido();
-    let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exportado/bancada.css"));
-    let dtcg = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exportado/bancada.tokens.json"));
+    let css = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/exportado/bancada.css"
+    ));
+    let dtcg = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/exportado/bancada.tokens.json"
+    ));
     assert_eq!(
         css.ok().as_deref(),
         Some(exportar::css(c).as_str()),

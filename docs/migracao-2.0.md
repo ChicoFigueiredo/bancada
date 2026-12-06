@@ -118,6 +118,7 @@ Checklist:
 - **Sai do app:** a lista `TEMAS` duplicada em `estado.rs` (o catálogo vem da casca) e os literais de interface. Os da partitura e do teclado ficam como cor de conteúdo.
 - **Componentes a adotar:** `midia::controles_de_transporte`, `midia::scrubber` (região de loop, marcadores), `feedback::Progresso` e `selecao::EscolhaDeDispositivo` (entrada MIDI, com rótulo persistido se o dispositivo sumir).
 - **Preferências próprias:** são boas candidatas a `bancada-preferencias` com `ArmazenamentoSqlite` no mesmo banco dos perfis.
+- **2.0.2:** o Piano-Tutor usa o menu de contexto por item (`AppCasca::item_tem_menu_de_contexto` / `menu_de_contexto_do_item`, para ações sobre um curso ou lição na árvore) e a largura persistida do menu lateral (`Preferencias::largura_menu`). Enquanto a tag `v2.0.2` não existe, fixe pelo `rev` do branch `claude/bancada-2.0.2`; troque para `tag = "v2.0.2"` depois do merge. Quem monta `Preferencias` por literal acrescenta `largura_menu: None`.
 
 ### Chess-Studio (sem dependência do Bancada)
 - **Hoje:** cópias próprias de `ui_theme`, `ribbon`, `palette` e `i18n`, 22 temas, Phosphor e preferências em `chess-store` (SQLite), com a densidade gravada pelo nome `Debug`.

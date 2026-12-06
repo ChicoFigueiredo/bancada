@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.2 — Menu lateral para o Piano-Tutor
+
+> Data: 2026-12-06. Duas extensões aditivas do menu lateral que o Piano-Tutor usa (portadas do branch `claude/casca-seletor-e-trilha`). Nenhum app 2.0.1 precisa mudar.
+
+### Novo
+- **Menu de contexto por item do menu lateral**: `AppCasca::item_tem_menu_de_contexto(rota) -> bool` (consulta barata, padrão `false`) e `AppCasca::menu_de_contexto_do_item(ui, rota)` (padrão vazio). Cada item, em qualquer estilo (Plano, Acordeão, Submenus) e profundidade, anexa o menu do botão direito só quando o app pede. Pasta sem rota própria e item indisponível ficam sem menu.
+- **Largura do menu lateral persistida**: campo novo `Preferencias::largura_menu: Option<f32>` (`#[serde(default)]`; arquivo antigo lê `None` e vale a largura padrão, 232 pt; `FORMATO_DAS_PREFERENCIAS` continua 2). É gravada só quando o usuário solta a alça de redimensionar, restaurada ao abrir e em `aplicar_preferencias`, e limitada ao intervalo do painel. Quem monta `Preferencias` por literal acrescenta `largura_menu: None` (ou `..Default::default()`).
+
+### Corrigido
+- **O conteúdo não alarga mais o menu lateral**: o topo do grupo e os rótulos desenham num `Ui` filho de largura fixa e recortado; um combo largo no topo não empurra a borda. Rótulos de grupo e o "‹ pai" do estilo Submenus truncam com reticências e mostram o texto inteiro ao passar o mouse (os itens já truncavam no 2.0.1 e agora também ganham a dica).
+
 ## 2.0.1 — Correções da integração com o math-derive
 
 > Data: 2026-12-05. Tudo o que a integração do math-derive pediu ao Bancada 2.0: seletor de símbolos, célula de notebook, botão Ω, fontes de reserva, barras de rolagem, idioma e correções visuais.

@@ -30,6 +30,7 @@ mod marcador;
 mod menu_lateral;
 mod ribbon_corpo;
 pub use menu_lateral::LinhaDoMenu;
+pub(crate) use menu_lateral::{LARGURA_PADRAO_DO_MENU, limitar_largura_do_menu};
 
 /// Tamanho de um botão de Ação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

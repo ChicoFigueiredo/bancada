@@ -101,7 +101,11 @@ impl fmt::Display for Rgba {
 
 /// Razão de contraste WCAG 2 entre a frente (composta sobre o fundo, se translúcida) e o fundo.
 pub fn contraste(frente: Rgba, fundo: Rgba) -> f32 {
-    let frente = if frente.opaca() { frente } else { frente.sobre(fundo) };
+    let frente = if frente.opaca() {
+        frente
+    } else {
+        frente.sobre(fundo)
+    };
     let (a, b) = (frente.luminancia(), fundo.luminancia());
     let (claro, escuro) = if a > b { (a, b) } else { (b, a) };
     (claro + 0.05) / (escuro + 0.05)
@@ -163,7 +167,9 @@ mod testes {
 
     #[test]
     fn mistura_com_transparente_so_muda_o_alfa() {
-        let c = Rgba::hex("#17202D").unwrap().misturar(0.07, Rgba::TRANSPARENTE);
+        let c = Rgba::hex("#17202D")
+            .unwrap()
+            .misturar(0.07, Rgba::TRANSPARENTE);
         assert_eq!((c.r, c.g, c.b), (0x17, 0x20, 0x2D));
         assert_eq!(c.a, 18);
     }

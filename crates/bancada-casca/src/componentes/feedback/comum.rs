@@ -24,7 +24,12 @@ pub enum Urgencia {
 /// tecnologia assistiva conectada; num `Context` puro, depois de `enable_accesskit`). Sem ele
 /// a chamada não faz nada. O egui não tem API de "fala imediata": o anúncio depende do leitor
 /// observar a mudança do nó.
-pub fn anunciar(ui: &Ui, id: impl std::hash::Hash + std::fmt::Debug, texto: &str, urgencia: Urgencia) {
+pub fn anunciar(
+    ui: &Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    texto: &str,
+    urgencia: Urgencia,
+) {
     use egui::accesskit::{Live, Role};
     let id = ui.id().with(("anuncio-feedback", id));
     ui.ctx().accesskit_node_builder(id, |n| {
