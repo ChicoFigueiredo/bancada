@@ -218,7 +218,10 @@ pub const SEMANTICOS_OBRIGATORIOS: &[&str] = &[
 pub const COMPONENTES: &[(&str, &str)] = &[
     ("button-primary-bg", "color-action-primary-bg"),
     ("button-primary-bg-hover", "color-action-primary-bg-hover"),
-    ("button-primary-bg-pressed", "color-action-primary-bg-pressed"),
+    (
+        "button-primary-bg-pressed",
+        "color-action-primary-bg-pressed",
+    ),
     ("button-primary-fg", "color-action-primary-fg"),
     ("button-secondary-bg", "color-control-bg"),
     ("button-secondary-border", "color-border-functional"),
@@ -373,7 +376,8 @@ fn primitivos(p: &PapeisBase, e: &EstadosDoEsquema) -> Result<BTreeMap<String, R
 fn semanticos(pr: &BTreeMap<String, Rgba>, alto_contraste: bool) -> BTreeMap<String, Rgba> {
     let g = |n: &str| pr.get(n).copied().unwrap_or(Rgba::rgb(255, 0, 255));
     let (canvas, surface, text, text2) = (g("canvas"), g("surface"), g("text"), g("text-2"));
-    let (action, on_action, focus, outline) = (g("action"), g("on-action"), g("focus"), g("outline"));
+    let (action, on_action, focus, outline) =
+        (g("action"), g("on-action"), g("focus"), g("outline"));
     let t = Rgba::TRANSPARENTE;
     let mut s = BTreeMap::new();
     let mut p = |n: &str, c: Rgba| {
@@ -405,7 +409,10 @@ fn semanticos(pr: &BTreeMap<String, Rgba>, alto_contraste: bool) -> BTreeMap<Str
     p("color-border-functional", outline);
     p("color-action-primary-bg", action);
     p("color-action-primary-bg-hover", action.misturar(0.88, text));
-    p("color-action-primary-bg-pressed", action.misturar(0.78, text));
+    p(
+        "color-action-primary-bg-pressed",
+        action.misturar(0.78, text),
+    );
     p("color-action-primary-fg", on_action);
     p("color-action-destructive-bg", g("danger-bg"));
     p("color-action-destructive-fg", g("on-danger"));
@@ -429,7 +436,11 @@ fn semanticos(pr: &BTreeMap<String, Rgba>, alto_contraste: bool) -> BTreeMap<Str
         p(&format!("color-{nome}"), c);
         // Alto Contraste: planos opacos, o estado se diferencia por texto, forma e contorno,
         // não por um fundo tingido (que derrubaria o par a menos de 7:1).
-        let sutil = if alto_contraste { surface } else { c.misturar(pct, surface) };
+        let sutil = if alto_contraste {
+            surface
+        } else {
+            c.misturar(pct, surface)
+        };
         p(&format!("color-{nome}-subtle"), sutil);
     }
     p("color-shadow", g("shadow"));

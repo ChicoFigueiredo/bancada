@@ -172,7 +172,10 @@ pub fn tokens_do_design_system(t: &TemaDs) -> Tokens {
     }
     let mut cores = BTreeMap::new();
     let catalogo = Catalogo::embutido();
-    if let Some(inst) = catalogo.versao(&t.familia, 1).or_else(|| catalogo.mais_recente(&t.familia)) {
+    if let Some(inst) = catalogo
+        .versao(&t.familia, 1)
+        .or_else(|| catalogo.mais_recente(&t.familia))
+    {
         let claras = cores_do_tema(&inst.claro);
         let escuras = cores_do_tema(&inst.escuro);
         for (n, c) in &claras {

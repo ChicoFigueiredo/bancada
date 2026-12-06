@@ -395,7 +395,8 @@ mod testes {
         assert!(nomes.len() >= 170, "só {} nomes", nomes.len());
         for n in &nomes {
             assert!(
-                n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+                n.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
                 "nome fora do padrão: {n}"
             );
         }

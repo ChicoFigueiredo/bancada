@@ -49,7 +49,10 @@ pub fn relatorio(t: &TemaDs) -> Vec<Par> {
         ("color-panel", c("color-panel")),
         ("color-chrome", c("color-chrome")),
         ("color-selection-active", c("color-selection-active")),
-        ("color-control-hover", c("color-control-hover").sobre(superficie)),
+        (
+            "color-control-hover",
+            c("color-control-hover").sobre(superficie),
+        ),
     ];
     let mut pares = Vec::new();
     let mut par = |papel: &str, frente: &str, fc: Rgba, fundo: &str, fb: Rgba, tipo| {
@@ -104,7 +107,14 @@ pub fn relatorio(t: &TemaDs) -> Vec<Par> {
     for estado in ["info", "success", "warning", "danger", "pending", "neutral"] {
         let n = format!("color-{estado}");
         let s = format!("color-{estado}-subtle");
-        par("estado", &n, c(&n), "color-surface-1", superficie, Tipo::Texto);
+        par(
+            "estado",
+            &n,
+            c(&n),
+            "color-surface-1",
+            superficie,
+            Tipo::Texto,
+        );
         par("estado", &n, c(&n), &s, c(&s), Tipo::Texto);
     }
     for (nf, f) in [
@@ -112,9 +122,30 @@ pub fn relatorio(t: &TemaDs) -> Vec<Par> {
         ("color-surface-1", superficie),
         ("color-surface-2", c("color-surface-2")),
     ] {
-        par("contorno funcional", "color-border-functional", c("color-border-functional"), nf, f, Tipo::Funcional);
-        par("foco", "color-focus", c("color-focus"), nf, f, Tipo::Funcional);
-        par("ação", "color-action-primary-bg", c("color-action-primary-bg"), nf, f, Tipo::Funcional);
+        par(
+            "contorno funcional",
+            "color-border-functional",
+            c("color-border-functional"),
+            nf,
+            f,
+            Tipo::Funcional,
+        );
+        par(
+            "foco",
+            "color-focus",
+            c("color-focus"),
+            nf,
+            f,
+            Tipo::Funcional,
+        );
+        par(
+            "ação",
+            "color-action-primary-bg",
+            c("color-action-primary-bg"),
+            nf,
+            f,
+            Tipo::Funcional,
+        );
     }
     pares
 }

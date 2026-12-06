@@ -6,9 +6,9 @@
 use bancada_casca::egui::{self, RichText};
 use bancada_casca::vista::{AbaDePagina, abas_de_pagina};
 use bancada_casca::{
-    Aba, AbaFixa, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones, Grupo,
-    GrupoNavegacao, ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota, SecaoBastidores,
-    SegmentoStatus, Textos, Tom, ids, link_item, notificar,
+    Aba, AbaFixa, Acao, AppCasca, Atalho, ConfigCasca, Destino, Elo, EstadoChave, FamiliaDeIcones,
+    Grupo, GrupoNavegacao, ItemNavegacao, Local, Notificacao, PainelDock, Resposta, Rota,
+    SecaoBastidores, SegmentoStatus, Textos, Tom, ids, link_item, notificar,
 };
 
 pub const TOKENS: &str = include_str!("../../dados-de-exemplo/tokens.json");
