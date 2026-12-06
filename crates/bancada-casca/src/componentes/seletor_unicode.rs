@@ -8,8 +8,10 @@
 //! # Uso
 //!
 //! ```ignore
-//! // Ao disparar o comando `inserir.simbolo` (atalho, menu ou botão):
-//! abrir_seletor_unicode(ctx, campo.rect, campo.id, ConfigSeletor::math());
+//! // Ao disparar o comando `inserir.simbolo` (atalho, menu ou botão), o alvo é o campo que
+//! // tem o foco do teclado agora (`foco_do_teclado`), não um "campo ativo" guardado pelo app:
+//! let origem = foco_do_teclado(ctx).unwrap_or(campo.id);
+//! abrir_seletor_unicode(ctx, campo.rect, origem, ConfigSeletor::math());
 //! // A cada quadro, depois de desenhar o app:
 //! if let Some(escolha) = seletor_unicode(ctx) {
 //!     if escolha.origem == campo.id {
@@ -17,6 +19,11 @@
 //!     }
 //! }
 //! ```
+//!
+//! Um campo que o app só conhece pelo id (grade, cabeçalho, diálogo) recebe a escolha com
+//! [`inserir_como_digitado`]: o texto entra no quadro seguinte como se fosse digitado, e só se o
+//! campo ainda tiver o foco. [`InsercaoUnicode::foco_na_abertura`] diz quem tinha o foco quando o
+//! seletor abriu.
 //!
 //! Para texto editado fora do quadro (células de caderno, buffers do app) há versões puras:
 //! [`inserir_no_texto`], [`inserir_na_selecao`] e [`inserir_em_intervalo`]. Os tipos de
@@ -130,6 +137,13 @@ pub struct InsercaoUnicode {
     pub destino: Destino,
     /// A seleção do campo (em caracteres) na abertura, se havia.
     pub selecao_original: Option<(usize, usize)>,
+    /// Quem tinha o foco do teclado quando o seletor abriu (é quem o recebe de volta ao
+    /// fechar). Pode diferir de [`Self::origem`]: um app que abre o seletor por comando (atalho,
+    /// Ribbon, Paleta) e escolhe a `origem` pelo próprio estado ("célula ativa") pode apontar para
+    /// um campo enquanto o usuário digitava em outro. Inserir em `origem` nesse caso põe o texto
+    /// numa caixa e o cursor em outra; compare os dois, ou use [`foco_do_teclado`] para escolher
+    /// a `origem` antes de abrir.
+    pub foco_na_abertura: Option<Id>,
 }
 
 // -- ids ------------------------------------------------------------------------------------
@@ -140,6 +154,11 @@ fn id_estado() -> Id {
 /// Onde o app-lado vê o id de retorno do foco depois de fechar: `(origem, retorno)`.
 fn id_foco_retorno() -> Id {
     Id::new("bancada-seletor-unicode-foco-retorno")
+}
+
+/// Onde fica a inserção "como digitada" à espera do próximo quadro: `(campo, texto)`.
+fn id_digitar_pendente() -> Id {
+    Id::new("bancada.seletor_unicode.digitar_pendente")
 }
 
 fn id_memoria() -> Id {
@@ -442,6 +461,51 @@ pub fn inserir_no_campo_por_id(ctx: &Context, id: Id, buffer: &mut String, texto
     true
 }
 
+/// O widget com o foco do teclado agora, se não é uma zona do próprio seletor. É o campo em que
+/// o usuário está digitando no instante em que um comando (atalho, Ribbon, Paleta) pede o
+/// seletor: o app o usa como `origem` de [`abrir_seletor_unicode`] em vez de um "campo ativo"
+/// guardado no próprio estado, que pode estar atrasado em relação ao foco.
+#[must_use]
+pub fn foco_do_teclado(ctx: &Context) -> Option<Id> {
+    ctx.memory(|m| m.focused())
+        .filter(|f| !Zona::ORDEM.iter().any(|z| z.id() == *f))
+}
+
+/// Insere `texto` no `TextEdit` `id` como se o usuário o tivesse digitado: devolve o foco a `id`
+/// agora e, no começo do quadro seguinte, entrega `texto` como um `Event::Text` (troca a
+/// seleção ou entra no cursor, num só passo de desfazer). Serve a qualquer campo cujo buffer o
+/// app não alcança na hora da escolha (campos de grade, cabeçalhos, diálogos): basta saber o id.
+///
+/// O texto só entra se, no começo do quadro seguinte, o foco ainda estiver em `id`: nunca cai em
+/// outra caixa. A casca aplica a pendência sozinha; fora da casca, chame
+/// [`aplicar_insercao_como_digitada`] no início de cada quadro, antes de desenhar os campos.
+pub fn inserir_como_digitado(ctx: &Context, id: Id, texto: &str) -> bool {
+    if texto.is_empty() {
+        return false;
+    }
+    ctx.data_mut(|d| d.insert_temp(id_digitar_pendente(), (id, texto.to_owned())));
+    ctx.memory_mut(|m| m.request_focus(id));
+    ctx.request_repaint();
+    true
+}
+
+/// Entrega a inserção pendente de [`inserir_como_digitado`] ao campo, se ele ainda tem o foco;
+/// senão, a descarta. Chamar no começo do quadro (a casca já chama). Devolve se entregou.
+pub fn aplicar_insercao_como_digitada(ctx: &Context) -> bool {
+    let Some((id, texto)) = ctx.data_mut(|d| {
+        let p = d.get_temp::<(Id, String)>(id_digitar_pendente());
+        d.remove::<(Id, String)>(id_digitar_pendente());
+        p
+    }) else {
+        return false;
+    };
+    if !ctx.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    ctx.input_mut(|i| i.events.push(Event::Text(texto)));
+    true
+}
+
 /// Troca por `insercao` o trecho `[ini, fim)` de `texto`, com os índices em **caracteres**
 /// (`char`, como `CCursor` e [`InsercaoUnicode::selecao_original`]; não em bytes). Os índices
 /// são limitados ao tamanho do texto e, se vierem invertidos, reordenados. Devolve o novo
@@ -738,6 +802,7 @@ fn escolher(ctx: &Context, e: &mut Estado, indice: usize) -> Option<InsercaoUnic
         item: Arc::clone(&linha.item),
         destino: e.config.destino.clone(),
         selecao_original: e.selecao_original,
+        foco_na_abertura: e.foco_retorno,
     })
 }
 

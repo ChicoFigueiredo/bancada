@@ -1510,6 +1510,9 @@ impl<A: AppCasca> Casca<A> {
     /// Um quadro inteiro, dentro da `Ui` raiz da janela.
     pub fn desenhar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // Antes de qualquer campo: o símbolo escolhido no quadro anterior para um campo que o app
+        // só conhece pelo id entra agora, se o campo ainda tem o foco.
+        crate::componentes::aplicar_insercao_como_digitada(&ctx);
         self.acompanhar_zoom(&ctx);
         self.preparar_contexto(&ctx);
         crate::i18n::TextosFixos::de(&self.estado.textos).guardar(&ctx);
