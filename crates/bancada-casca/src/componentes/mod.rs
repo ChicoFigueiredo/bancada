@@ -58,11 +58,12 @@ pub use popover::{
 pub use seletor_unicode::{
     ATALHO_PADRAO, ConfigSeletor, Destino, ID_COMANDO_INSERIR_SIMBOLO, InsercaoUnicode, Item,
     ItemApp, Memoria, PoliticaHistorico, Provedor, abrir_seletor_unicode,
-    abrir_seletor_unicode_com_busca, busca_do_seletor, consumir_atalho_padrao,
-    definir_busca_do_seletor, definir_memoria_do_seletor, fechar_seletor_unicode,
-    inserir_em_intervalo, inserir_na_selecao, inserir_no_campo, inserir_no_campo_por_id,
-    inserir_no_texto, limpar_memoria_do_seletor, memoria_do_seletor, seletor_unicode,
-    seletor_unicode_aberto, texto_do_atalho_padrao,
+    abrir_seletor_unicode_com_busca, aplicar_insercao_como_digitada, busca_do_seletor,
+    consumir_atalho_padrao, definir_busca_do_seletor, definir_memoria_do_seletor,
+    fechar_seletor_unicode, foco_do_teclado, inserir_como_digitado, inserir_em_intervalo,
+    inserir_na_selecao, inserir_no_campo, inserir_no_campo_por_id, inserir_no_texto,
+    limpar_memoria_do_seletor, memoria_do_seletor, seletor_unicode, seletor_unicode_aberto,
+    texto_do_atalho_padrao,
 };
 pub use valor::{EstiloBotao, Origem, botao_de_texto, botao_de_valor};
 
